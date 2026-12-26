@@ -206,6 +206,8 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
     'none' | 'options' | 'mode' | 'shapes' | 'freqInput' | 'admin'
   >('none');
   const [mysteryCat, setMysteryCat] = useState<MysteryCategory>('all');
+  const [mysteriesTab, setMysteriesTab] = useState<'catalog' | 'visuals'>('catalog');
+  const [mysterySearch, setMysterySearch] = useState('');
   const [freqInputValue, setFreqInputValue] = useState(String(Math.round(state.freqHz)));
 
   const [adminName, setAdminName] = useState('');
@@ -298,10 +300,18 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
   const chordFreqs = getChordFrequencies(state.freqHz, state.chord, state.scale, state.tuningHz);
   const activeMystery = allMysteries.find((m) => m.id === state.mysteryId) ?? allMysteries[0];
   const activeMysteryCopy = getMysteryCopy(activeMystery);
-  const filteredMysteries =
-    mysteryCat === 'all'
-      ? allMysteries
-      : allMysteries.filter((m) => m.category === mysteryCat);
+  const filteredMysteries = allMysteries.filter((m) => {
+    if (mysteryCat !== 'all' && m.category !== mysteryCat) return false;
+    if (!mysterySearch.trim()) return true;
+    const q = mysterySearch.toLowerCase();
+    const copy = getMysteryCopy(m);
+    return (
+      copy.name.toLowerCase().includes(q) ||
+      copy.subtitle.toLowerCase().includes(q) ||
+      copy.description.toLowerCase().includes(q) ||
+      String(m.freqHz).includes(q)
+    );
+  });
 
   const handleFreqSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -1284,66 +1294,140 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
                   {t.addFromAdmin}
                 </button>
               </div>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                {mysteryCategories.map((cat) => (
-                  <button
-                    key={cat.id}
-                    className={`option-chip ${mysteryCat === cat.id ? 'active' : ''}`}
-                    onClick={() => setMysteryCat(cat.id)}
-                  >
-                    {cat.label}
-                  </button>
-                ))}
+
+              {/* Mysteries Sub-Tabs: Catalog & Search vs Grains & Visuals */}
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: '1fr 1fr',
+                  gap: 6,
+                  background: 'rgba(255,255,255,0.03)',
+                  padding: 4,
+                  borderRadius: 999,
+                  border: '1px solid rgba(255,255,255,0.08)',
+                }}
+              >
+                <button
+                  className={`option-chip ${mysteriesTab === 'catalog' ? 'active' : ''}`}
+                  onClick={() => setMysteriesTab('catalog')}
+                  style={{ border: 'none', textAlign: 'center' }}
+                >
+                  {t.mysteriesTabCatalog}
+                </button>
+                <button
+                  className={`option-chip ${mysteriesTab === 'visuals' ? 'active' : ''}`}
+                  onClick={() => setMysteriesTab('visuals')}
+                  style={{ border: 'none', textAlign: 'center' }}
+                >
+                  {t.mysteriesTabVisuals}
+                </button>
               </div>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
-                {filteredMysteries.map((m) => {
-                  const ev = evidenceLabels[m.evidenceType];
-                  const copy = getMysteryCopy(m);
-                  return (
-                    <button
-                      key={m.id}
-                      onClick={() =>
-                        setState((prev) => ({
-                          ...prev,
-                          mysteryId: m.id,
-                          freqHz: m.freqHz,
-                          shape: m.recommendedShape,
-                          chord: 'Single',
-                        }))
-                      }
-                      style={{
-                        textAlign: 'left',
-                        background:
-                          state.mysteryId === m.id
-                            ? 'rgba(255,255,255,0.12)'
-                            : 'rgba(255,255,255,0.03)',
-                        border: '1px solid rgba(255,255,255,0.1)',
-                        borderRadius: 8,
-                        padding: '10px 12px',
-                        cursor: 'pointer',
-                      }}
-                    >
-                      <div
-                        style={{
-                          display: 'flex',
-                          justifyContent: 'space-between',
-                          alignItems: 'center',
-                          gap: 8,
-                        }}
+
+              {mysteriesTab === 'catalog' && (
+                <>
+                  <input
+                    type="text"
+                    placeholder={t.mysteriesSearchPlaceholder}
+                    value={mysterySearch}
+                    onChange={(e) => setMysterySearch(e.target.value)}
+                    style={{
+                      background: 'rgba(255,255,255,0.05)',
+                      border: '1px solid rgba(255,255,255,0.16)',
+                      borderRadius: 8,
+                      padding: '7px 11px',
+                      fontSize: 12,
+                      outline: 'none',
+                    }}
+                  />
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                    {mysteryCategories.map((cat) => (
+                      <button
+                        key={cat.id}
+                        className={`option-chip ${mysteryCat === cat.id ? 'active' : ''}`}
+                        onClick={() => setMysteryCat(cat.id)}
                       >
-                        <span style={{ fontSize: 13, fontWeight: 500 }}>{copy.name}</span>
-                        <span style={{ fontSize: 11, color: ev.color }}>{ev.label}</span>
+                        {cat.label}
+                      </button>
+                    ))}
+                  </div>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
+                    {filteredMysteries.length === 0 ? (
+                      <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.45)', padding: '8px 0' }}>
+                        {t.mysteriesNoResults}
                       </div>
-                      <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.68)', marginTop: 2 }}>
-                        {m.freqHz} Hz · {shapeLabels[m.recommendedShape]}
-                      </div>
-                      <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.52)', marginTop: 3 }}>
-                        {copy.description}
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
+                    ) : (
+                      filteredMysteries.map((m) => {
+                        const ev = evidenceLabels[m.evidenceType];
+                        const copy = getMysteryCopy(m);
+                        return (
+                          <button
+                            key={m.id}
+                            onClick={() =>
+                              setState((prev) => ({
+                                ...prev,
+                                mysteryId: m.id,
+                                freqHz: m.freqHz,
+                                shape: m.recommendedShape,
+                                chord: 'Single',
+                              }))
+                            }
+                            style={{
+                              textAlign: 'left',
+                              background:
+                                state.mysteryId === m.id
+                                  ? 'rgba(255,255,255,0.12)'
+                                  : 'rgba(255,255,255,0.03)',
+                              border: '1px solid rgba(255,255,255,0.1)',
+                              borderRadius: 8,
+                              padding: '10px 12px',
+                              cursor: 'pointer',
+                            }}
+                          >
+                            <div
+                              style={{
+                                display: 'flex',
+                                justifyContent: 'space-between',
+                                alignItems: 'center',
+                                gap: 8,
+                              }}
+                            >
+                              <span style={{ fontSize: 13, fontWeight: 500 }}>{copy.name}</span>
+                              <span style={{ fontSize: 11, color: ev.color }}>{ev.label}</span>
+                            </div>
+                            <div
+                              style={{
+                                fontSize: 11,
+                                color: 'rgba(255,255,255,0.68)',
+                                marginTop: 2,
+                              }}
+                            >
+                              {m.freqHz} Hz · {shapeLabels[m.recommendedShape]}
+                            </div>
+                            <div
+                              style={{
+                                fontSize: 11,
+                                color: 'rgba(255,255,255,0.52)',
+                                marginTop: 3,
+                              }}
+                            >
+                              {copy.description}
+                            </div>
+                          </button>
+                        );
+                      })
+                    )}
+                  </div>
+                </>
+              )}
+
+              {mysteriesTab === 'visuals' && (
+                <OptionRow
+                  label={t.instrument}
+                  options={ALL_INSTRUMENTS}
+                  value={state.instrument}
+                  onChange={(instrument) => setState((p) => ({ ...p, instrument }))}
+                />
+              )}
             </div>
           )}
 
@@ -1402,48 +1486,50 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
             </>
           )}
 
-          {/* SHARED VISUAL OPTIONS */}
-          <div style={{ borderTop: '1px solid rgba(255,255,255,0.1)', paddingTop: 10 }}>
-            <OptionRow
-              label={t.grains}
-              options={ALL_GRAINS}
-              value={state.grains}
-              onChange={(grains) => setState((p) => ({ ...p, grains }))}
-            />
-            <div style={{ height: 8 }} />
-            <OptionRow
-              label={t.mirror}
-              options={ALL_MIRRORS}
-              value={state.mirror}
-              onChange={(mirror) => setState((p) => ({ ...p, mirror }))}
-            />
-            <div style={{ height: 8 }} />
-            <OptionRow
-              label={t.orbit}
-              options={ALL_ORBITS}
-              value={state.orbit}
-              onChange={(orbit) => setState((p) => ({ ...p, orbit }))}
-            />
-            {state.mode !== 'music' && (
-              <>
-                <div style={{ height: 8 }} />
-                <div style={{ display: 'flex', gap: 8 }}>
-                  <button
-                    className={`option-chip ${state.reverb ? 'active' : ''}`}
-                    onClick={() => setState((p) => ({ ...p, reverb: !p.reverb }))}
-                  >
-                    Reverb: {state.reverb ? 'On' : 'Off'}
-                  </button>
-                  <button
-                    className={`option-chip ${state.pulse ? 'active' : ''}`}
-                    onClick={() => setState((p) => ({ ...p, pulse: !p.pulse }))}
-                  >
-                    Pulse: {state.pulse ? 'On' : 'Off'}
-                  </button>
-                </div>
-              </>
-            )}
-          </div>
+          {/* SHARED VISUAL OPTIONS (shown in Freqs, Music, or Mysteries -> Visuals tab) */}
+          {(state.mode !== 'mysteries' || mysteriesTab === 'visuals') && (
+            <div style={{ borderTop: '1px solid rgba(255,255,255,0.1)', paddingTop: 10 }}>
+              <OptionRow
+                label={t.grains}
+                options={ALL_GRAINS}
+                value={state.grains}
+                onChange={(grains) => setState((p) => ({ ...p, grains }))}
+              />
+              <div style={{ height: 8 }} />
+              <OptionRow
+                label={t.mirror}
+                options={ALL_MIRRORS}
+                value={state.mirror}
+                onChange={(mirror) => setState((p) => ({ ...p, mirror }))}
+              />
+              <div style={{ height: 8 }} />
+              <OptionRow
+                label={t.orbit}
+                options={ALL_ORBITS}
+                value={state.orbit}
+                onChange={(orbit) => setState((p) => ({ ...p, orbit }))}
+              />
+              {state.mode !== 'music' && (
+                <>
+                  <div style={{ height: 8 }} />
+                  <div style={{ display: 'flex', gap: 8 }}>
+                    <button
+                      className={`option-chip ${state.reverb ? 'active' : ''}`}
+                      onClick={() => setState((p) => ({ ...p, reverb: !p.reverb }))}
+                    >
+                      Reverb: {state.reverb ? 'On' : 'Off'}
+                    </button>
+                    <button
+                      className={`option-chip ${state.pulse ? 'active' : ''}`}
+                      onClick={() => setState((p) => ({ ...p, pulse: !p.pulse }))}
+                    >
+                      Pulse: {state.pulse ? 'On' : 'Off'}
+                    </button>
+                  </div>
+                </>
+              )}
+            </div>
+          )}
         </div>
       )}
 

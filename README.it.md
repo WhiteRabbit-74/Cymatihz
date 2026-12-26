@@ -6,7 +6,7 @@
 
 [English](README.md) · **Italiano**
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-white.svg?style=flat-square)](LICENSE)
+[![Licenza: PolyForm Noncommercial 1.0.0](https://img.shields.io/badge/Licenza-PolyForm%20Noncommercial%201.0.0-white.svg?style=flat-square)](LICENSE)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.8-white.svg?style=flat-square)](https://www.typescriptlang.org/)
 [![Three.js](https://img.shields.io/badge/WebGL-Three.js-white.svg?style=flat-square)](https://threejs.org/)
 [![Web Audio API](https://img.shields.io/badge/Audio-Web%20Audio%20API-white.svg?style=flat-square)](#)
@@ -128,4 +128,7 @@ Apri `http://localhost:5173/` nel browser.
 
 ## Licenza
 
-Distribuito sotto licenza [MIT](LICENSE).
+Distribuito sotto **[PolyForm Noncommercial License 1.0.0](LICENSE)** (`Copyright (c) 2026 WhiteRabbit-74`).
+
+- **Uso gratuito consentito (con attribuzione)**: studio personale, sperimentazione, ricerca, didattica e progetti hobbistici non commerciali, mantenendo obbligatoriamente la dicitura di attribuzione a **WhiteRabbit-74**.
+- **Uso commerciale vietato senza consenso**: per qualsiasi utilizzo commerciale o integrazione a scopo di lucro è obbligatorio contattare prima l'autore su [GitHub (`WhiteRabbit-74/Cymatihz`)](https://github.com/WhiteRabbit-74/Cymatihz) per ottenere una licenza commerciale separata.
