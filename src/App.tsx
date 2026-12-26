@@ -1,0 +1,545 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { CymaticsAudioEngine } from './audio/audioEngine';
+import {
+  CHORD_INTERVALS,
+  MYSTERY_PRESETS,
+  SCALES,
+  getChordFrequencies,
+  loadCustomMysteries,
+  parseHashState,
+  saveCustomMysteries,
+  serializeStateToHash,
+} from './audio/musicTheory';
+import { PlaygroundUI } from './components/PlaygroundUI';
+import { CymaticsCanvas } from './engine/CymaticsCanvas';
+import { SampledGeometryData, loadAndSampleGLB } from './engine/meshSampler';
+import {
+  ChordName,
+  ContainerShape,
+  CymaticsState,
+  DEFAULT_STATE,
+  GRAINS_COUNT_MAP,
+  MirrorMode,
+  MusicFeatures,
+  MusicSourceType,
+  MysteryPreset,
+  OrbitMode,
+  ScaleName,
+} from './types/cymatics';
+
+const INITIAL_MUSIC_FEATURES: MusicFeatures = {
+  active: false,
+  dominantFreq: 117,
+  harmonicFreq: 234,
+  subEnergy: 0,
+  midEnergy: 0,
+  highEnergy: 0,
+  overallEnergy: 0,
+  beatPulse: 0,
+  spectralCentroidHz: 220,
+  bandFreqs: [65, 220, 440, 1200],
+  bandEnergies: [0, 0, 0, 0],
+};
+
+export function App() {
+  const [state, setState] = useState<CymaticsState>(() => {
+    let savedLang: 'it' | 'en' = 'it';
+    try {
+      const stored = window.localStorage.getItem('psymatic_orbs_lang_v1');
+      if (stored === 'en' || stored === 'it') savedLang = stored;
+    } catch {
+      // ignore
+    }
+    return {
+      ...DEFAULT_STATE,
+      language: savedLang,
+      ...parseHashState(),
+    };
+  });
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem('psymatic_orbs_lang_v1', state.language);
+    } catch {
+      // ignore
+    }
+  }, [state.language]);
+
+  const [customMysteries, setCustomMysteries] = useState<MysteryPreset[]>(() =>
+    loadCustomMysteries()
+  );
+  const allMysteries = useMemo(
+    () => [...customMysteries, ...MYSTERY_PRESETS],
+    [customMysteries]
+  );
+
+  const audioEngine = useMemo(() => new CymaticsAudioEngine(), []);
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const recorderRef = useRef<MediaRecorder | null>(null);
+
+  const [musicFeatures, setMusicFeatures] = useState<MusicFeatures>(INITIAL_MUSIC_FEATURES);
+  const [musicSource, setMusicSource] = useState<MusicSourceType>('none');
+  const [loadedTrackName, setLoadedTrackName] = useState<string | null>(null);
+  const [isTrackPlaying, setIsTrackPlaying] = useState(false);
+  const [trackProgress, setTrackProgress] = useState({ current: 0, duration: 0 });
+
+  const [customGlbFile, setCustomGlbFile] = useState<File | null>(null);
+  const [customGlbData, setCustomGlbData] = useState<SampledGeometryData | null>(null);
+  const [loadedGlbName, setLoadedGlbName] = useState<string | null>(null);
+
+  const [isRecording, setIsRecording] = useState(false);
+  const [statusToast, setStatusToast] = useState<string | null>(null);
+  const [isSweeping, setIsSweeping] = useState(false);
+
+  const showToast = useCallback((msg: string) => {
+    setStatusToast(msg);
+    window.setTimeout(() => {
+      setStatusToast((cur) => (cur === msg ? null : cur));
+    }, 2800);
+  }, []);
+
+  // Smooth continuous frequency Auto-Sweep for watching cymatics patterns morph organically
+  useEffect(() => {
+    if (!isSweeping || state.mode === 'music') return;
+    let rafId = 0;
+    let dir = 1;
+    let lastTs = performance.now();
+
+    const step = (now: number) => {
+      const dt = Math.min((now - lastTs) / 1000, 0.05);
+      lastTs = now;
+      setState((prev) => {
+        let next = prev.freqHz * Math.pow(2, dir * dt * 0.14);
+        if (next > 880) {
+          next = 880;
+          dir = -1;
+        } else if (next < 55) {
+          next = 55;
+          dir = 1;
+        }
+        return { ...prev, freqHz: next };
+      });
+      rafId = requestAnimationFrame(step);
+    };
+
+    rafId = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(rafId);
+  }, [isSweeping, state.mode]);
+
+  const handleTriggerKeyNote = useCallback(
+    (freqHz: number) => {
+      setIsSweeping(false);
+      setState((prev) => ({ ...prev, mode: 'freqs', freqHz }));
+      audioEngine.triggerKeyNote(freqHz, state.instrument, state.reverb);
+    },
+    [audioEngine, state.instrument, state.reverb]
+  );
+
+  useEffect(() => {
+    const shouldPlaySynth = state.soundOn && state.mode !== 'music';
+    const freqs =
+      state.mode === 'mysteries'
+        ? [state.freqHz]
+        : getChordFrequencies(state.freqHz, state.chord, state.scale, state.tuningHz);
+
+    audioEngine.updateSynth({
+      enabled: shouldPlaySynth,
+      frequencies: freqs,
+      instrument: state.instrument,
+      detuneHz: state.detuneHz,
+      reverb: state.reverb,
+      pulse: state.pulse,
+    });
+  }, [
+    audioEngine,
+    state.soundOn,
+    state.mode,
+    state.freqHz,
+    state.chord,
+    state.scale,
+    state.tuningHz,
+    state.instrument,
+    state.detuneHz,
+    state.reverb,
+    state.pulse,
+  ]);
+
+  useEffect(() => {
+    const hash = serializeStateToHash(state);
+    if (window.location.hash !== hash) {
+      window.history.replaceState(null, '', hash);
+    }
+  }, [state]);
+
+  useEffect(() => {
+    if (!customGlbFile || state.shape !== 'custom_glb') return;
+    let cancelled = false;
+    loadAndSampleGLB(customGlbFile, GRAINS_COUNT_MAP[state.grains])
+      .then((data) => {
+        if (!cancelled) setCustomGlbData(data);
+      })
+      .catch((err) => {
+        if (!cancelled) showToast(`Errore modello 3D: ${String(err)}`);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [customGlbFile, state.grains, state.shape, showToast]);
+
+  useEffect(() => {
+    if (musicSource !== 'file') return;
+    const id = window.setInterval(() => {
+      const el = audioEngine.getAudioElement();
+      if (el) {
+        setIsTrackPlaying(!el.paused);
+        setTrackProgress({
+          current: el.currentTime || 0,
+          duration: el.duration || 0,
+        });
+      }
+    }, 250);
+    return () => clearInterval(id);
+  }, [audioEngine, musicSource]);
+
+  useEffect(() => {
+    return () => {
+      audioEngine.dispose();
+    };
+  }, [audioEngine]);
+
+  const handleAddCustomMystery = useCallback(
+    (preset: Omit<MysteryPreset, 'id' | 'isCustom'>) => {
+      const created: MysteryPreset = {
+        ...preset,
+        id: `custom-${Date.now()}`,
+        isCustom: true,
+      };
+      setCustomMysteries((prev) => {
+        const next = [created, ...prev];
+        saveCustomMysteries(next);
+        return next;
+      });
+      setState((prev) => ({
+        ...prev,
+        mode: 'mysteries',
+        mysteryId: created.id,
+        freqHz: created.freqHz,
+        shape: created.recommendedShape,
+      }));
+      showToast(
+        state.language === 'en'
+          ? `Added to Mysteries: ${created.name}`
+          : `Aggiunto in Mysteries: ${created.name}`
+      );
+    },
+    [showToast, state.language]
+  );
+
+  const handleDeleteCustomMystery = useCallback(
+    (id: string) => {
+      setCustomMysteries((prev) => {
+        const next = prev.filter((item) => item.id !== id);
+        saveCustomMysteries(next);
+        return next;
+      });
+      showToast(state.language === 'en' ? 'Preset deleted' : 'Preset eliminato');
+    },
+    [showToast, state.language]
+  );
+
+  const handleExportCustomMysteries = useCallback(() => {
+    const blob = new Blob([JSON.stringify(customMysteries, null, 2)], {
+      type: 'application/json',
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `psymatic-admin-presets-${Date.now()}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    showToast('Libreria Admin esportata (.json)');
+  }, [customMysteries, showToast]);
+
+  const handleImportCustomMysteries = useCallback(
+    async (file: File) => {
+      try {
+        const txt = await file.text();
+        const parsed = JSON.parse(txt);
+        if (!Array.isArray(parsed)) throw new Error('JSON non valido');
+        const valid: MysteryPreset[] = parsed
+          .filter((p) => p && typeof p.name === 'string' && typeof p.freqHz === 'number')
+          .map((p, idx) => ({
+            id: p.id || `imported-${Date.now()}-${idx}`,
+            category: p.category || 'monuments',
+            evidenceType: p.evidenceType || 'symbolic',
+            name: p.name,
+            subtitle: p.subtitle || `${p.freqHz} Hz`,
+            freqHz: p.freqHz,
+            recommendedShape: p.recommendedShape || 'sphere',
+            description: p.description || '',
+            isCustom: true,
+          }));
+        setCustomMysteries((prev) => {
+          const next = [...valid, ...prev];
+          saveCustomMysteries(next);
+          return next;
+        });
+        showToast(`Importati ${valid.length} preset`);
+      } catch {
+        showToast('Impossibile importare il file JSON');
+      }
+    },
+    [showToast]
+  );
+
+  const handleUploadAudio = useCallback(
+    async (file: File) => {
+      try {
+        await audioEngine.loadAudioFile(file);
+        setMusicSource('file');
+        setLoadedTrackName(file.name);
+        setIsTrackPlaying(true);
+        setState((prev) => ({ ...prev, mode: 'music', soundOn: false }));
+        showToast(`In riproduzione: ${file.name}`);
+      } catch (err) {
+        showToast(`Impossibile leggere il file audio: ${String(err)}`);
+      }
+    },
+    [audioEngine, showToast]
+  );
+
+  const handleToggleDemoTrack = useCallback(() => {
+    if (audioEngine.isDemoPlaying()) {
+      audioEngine.stopDemo();
+      setMusicSource('none');
+      showToast('Demo fermata');
+    } else {
+      audioEngine.startDemoTrack();
+      setMusicSource('demo');
+      setLoadedTrackName(null);
+      setState((prev) => ({ ...prev, mode: 'music', soundOn: false }));
+      showToast('Demo Ambient Track avviata');
+    }
+  }, [audioEngine, showToast]);
+
+  const handleToggleMic = useCallback(async () => {
+    if (musicSource === 'mic') {
+      audioEngine.stopMic();
+      setMusicSource('none');
+      showToast('Microfono disattivato');
+      return;
+    }
+    try {
+      await audioEngine.startMicrophone();
+      setMusicSource('mic');
+      setLoadedTrackName(null);
+      setState((prev) => ({ ...prev, mode: 'music', soundOn: false }));
+      showToast('Microfono attivo');
+    } catch {
+      showToast('Permesso microfono negato o non disponibile');
+    }
+  }, [audioEngine, musicSource, showToast]);
+
+  const handleTogglePlayPauseTrack = useCallback(() => {
+    const el = audioEngine.getAudioElement();
+    if (!el) return;
+    if (el.paused) {
+      void el.play();
+      setIsTrackPlaying(true);
+    } else {
+      el.pause();
+      setIsTrackPlaying(false);
+    }
+  }, [audioEngine]);
+
+  const handleSeekTrack = useCallback(
+    (timeSec: number) => {
+      const el = audioEngine.getAudioElement();
+      if (el) {
+        el.currentTime = timeSec;
+      }
+    },
+    [audioEngine]
+  );
+
+  const handleUploadGlb = useCallback(
+    async (file: File) => {
+      try {
+        showToast(`Caricamento ${file.name}…`);
+        const sampled = await loadAndSampleGLB(file, GRAINS_COUNT_MAP[state.grains]);
+        setCustomGlbFile(file);
+        setCustomGlbData(sampled);
+        setLoadedGlbName(file.name);
+        setState((p) => ({ ...p, shape: 'custom_glb', showWireframe: true }));
+        showToast(`Modello 3D pronto: ${file.name}`);
+      } catch (err) {
+        showToast(`Errore caricamento .glb: ${String(err)}`);
+      }
+    },
+    [state.grains, showToast]
+  );
+
+  const handleToggleRecord = useCallback(() => {
+    if (isRecording && recorderRef.current) {
+      recorderRef.current.stop();
+      setIsRecording(false);
+      return;
+    }
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+
+    try {
+      const videoStream = canvas.captureStream(60);
+      const audioStream = audioEngine.getRecordStream();
+      const tracks = [...videoStream.getTracks(), ...(audioStream ? audioStream.getAudioTracks() : [])];
+      const combined = new MediaStream(tracks);
+
+      const recorder = new MediaRecorder(combined, {
+        mimeType: MediaRecorder.isTypeSupported('video/webm;codecs=vp9')
+          ? 'video/webm;codecs=vp9'
+          : 'video/webm',
+      });
+      const chunks: BlobPart[] = [];
+      recorder.ondataavailable = (ev) => {
+        if (ev.data.size > 0) chunks.push(ev.data);
+      };
+      recorder.onstop = () => {
+        const blob = new Blob(chunks, { type: 'video/webm' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `psymatic-orbs-${Date.now()}.webm`;
+        a.click();
+        URL.revokeObjectURL(url);
+        showToast('Video registrato e scaricato (.webm)');
+      };
+
+      recorder.start();
+      recorderRef.current = recorder;
+      setIsRecording(true);
+      showToast('Registrazione avviata…');
+    } catch {
+      showToast('Registrazione non supportata in questo browser');
+    }
+  }, [audioEngine, isRecording, showToast]);
+
+  const handleRandomize = useCallback(() => {
+    const shapes: ContainerShape[] = [
+      'sphere',
+      'cube',
+      'cylinder',
+      'pyramid',
+      'torus',
+      'chladni_circle',
+      'chladni_square',
+      'cheops',
+      'giza_plateau',
+      'bent_pyramid',
+      'red_pyramid',
+      'djoser_saqqara',
+      'gobekli_tepe',
+      'newgrange',
+      'step_pyramid',
+      'dome_temple',
+      'merkaba',
+      'megalith',
+    ];
+    const scales = Object.keys(SCALES) as ScaleName[];
+    const chords = Object.keys(CHORD_INTERVALS) as ChordName[];
+    const mirrors: MirrorMode[] = ['two', 'four', 'off'];
+    const orbits: OrbitMode[] = ['sway', 'tumble', 'turn', 'fly'];
+
+    const pick = <T,>(arr: T[]) => arr[Math.floor(Math.random() * arr.length)];
+    const randomFreq = Math.round((55 + Math.random() * 520) * 10) / 10;
+    const chosenShape = pick(shapes);
+    const isPlate = chosenShape === 'chladni_circle' || chosenShape === 'chladni_square';
+
+    setState((prev) => ({
+      ...prev,
+      shape: chosenShape,
+      scale: pick(scales),
+      chord: prev.mode === 'music' ? prev.chord : pick(chords),
+      mirror: pick(mirrors),
+      orbit: isPlate ? 'still' : pick(orbits),
+      angle: isPlate ? 'above' : prev.angle,
+      freqHz: prev.mode === 'mysteries' ? pick(allMysteries).freqHz : randomFreq,
+    }));
+  }, [allMysteries]);
+
+  const handleShare = useCallback(() => {
+    const url = window.location.href;
+    navigator.clipboard?.writeText(url).then(
+      () => showToast('Link configurazione copiato negli appunti'),
+      () => showToast('URL aggiornato nella barra indirizzi')
+    );
+  }, [showToast]);
+
+  const handleDrop = useCallback(
+    (e: React.DragEvent) => {
+      e.preventDefault();
+      const file = e.dataTransfer.files?.[0];
+      if (!file) return;
+      const lower = file.name.toLowerCase();
+      if (lower.endsWith('.glb') || lower.endsWith('.gltf')) {
+        void handleUploadGlb(file);
+      } else if (
+        file.type.startsWith('audio/') ||
+        /\.(mp3|wav|ogg|flac|m4a)$/i.test(lower)
+      ) {
+        void handleUploadAudio(file);
+      } else {
+        showToast('Trascina un file audio (.mp3/.wav) o un modello 3D (.glb)');
+      }
+    },
+    [handleUploadAudio, handleUploadGlb, showToast]
+  );
+
+  return (
+    <div
+      onDragOver={(e) => e.preventDefault()}
+      onDrop={handleDrop}
+      style={{ position: 'fixed', inset: 0, background: '#000' }}
+    >
+      <CymaticsCanvas
+        state={state}
+        audioEngine={audioEngine}
+        customGlbData={customGlbData}
+        onMusicFeatures={setMusicFeatures}
+        onPointerFreqChange={(f) => setState((p) => ({ ...p, freqHz: f }))}
+        canvasRefOut={canvasRef}
+      />
+      <PlaygroundUI
+        state={state}
+        setState={setState}
+        allMysteries={allMysteries}
+        customMysteries={customMysteries}
+        onAddCustomMystery={handleAddCustomMystery}
+        onDeleteCustomMystery={handleDeleteCustomMystery}
+        onExportCustomMysteries={handleExportCustomMysteries}
+        onImportCustomMysteries={handleImportCustomMysteries}
+        musicFeatures={musicFeatures}
+        musicSource={musicSource}
+        loadedTrackName={loadedTrackName}
+        loadedGlbName={loadedGlbName}
+        isTrackPlaying={isTrackPlaying}
+        trackProgress={trackProgress}
+        isRecording={isRecording}
+        statusToast={statusToast}
+        isSweeping={isSweeping}
+        onToggleSweep={() => setIsSweeping((v) => !v)}
+        onTriggerKeyNote={handleTriggerKeyNote}
+        onUploadAudio={handleUploadAudio}
+        onToggleDemoTrack={handleToggleDemoTrack}
+        onToggleMic={handleToggleMic}
+        onTogglePlayPauseTrack={handleTogglePlayPauseTrack}
+        onSeekTrack={handleSeekTrack}
+        onUploadGlb={handleUploadGlb}
+        onToggleRecord={handleToggleRecord}
+        onRandomize={handleRandomize}
+        onShare={handleShare}
+      />
+    </div>
+  );
+}
+
+export default App;

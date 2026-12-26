@@ -1,0 +1,1 @@
+{"root":["./src/app.tsx","./src/main.tsx","./src/audio/audioengine.ts","./src/audio/musictheory.ts","./src/components/playgroundui.tsx","./src/engine/cymaticscanvas.tsx","./src/engine/cymaticsshaders.ts","./src/engine/meshsampler.ts","./src/i18n/translations.ts","./src/types/cymatics.ts"],"version":"5.9.3"}

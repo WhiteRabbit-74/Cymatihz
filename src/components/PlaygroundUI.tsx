@@ -1,0 +1,1803 @@
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  Activity,
+  Box,
+  Circle,
+  Cuboid,
+  Dices,
+  Disc,
+  Download,
+  Eye,
+  Grid2x2,
+  Languages,
+  Layers,
+  Lock,
+  Maximize2,
+  Mic,
+  MoreHorizontal,
+  Music,
+  Pause,
+  Piano,
+  Play,
+  Plus,
+  Pyramid,
+  Settings2,
+  Share2,
+  Square,
+  Trash2,
+  Unlock,
+  Upload,
+  Volume2,
+  VolumeX,
+  Waves,
+} from 'lucide-react';
+import {
+  CHORD_INTERVALS,
+  SCALES,
+  SOLFEGGIO_FREQS,
+  formatNoteAndFreq,
+  getChordFrequencies,
+  midiToFreq,
+} from '../audio/musicTheory';
+import {
+  ANGLE_LABELS_I18N,
+  EVIDENCE_LABELS_I18N,
+  MYSTERY_CATEGORIES_I18N,
+  MYSTERY_TEXT_EN,
+  SHAPE_LABELS_I18N,
+  UI_STRINGS,
+} from '../i18n/translations';
+import {
+  CameraAngle,
+  ChordName,
+  ContainerShape,
+  CymaticsState,
+  EvidenceType,
+  GrainsLevel,
+  InstrumentType,
+  MirrorMode,
+  MusicFeatures,
+  MusicSourceType,
+  MysteryCategory,
+  MysteryPreset,
+  OrbitMode,
+  PlayMode,
+  ScaleName,
+} from '../types/cymatics';
+
+interface PlaygroundUIProps {
+  state: CymaticsState;
+  setState: React.Dispatch<React.SetStateAction<CymaticsState>>;
+  allMysteries: MysteryPreset[];
+  customMysteries: MysteryPreset[];
+  onAddCustomMystery: (preset: Omit<MysteryPreset, 'id' | 'isCustom'>) => void;
+  onDeleteCustomMystery: (id: string) => void;
+  onExportCustomMysteries: () => void;
+  onImportCustomMysteries: (file: File) => void;
+  musicFeatures: MusicFeatures;
+  musicSource: MusicSourceType;
+  loadedTrackName: string | null;
+  loadedGlbName: string | null;
+  isTrackPlaying: boolean;
+  trackProgress: { current: number; duration: number };
+  isRecording: boolean;
+  statusToast: string | null;
+  isSweeping: boolean;
+  onToggleSweep: () => void;
+  onTriggerKeyNote: (freqHz: number) => void;
+  onUploadAudio: (file: File) => void;
+  onToggleDemoTrack: () => void;
+  onToggleMic: () => void;
+  onTogglePlayPauseTrack: () => void;
+  onSeekTrack: (timeSec: number) => void;
+  onUploadGlb: (file: File) => void;
+  onToggleRecord: () => void;
+  onRandomize: () => void;
+  onShare: () => void;
+}
+
+const LEVEL1_SHAPES: ContainerShape[] = [
+  'sphere',
+  'cube',
+  'cylinder',
+  'pyramid',
+  'torus',
+  'chladni_circle',
+  'chladni_square',
+];
+
+const LEVEL2_EGYPT_SHAPES: ContainerShape[] = [
+  'cheops',
+  'giza_plateau',
+  'bent_pyramid',
+  'red_pyramid',
+  'djoser_saqqara',
+];
+
+const LEVEL2_WORLD_SHAPES: ContainerShape[] = [
+  'gobekli_tepe',
+  'newgrange',
+  'step_pyramid',
+  'dome_temple',
+  'merkaba',
+  'megalith',
+];
+
+const ALL_ANGLES: CameraAngle[] = [
+  'symmetrical',
+  'front',
+  'above',
+  'edge',
+  'high',
+  'threeQuarter',
+];
+
+const ALL_GRAINS: GrainsLevel[] = ['few', 'some', 'more', 'many'];
+const ALL_MIRRORS: MirrorMode[] = ['off', 'two', 'four'];
+const ALL_ORBITS: OrbitMode[] = ['sway', 'tumble', 'turn', 'fly', 'still'];
+const ALL_INSTRUMENTS: InstrumentType[] = [
+  'bowl',
+  'tanpura',
+  'handpan',
+  'bansuri',
+  'piano',
+  'pure',
+  'koto',
+  'synth',
+  'pluck',
+];
+const ALL_DETUNES = [0, 3, 6, 10, 18, 40];
+const KEY_BINDINGS = ['a', 's', 'd', 'f', 'g', 'h', 'j', 'k'];
+
+function formatTime(sec: number): string {
+  if (!Number.isFinite(sec) || sec <= 0) return '0:00';
+  const m = Math.floor(sec / 60);
+  const s = Math.floor(sec % 60);
+  return `${m}:${s < 10 ? '0' : ''}${s}`;
+}
+
+export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
+  state,
+  setState,
+  allMysteries,
+  customMysteries,
+  onAddCustomMystery,
+  onDeleteCustomMystery,
+  onExportCustomMysteries,
+  onImportCustomMysteries,
+  musicFeatures,
+  musicSource,
+  loadedTrackName,
+  loadedGlbName,
+  isTrackPlaying,
+  trackProgress,
+  isRecording,
+  statusToast,
+  isSweeping,
+  onToggleSweep,
+  onTriggerKeyNote,
+  onUploadAudio,
+  onToggleDemoTrack,
+  onToggleMic,
+  onTogglePlayPauseTrack,
+  onSeekTrack,
+  onUploadGlb,
+  onToggleRecord,
+  onRandomize,
+  onShare,
+}) => {
+  const lang = state.language;
+  const t = UI_STRINGS[lang];
+  const shapeLabels = SHAPE_LABELS_I18N[lang];
+  const angleLabels = ANGLE_LABELS_I18N[lang];
+  const evidenceLabels = EVIDENCE_LABELS_I18N[lang];
+  const mysteryCategories = MYSTERY_CATEGORIES_I18N[lang];
+
+  const getMysteryCopy = (m: MysteryPreset) => {
+    if (lang === 'en' && !m.isCustom && MYSTERY_TEXT_EN[m.id]) {
+      return MYSTERY_TEXT_EN[m.id];
+    }
+    return { name: m.name, subtitle: m.subtitle, description: m.description };
+  };
+
+  const [idleHidden, setIdleHidden] = useState(false);
+  const [showKeyboardDock, setShowKeyboardDock] = useState(false);
+  const [openDrawer, setOpenDrawer] = useState<
+    'none' | 'options' | 'mode' | 'shapes' | 'freqInput' | 'admin'
+  >('none');
+  const [mysteryCat, setMysteryCat] = useState<MysteryCategory>('all');
+  const [freqInputValue, setFreqInputValue] = useState(String(Math.round(state.freqHz)));
+
+  const [adminName, setAdminName] = useState('');
+  const [adminFreq, setAdminFreq] = useState('117');
+  const [adminCat, setAdminCat] = useState<Exclude<MysteryCategory, 'all'>>('monuments');
+  const [adminEvidence, setAdminEvidence] = useState<EvidenceType>('symbolic');
+  const [adminShape, setAdminShape] = useState<ContainerShape>('sphere');
+  const [adminDesc, setAdminDesc] = useState('');
+
+  const audioInputRef = useRef<HTMLInputElement | null>(null);
+  const glbInputRef = useRef<HTMLInputElement | null>(null);
+  const jsonImportRef = useRef<HTMLInputElement | null>(null);
+  const idleTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    const resetIdle = () => {
+      setIdleHidden(false);
+      if (idleTimerRef.current) clearTimeout(idleTimerRef.current);
+      if (openDrawer === 'none' && !showKeyboardDock) {
+        idleTimerRef.current = window.setTimeout(() => {
+          setIdleHidden(true);
+        }, 4500);
+      }
+    };
+
+    window.addEventListener('pointermove', resetIdle);
+    window.addEventListener('pointerdown', resetIdle);
+    window.addEventListener('wheel', resetIdle);
+    resetIdle();
+
+    return () => {
+      if (idleTimerRef.current) clearTimeout(idleTimerRef.current);
+      window.removeEventListener('pointermove', resetIdle);
+      window.removeEventListener('pointerdown', resetIdle);
+      window.removeEventListener('wheel', resetIdle);
+    };
+  }, [openDrawer, showKeyboardDock]);
+
+  const playableKeys = React.useMemo(() => {
+    if (state.scale === 'Solfeggio') {
+      return SOLFEGGIO_FREQS.slice(0, 8).map((hz, i) => ({
+        keyChar: KEY_BINDINGS[i]?.toUpperCase() ?? '',
+        label: `${hz} Hz`,
+        freqHz: hz,
+      }));
+    }
+    const intervals = SCALES[state.scale] ?? [0, 2, 4, 5, 7, 9, 11];
+    const baseMidi = 60;
+    const out: { keyChar: string; label: string; freqHz: number }[] = [];
+    for (let i = 0; i < 8; i++) {
+      const oct = Math.floor(i / intervals.length);
+      const step = intervals[i % intervals.length];
+      const hz = midiToFreq(baseMidi + oct * 12 + step, state.tuningHz);
+      out.push({
+        keyChar: KEY_BINDINGS[i]?.toUpperCase() ?? '',
+        label: formatNoteAndFreq(hz, state.tuningHz).split(',')[0],
+        freqHz: hz,
+      });
+    }
+    return out;
+  }, [state.scale, state.tuningHz]);
+
+  useEffect(() => {
+    if (!showKeyboardDock) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (
+        e.repeat ||
+        e.target instanceof HTMLInputElement ||
+        e.target instanceof HTMLTextAreaElement ||
+        e.target instanceof HTMLSelectElement
+      ) {
+        return;
+      }
+      const idx = KEY_BINDINGS.indexOf(e.key.toLowerCase());
+      if (idx >= 0 && playableKeys[idx]) {
+        onTriggerKeyNote(playableKeys[idx].freqHz);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [showKeyboardDock, playableKeys, onTriggerKeyNote]);
+
+  const activeFreqDisplay =
+    state.mode === 'music' && musicFeatures.active
+      ? `${formatNoteAndFreq(musicFeatures.dominantFreq, state.tuningHz)} · Harm ${Math.round(
+          musicFeatures.harmonicFreq
+        )} Hz`
+      : formatNoteAndFreq(state.freqHz, state.tuningHz);
+
+  const chordFreqs = getChordFrequencies(state.freqHz, state.chord, state.scale, state.tuningHz);
+  const activeMystery = allMysteries.find((m) => m.id === state.mysteryId) ?? allMysteries[0];
+  const activeMysteryCopy = getMysteryCopy(activeMystery);
+  const filteredMysteries =
+    mysteryCat === 'all'
+      ? allMysteries
+      : allMysteries.filter((m) => m.category === mysteryCat);
+
+  const handleFreqSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const parsed = Number(freqInputValue.replace(',', '.'));
+    if (!Number.isNaN(parsed) && parsed >= 0.05 && parsed <= 20000) {
+      setState((prev) => ({ ...prev, freqHz: parsed }));
+    }
+    setOpenDrawer('none');
+  };
+
+  const handleAdminAdd = (e: React.FormEvent) => {
+    e.preventDefault();
+    const hz = Number(adminFreq.replace(',', '.'));
+    if (!adminName.trim() || Number.isNaN(hz) || hz < 0.05 || hz > 20000) return;
+
+    onAddCustomMystery({
+      name: adminName.trim(),
+      subtitle: `${hz} Hz · Admin`,
+      freqHz: hz,
+      category: adminCat,
+      evidenceType: adminEvidence,
+      recommendedShape: adminShape,
+      description:
+        adminDesc.trim() ||
+        (lang === 'en'
+          ? `Custom preset created in Admin Command Center (${hz} Hz).`
+          : `Preset personalizzato creato nel Centro Comando (${hz} Hz).`),
+    });
+    setAdminName('');
+    setAdminDesc('');
+  };
+
+  const cycleAngle = () => {
+    const idx = ALL_ANGLES.indexOf(state.angle);
+    const next = ALL_ANGLES[(idx + 1) % ALL_ANGLES.length];
+    setState((prev) => ({ ...prev, angle: next }));
+  };
+
+  const toggleTopCymaticsView = () => {
+    const isTop = state.angle === 'above' && state.orbit === 'still';
+    if (isTop) {
+      setState((p) => ({
+        ...p,
+        angle: 'symmetrical',
+        orbit: 'sway',
+        shape:
+          p.shape === 'chladni_circle' || p.shape === 'chladni_square' ? 'sphere' : p.shape,
+      }));
+    } else {
+      setState((p) => ({
+        ...p,
+        angle: 'above',
+        orbit: 'still',
+        shape: p.shape === 'sphere' ? 'chladni_circle' : p.shape,
+      }));
+    }
+  };
+
+  const selectShape = (sh: ContainerShape) => {
+    const isPlate = sh === 'chladni_circle' || sh === 'chladni_square';
+    setState((p) => ({
+      ...p,
+      shape: sh,
+      ...(isPlate ? { angle: 'above', orbit: 'still' } : {}),
+    }));
+    setOpenDrawer('none');
+  };
+
+  const uiVisibleClass = `ui-fade ${idleHidden && openDrawer === 'none' && !showKeyboardDock ? 'idle-hidden' : ''}`;
+
+  return (
+    <>
+      <input
+        ref={audioInputRef}
+        type="file"
+        accept="audio/*,.mp3,.wav,.ogg,.flac,.m4a"
+        style={{ display: 'none' }}
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          if (f) onUploadAudio(f);
+          e.target.value = '';
+        }}
+      />
+      <input
+        ref={glbInputRef}
+        type="file"
+        accept=".glb,.gltf"
+        style={{ display: 'none' }}
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          if (f) onUploadGlb(f);
+          e.target.value = '';
+        }}
+      />
+      <input
+        ref={jsonImportRef}
+        type="file"
+        accept=".json"
+        style={{ display: 'none' }}
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          if (f) onImportCustomMysteries(f);
+          e.target.value = '';
+        }}
+      />
+
+      {/* 2x2 Grid Overlay Labels */}
+      {state.chordLayout === 'grid' && (
+        <div
+          className={uiVisibleClass}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            pointerEvents: 'none',
+            zIndex: 10,
+            display: 'grid',
+            gridTemplateColumns: '1fr 1fr',
+            gridTemplateRows: '1fr 1fr',
+          }}
+        >
+          {(state.mode === 'music'
+            ? [
+                `${t.bandSub} · ${Math.round(musicFeatures.bandFreqs[0])} Hz`,
+                `${t.bandMel} · ${Math.round(musicFeatures.bandFreqs[1])} Hz`,
+                `${t.bandHarm} · ${Math.round(musicFeatures.bandFreqs[2])} Hz`,
+                `${t.bandHigh} · ${Math.round(musicFeatures.bandFreqs[3])} Hz`,
+              ]
+            : [0, 1, 2, 3].map((i) =>
+                formatNoteAndFreq(chordFreqs[i % chordFreqs.length], state.tuningHz)
+              )
+          ).map((label, idx) => (
+            <div
+              key={idx}
+              style={{
+                border: '1px solid rgba(255,255,255,0.05)',
+                display: 'flex',
+                alignItems: idx < 2 ? 'flex-end' : 'flex-start',
+                justifyContent: 'center',
+                paddingBottom: idx < 2 ? 12 : 0,
+                paddingTop: idx >= 2 ? 12 : 0,
+                fontSize: 11,
+                letterSpacing: '0.06em',
+                color: 'rgba(255,255,255,0.48)',
+              }}
+            >
+              {label}
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* TOP-LEFT: Frequency / Mode Readout */}
+      <div
+        className={uiVisibleClass}
+        style={{ position: 'fixed', top: 20, left: 24, zIndex: 30, maxWidth: '54vw' }}
+      >
+        <button
+          onClick={() => {
+            setFreqInputValue(
+              state.freqHz >= 10 ? String(Math.round(state.freqHz)) : state.freqHz.toFixed(2)
+            );
+            setOpenDrawer((d) => (d === 'freqInput' ? 'none' : 'freqInput'));
+          }}
+          className="pill-btn"
+          style={{
+            padding: 0,
+            textAlign: 'left',
+            fontSize: 14,
+            color: 'rgba(255,255,255,0.9)',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 2,
+          }}
+          title={t.clickExactFreq}
+        >
+          <span className="font-serif-display" style={{ fontSize: 15 }}>
+            {state.mode === 'mysteries'
+              ? activeMysteryCopy.name
+              : state.mode === 'music'
+              ? musicSource === 'none'
+                ? t.musicModeEmpty
+                : loadedTrackName ??
+                  (musicSource === 'demo' ? t.demoTrackName : t.micTrackName)
+              : activeFreqDisplay}
+          </span>
+          <span style={{ fontSize: 12, color: 'rgba(255,255,255,0.5)' }}>
+            {state.mode === 'mysteries'
+              ? `${activeMysteryCopy.subtitle} · ${shapeLabels[state.shape]}`
+              : state.mode === 'music' && musicFeatures.active
+              ? `${activeFreqDisplay} · ${shapeLabels[state.shape]}`
+              : `${shapeLabels[state.shape]} · ${state.instrument} · A4 = ${state.tuningHz} Hz`}
+          </span>
+        </button>
+
+        {state.mode === 'music' && musicFeatures.active && (
+          <div style={{ display: 'flex', gap: 8, marginTop: 8, alignItems: 'center' }}>
+            {[
+              { label: 'SUB', val: musicFeatures.subEnergy },
+              { label: 'MID', val: musicFeatures.midEnergy },
+              { label: 'HIGH', val: musicFeatures.highEnergy },
+            ].map((b) => (
+              <div key={b.label} style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                <span style={{ fontSize: 9, color: 'rgba(255,255,255,0.45)' }}>{b.label}</span>
+                <div
+                  style={{
+                    width: 34,
+                    height: 3,
+                    background: 'rgba(255,255,255,0.12)',
+                    borderRadius: 2,
+                    overflow: 'hidden',
+                  }}
+                >
+                  <div
+                    style={{
+                      width: `${Math.min(100, Math.round(b.val * 100))}%`,
+                      height: '100%',
+                      background: '#ffffff',
+                    }}
+                  />
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* TOP-RIGHT: IT/EN Language Switch, Admin Studio, Tuning 440/432, Record, Sound */}
+      <div
+        className={uiVisibleClass}
+        style={{
+          position: 'fixed',
+          top: 20,
+          right: 24,
+          zIndex: 30,
+          display: 'flex',
+          alignItems: 'center',
+          gap: 8,
+        }}
+      >
+        <button
+          onClick={() =>
+            setState((prev) => ({ ...prev, language: prev.language === 'it' ? 'en' : 'it' }))
+          }
+          className="pill-btn"
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 5,
+            border: '1px solid rgba(255,255,255,0.16)',
+            borderRadius: 999,
+            padding: '4px 10px',
+            fontSize: 12,
+            color: 'rgba(255,255,255,0.88)',
+          }}
+          title="Switch language / Cambia lingua (IT / EN)"
+        >
+          <Languages size={13} />
+          <span>{lang.toUpperCase()}</span>
+        </button>
+
+        <button
+          onClick={() => setOpenDrawer((d) => (d === 'admin' ? 'none' : 'admin'))}
+          className="pill-btn"
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 5,
+            border: '1px solid rgba(255,255,255,0.16)',
+            borderRadius: 999,
+            padding: '4px 10px',
+            fontSize: 12,
+            color: openDrawer === 'admin' ? '#ffffff' : 'rgba(255,255,255,0.8)',
+          }}
+          title={t.adminTooltip}
+        >
+          <Settings2 size={13} />
+          <span>{t.adminBtn}</span>
+        </button>
+
+        <button
+          onClick={() =>
+            setState((prev) => ({ ...prev, tuningHz: prev.tuningHz === 440 ? 432 : 440 }))
+          }
+          className="pill-btn"
+          style={{
+            border: '1px solid rgba(255,255,255,0.16)',
+            borderRadius: 999,
+            padding: '4px 10px',
+            fontSize: 12,
+            color: 'rgba(255,255,255,0.85)',
+          }}
+          title={t.tuningTooltip}
+        >
+          A4 = {state.tuningHz} Hz
+        </button>
+
+        <button
+          onClick={onToggleRecord}
+          className="pill-btn"
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 6,
+            color: isRecording ? '#ff5b5b' : 'rgba(255,255,255,0.82)',
+          }}
+          title={t.recordTooltip}
+        >
+          <span
+            style={{
+              width: 8,
+              height: 8,
+              borderRadius: '50%',
+              background: isRecording ? '#ff5b5b' : 'transparent',
+              border: `1.5px solid ${isRecording ? '#ff5b5b' : 'rgba(255,255,255,0.8)'}`,
+            }}
+          />
+          {isRecording ? t.recordStop : t.recordStart}
+        </button>
+
+        {state.mode !== 'music' && (
+          <button
+            onClick={() => setState((prev) => ({ ...prev, soundOn: !prev.soundOn }))}
+            className="pill-btn"
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 6,
+              color: state.soundOn ? '#ffffff' : 'rgba(255,255,255,0.58)',
+            }}
+            title={state.soundOn ? t.muteTooltipOn : t.muteTooltipOff}
+          >
+            {state.soundOn ? <Volume2 size={16} /> : <VolumeX size={16} />}
+            <span style={{ fontSize: 12 }}>{state.soundOn ? t.soundOn : t.muted}</span>
+          </button>
+        )}
+      </div>
+
+      {/* ADMIN COMMAND CENTER MODAL */}
+      {openDrawer === 'admin' && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(0,0,0,0.72)',
+            backdropFilter: 'blur(8px)',
+            zIndex: 55,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: 16,
+          }}
+          onClick={() => setOpenDrawer('none')}
+        >
+          <div
+            className="glass-panel"
+            style={{
+              padding: 22,
+              width: 'min(580px, 100%)',
+              maxHeight: '85vh',
+              overflowY: 'auto',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 14,
+            }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div>
+                <div className="font-serif-display" style={{ fontSize: 18 }}>
+                  {t.adminTitle}
+                </div>
+                <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.55)' }}>
+                  {t.adminSubtitle}
+                </div>
+              </div>
+              <button className="pill-btn" onClick={() => setOpenDrawer('none')}>
+                {t.close}
+              </button>
+            </div>
+
+            <form
+              onSubmit={handleAdminAdd}
+              style={{
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 10,
+                background: 'rgba(255,255,255,0.03)',
+                padding: 14,
+                borderRadius: 10,
+                border: '1px solid rgba(255,255,255,0.09)',
+              }}
+            >
+              <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: 8 }}>
+                <input
+                  type="text"
+                  placeholder={t.namePlaceholder}
+                  value={adminName}
+                  onChange={(e) => setAdminName(e.target.value)}
+                  required
+                  style={{
+                    background: 'rgba(255,255,255,0.06)',
+                    border: '1px solid rgba(255,255,255,0.18)',
+                    borderRadius: 7,
+                    padding: '8px 10px',
+                    fontSize: 13,
+                    outline: 'none',
+                  }}
+                />
+                <input
+                  type="number"
+                  step="0.01"
+                  min="0.05"
+                  max="20000"
+                  placeholder="Hz"
+                  value={adminFreq}
+                  onChange={(e) => setAdminFreq(e.target.value)}
+                  required
+                  style={{
+                    background: 'rgba(255,255,255,0.06)',
+                    border: '1px solid rgba(255,255,255,0.18)',
+                    borderRadius: 7,
+                    padding: '8px 10px',
+                    fontSize: 13,
+                    outline: 'none',
+                  }}
+                />
+              </div>
+
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 8 }}>
+                <select
+                  value={adminCat}
+                  onChange={(e) => setAdminCat(e.target.value as Exclude<MysteryCategory, 'all'>)}
+                  style={{
+                    background: '#121216',
+                    border: '1px solid rgba(255,255,255,0.18)',
+                    borderRadius: 7,
+                    padding: '7px 8px',
+                    fontSize: 12,
+                  }}
+                >
+                  {mysteryCategories
+                    .filter((c) => c.id !== 'all')
+                    .map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.label}
+                      </option>
+                    ))}
+                </select>
+
+                <select
+                  value={adminEvidence}
+                  onChange={(e) => setAdminEvidence(e.target.value as EvidenceType)}
+                  style={{
+                    background: '#121216',
+                    border: '1px solid rgba(255,255,255,0.18)',
+                    borderRadius: 7,
+                    padding: '7px 8px',
+                    fontSize: 12,
+                  }}
+                >
+                  <option value="measured">{evidenceLabels.measured.label}</option>
+                  <option value="physics">{evidenceLabels.physics.label}</option>
+                  <option value="symbolic">{evidenceLabels.symbolic.label}</option>
+                </select>
+
+                <select
+                  value={adminShape}
+                  onChange={(e) => setAdminShape(e.target.value as ContainerShape)}
+                  style={{
+                    background: '#121216',
+                    border: '1px solid rgba(255,255,255,0.18)',
+                    borderRadius: 7,
+                    padding: '7px 8px',
+                    fontSize: 12,
+                  }}
+                >
+                  {(Object.keys(shapeLabels) as ContainerShape[]).map((sh) => (
+                    <option key={sh} value={sh}>
+                      {shapeLabels[sh]}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <input
+                type="text"
+                placeholder={t.descPlaceholder}
+                value={adminDesc}
+                onChange={(e) => setAdminDesc(e.target.value)}
+                style={{
+                  background: 'rgba(255,255,255,0.06)',
+                  border: '1px solid rgba(255,255,255,0.18)',
+                  borderRadius: 7,
+                  padding: '8px 10px',
+                  fontSize: 12,
+                  outline: 'none',
+                }}
+              />
+
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <div style={{ display: 'flex', gap: 6 }}>
+                  <button
+                    type="button"
+                    className="option-chip"
+                    onClick={onExportCustomMysteries}
+                    style={{ display: 'flex', alignItems: 'center', gap: 5 }}
+                  >
+                    <Download size={12} /> {t.exportJson}
+                  </button>
+                  <button
+                    type="button"
+                    className="option-chip"
+                    onClick={() => jsonImportRef.current?.click()}
+                    style={{ display: 'flex', alignItems: 'center', gap: 5 }}
+                  >
+                    <Upload size={12} /> {t.importJson}
+                  </button>
+                </div>
+
+                <button
+                  type="submit"
+                  className="option-chip active"
+                  style={{ display: 'flex', alignItems: 'center', gap: 5 }}
+                >
+                  <Plus size={13} /> {t.addInMysteries}
+                </button>
+              </div>
+            </form>
+
+            <div>
+              <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.5)', marginBottom: 6 }}>
+                {t.customPresetsTitle} ({customMysteries.length})
+              </div>
+              {customMysteries.length === 0 ? (
+                <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.4)' }}>
+                  {t.noCustomPresets}
+                </div>
+              ) : (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                  {customMysteries.map((item) => (
+                    <div
+                      key={item.id}
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        background: 'rgba(255,255,255,0.04)',
+                        padding: '8px 10px',
+                        borderRadius: 8,
+                        fontSize: 12,
+                      }}
+                    >
+                      <button
+                        onClick={() => {
+                          setState((p) => ({
+                            ...p,
+                            mode: 'mysteries',
+                            mysteryId: item.id,
+                            freqHz: item.freqHz,
+                            shape: item.recommendedShape,
+                          }));
+                          setOpenDrawer('none');
+                        }}
+                        style={{
+                          background: 'transparent',
+                          border: 'none',
+                          textAlign: 'left',
+                          cursor: 'pointer',
+                          flex: 1,
+                        }}
+                      >
+                        <strong>{item.name}</strong> · {item.freqHz} Hz ·{' '}
+                        {shapeLabels[item.recommendedShape]}
+                      </button>
+                      <button
+                        className="pill-btn"
+                        onClick={() => onDeleteCustomMystery(item.id)}
+                        title={t.deletePreset}
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* CENTER DIRECT FREQUENCY INPUT MODAL */}
+      {openDrawer === 'freqInput' && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(0,0,0,0.68)',
+            backdropFilter: 'blur(8px)',
+            zIndex: 50,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+          }}
+          onClick={() => setOpenDrawer('none')}
+        >
+          <form
+            onSubmit={handleFreqSubmit}
+            onClick={(e) => e.stopPropagation()}
+            className="glass-panel"
+            style={{ padding: 24, width: 340, display: 'flex', flexDirection: 'column', gap: 14 }}
+          >
+            <div className="font-serif-display" style={{ fontSize: 18 }}>
+              {t.freqModalTitle}
+            </div>
+            <input
+              type="number"
+              step="0.01"
+              min="0.05"
+              max="20000"
+              autoFocus
+              value={freqInputValue}
+              onChange={(e) => setFreqInputValue(e.target.value)}
+              style={{
+                background: 'rgba(255,255,255,0.06)',
+                border: '1px solid rgba(255,255,255,0.22)',
+                borderRadius: 8,
+                padding: '10px 12px',
+                fontSize: 18,
+                outline: 'none',
+              }}
+            />
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+              {[7.83, 69, 110, 117, 188.27, 323.44, 432, 528].map((f) => (
+                <button
+                  type="button"
+                  key={f}
+                  className="option-chip"
+                  onClick={() => {
+                    setState((prev) => ({ ...prev, freqHz: f }));
+                    setOpenDrawer('none');
+                  }}
+                >
+                  {f} Hz
+                </button>
+              ))}
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+              <button type="button" className="pill-btn" onClick={() => setOpenDrawer('none')}>
+                {t.cancel}
+              </button>
+              <button type="submit" className="option-chip active">
+                {t.apply}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* BOTTOM-LEFT DRAWERS: Mode / Options / Mysteries / Music */}
+      {openDrawer === 'mode' && (
+        <div
+          className="glass-panel"
+          style={{
+            position: 'fixed',
+            bottom: 68,
+            left: 24,
+            zIndex: 40,
+            padding: 14,
+            width: 325,
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 8,
+          }}
+        >
+          <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.45)', letterSpacing: '0.08em' }}>
+            {t.whatToPlay}
+          </div>
+          {[
+            {
+              id: 'freqs' as PlayMode,
+              title: 'Freqs',
+              desc: t.modeFreqsDesc,
+            },
+            {
+              id: 'mysteries' as PlayMode,
+              title: 'Mysteries',
+              desc: t.modeMysteriesDesc,
+            },
+            {
+              id: 'music' as PlayMode,
+              title: 'Music (Song → Orbs)',
+              desc: t.modeMusicDesc,
+            },
+          ].map((m) => (
+            <button
+              key={m.id}
+              onClick={() => {
+                setState((prev) => ({ ...prev, mode: m.id }));
+                setOpenDrawer(m.id === 'freqs' ? 'none' : 'options');
+              }}
+              style={{
+                textAlign: 'left',
+                background: state.mode === m.id ? 'rgba(255,255,255,0.12)' : 'transparent',
+                border: '1px solid rgba(255,255,255,0.1)',
+                borderRadius: 8,
+                padding: '9px 12px',
+                cursor: 'pointer',
+              }}
+            >
+              <div style={{ fontSize: 14, fontWeight: 500 }}>{m.title}</div>
+              <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.55)', marginTop: 2 }}>
+                {m.desc}
+              </div>
+            </button>
+          ))}
+        </div>
+      )}
+
+      {openDrawer === 'options' && (
+        <div
+          className="glass-panel"
+          style={{
+            position: 'fixed',
+            bottom: 68,
+            left: 24,
+            zIndex: 40,
+            padding: 16,
+            width: 'min(580px, calc(100vw - 48px))',
+            maxHeight: '72vh',
+            overflowY: 'auto',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 14,
+          }}
+        >
+          {/* MUSIC MODE PANEL */}
+          {state.mode === 'music' && (
+            <>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span className="font-serif-display" style={{ fontSize: 16 }}>
+                  {t.musicPanelTitle}
+                </span>
+                <span style={{ fontSize: 11, color: 'rgba(255,255,255,0.5)' }}>
+                  {t.musicDropHint}
+                </span>
+              </div>
+
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                <button
+                  className="option-chip active"
+                  onClick={() => audioInputRef.current?.click()}
+                  style={{ display: 'flex', alignItems: 'center', gap: 6 }}
+                >
+                  <Upload size={13} /> {t.uploadSong}
+                </button>
+                <button
+                  className={`option-chip ${musicSource === 'demo' ? 'active' : ''}`}
+                  onClick={onToggleDemoTrack}
+                  style={{ display: 'flex', alignItems: 'center', gap: 6 }}
+                >
+                  <Music size={13} /> {musicSource === 'demo' ? t.stopDemo : t.startDemo}
+                </button>
+                <button
+                  className={`option-chip ${musicSource === 'mic' ? 'active' : ''}`}
+                  onClick={onToggleMic}
+                  style={{ display: 'flex', alignItems: 'center', gap: 6 }}
+                >
+                  <Mic size={13} /> {musicSource === 'mic' ? t.stopMic : t.micBtn}
+                </button>
+                <button
+                  className={`option-chip ${
+                    state.shape === 'chladni_circle' || state.shape === 'chladni_square'
+                      ? 'active'
+                      : ''
+                  }`}
+                  onClick={() => selectShape('chladni_circle')}
+                  style={{ display: 'flex', alignItems: 'center', gap: 6 }}
+                >
+                  <Disc size={13} /> {t.topPlateBtn}
+                </button>
+              </div>
+
+              {musicSource === 'file' && (
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 10,
+                    background: 'rgba(255,255,255,0.05)',
+                    padding: '8px 12px',
+                    borderRadius: 8,
+                  }}
+                >
+                  <button className="option-chip" onClick={onTogglePlayPauseTrack}>
+                    {isTrackPlaying ? <Pause size={13} /> : <Play size={13} />}
+                  </button>
+                  <input
+                    type="range"
+                    min={0}
+                    max={Math.max(1, trackProgress.duration)}
+                    value={trackProgress.current}
+                    onChange={(e) => onSeekTrack(Number(e.target.value))}
+                    style={{ flex: 1, accentColor: '#ffffff' }}
+                  />
+                  <span style={{ fontSize: 11, color: 'rgba(255,255,255,0.6)' }}>
+                    {formatTime(trackProgress.current)} / {formatTime(trackProgress.duration)}
+                  </span>
+                </div>
+              )}
+
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.5)' }}>
+                  {t.orbViewExtraction}
+                </div>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                  <button
+                    className={`option-chip ${state.chordLayout === 'layers' ? 'active' : ''}`}
+                    onClick={() => setState((p) => ({ ...p, chordLayout: 'layers' }))}
+                  >
+                    {t.oneOrbUnified}
+                  </button>
+                  <button
+                    className={`option-chip ${state.chordLayout === 'grid' ? 'active' : ''}`}
+                    onClick={() => setState((p) => ({ ...p, chordLayout: 'grid' }))}
+                  >
+                    {t.fourOrbsSplit}
+                  </button>
+                </div>
+                <div style={{ display: 'flex', gap: 6, marginTop: 2 }}>
+                  <button
+                    className={`option-chip ${state.musicAnalysisMode === 'clean' ? 'active' : ''}`}
+                    onClick={() => setState((p) => ({ ...p, musicAnalysisMode: 'clean' }))}
+                  >
+                    {t.cleanHarmonic}
+                  </button>
+                  <button
+                    className={`option-chip ${state.musicAnalysisMode === 'raw' ? 'active' : ''}`}
+                    onClick={() => setState((p) => ({ ...p, musicAnalysisMode: 'raw' }))}
+                  >
+                    {t.rawSpectrum}
+                  </button>
+                </div>
+              </div>
+
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                <span style={{ fontSize: 12, color: 'rgba(255,255,255,0.6)', width: 88 }}>
+                  {t.sensitivity}
+                </span>
+                <input
+                  type="range"
+                  min={0.5}
+                  max={2.0}
+                  step={0.05}
+                  value={state.musicSensitivity}
+                  onChange={(e) =>
+                    setState((p) => ({ ...p, musicSensitivity: Number(e.target.value) }))
+                  }
+                  style={{ flex: 1, accentColor: '#ffffff' }}
+                />
+                <span style={{ fontSize: 12, width: 34 }}>{state.musicSensitivity.toFixed(1)}×</span>
+              </div>
+            </>
+          )}
+
+          {/* MYSTERIES PANEL */}
+          {state.mode === 'mysteries' && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <div className="font-serif-display" style={{ fontSize: 16 }}>
+                  Mysteries ({filteredMysteries.length})
+                </div>
+                <button
+                  className="option-chip"
+                  onClick={() => setOpenDrawer('admin')}
+                  style={{ fontSize: 11 }}
+                >
+                  {t.addFromAdmin}
+                </button>
+              </div>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                {mysteryCategories.map((cat) => (
+                  <button
+                    key={cat.id}
+                    className={`option-chip ${mysteryCat === cat.id ? 'active' : ''}`}
+                    onClick={() => setMysteryCat(cat.id)}
+                  >
+                    {cat.label}
+                  </button>
+                ))}
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
+                {filteredMysteries.map((m) => {
+                  const ev = evidenceLabels[m.evidenceType];
+                  const copy = getMysteryCopy(m);
+                  return (
+                    <button
+                      key={m.id}
+                      onClick={() =>
+                        setState((prev) => ({
+                          ...prev,
+                          mysteryId: m.id,
+                          freqHz: m.freqHz,
+                          shape: m.recommendedShape,
+                          chord: 'Single',
+                        }))
+                      }
+                      style={{
+                        textAlign: 'left',
+                        background:
+                          state.mysteryId === m.id
+                            ? 'rgba(255,255,255,0.12)'
+                            : 'rgba(255,255,255,0.03)',
+                        border: '1px solid rgba(255,255,255,0.1)',
+                        borderRadius: 8,
+                        padding: '10px 12px',
+                        cursor: 'pointer',
+                      }}
+                    >
+                      <div
+                        style={{
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                          alignItems: 'center',
+                          gap: 8,
+                        }}
+                      >
+                        <span style={{ fontSize: 13, fontWeight: 500 }}>{copy.name}</span>
+                        <span style={{ fontSize: 11, color: ev.color }}>{ev.label}</span>
+                      </div>
+                      <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.68)', marginTop: 2 }}>
+                        {m.freqHz} Hz · {shapeLabels[m.recommendedShape]}
+                      </div>
+                      <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.52)', marginTop: 3 }}>
+                        {copy.description}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* FREQS PANEL */}
+          {state.mode === 'freqs' && (
+            <>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                <span style={{ fontSize: 12, color: 'rgba(255,255,255,0.55)', width: 76 }}>
+                  {t.frequency}
+                </span>
+                <input
+                  type="range"
+                  min={Math.log2(20)}
+                  max={Math.log2(1600)}
+                  step={0.01}
+                  value={Math.log2(Math.max(20, Math.min(1600, state.freqHz)))}
+                  onChange={(e) =>
+                    setState((p) => ({ ...p, freqHz: Math.pow(2, Number(e.target.value)) }))
+                  }
+                  style={{ flex: 1, accentColor: '#ffffff' }}
+                />
+                <span style={{ fontSize: 12, width: 64, textAlign: 'right' }}>
+                  {Math.round(state.freqHz)} Hz
+                </span>
+              </div>
+
+              <OptionRow
+                label={t.scale}
+                options={Object.keys(SCALES) as ScaleName[]}
+                value={state.scale}
+                onChange={(scale) => setState((p) => ({ ...p, scale }))}
+              />
+              <OptionRow
+                label={t.chord}
+                options={Object.keys(CHORD_INTERVALS) as ChordName[]}
+                value={state.chord}
+                onChange={(chord) => setState((p) => ({ ...p, chord }))}
+              />
+              <OptionRow
+                label={t.instrument}
+                options={ALL_INSTRUMENTS}
+                value={state.instrument}
+                onChange={(instrument) => setState((p) => ({ ...p, instrument }))}
+              />
+              <OptionRow
+                label={t.detune}
+                options={ALL_DETUNES.map((d) => (d === 0 ? 'Off' : `${d} Hz`))}
+                value={state.detuneHz === 0 ? 'Off' : `${state.detuneHz} Hz`}
+                onChange={(v) =>
+                  setState((p) => ({
+                    ...p,
+                    detuneHz: v === 'Off' ? 0 : Number(v.replace(' Hz', '')),
+                  }))
+                }
+              />
+            </>
+          )}
+
+          {/* SHARED VISUAL OPTIONS */}
+          <div style={{ borderTop: '1px solid rgba(255,255,255,0.1)', paddingTop: 10 }}>
+            <OptionRow
+              label={t.grains}
+              options={ALL_GRAINS}
+              value={state.grains}
+              onChange={(grains) => setState((p) => ({ ...p, grains }))}
+            />
+            <div style={{ height: 8 }} />
+            <OptionRow
+              label={t.mirror}
+              options={ALL_MIRRORS}
+              value={state.mirror}
+              onChange={(mirror) => setState((p) => ({ ...p, mirror }))}
+            />
+            <div style={{ height: 8 }} />
+            <OptionRow
+              label={t.orbit}
+              options={ALL_ORBITS}
+              value={state.orbit}
+              onChange={(orbit) => setState((p) => ({ ...p, orbit }))}
+            />
+            {state.mode !== 'music' && (
+              <>
+                <div style={{ height: 8 }} />
+                <div style={{ display: 'flex', gap: 8 }}>
+                  <button
+                    className={`option-chip ${state.reverb ? 'active' : ''}`}
+                    onClick={() => setState((p) => ({ ...p, reverb: !p.reverb }))}
+                  >
+                    Reverb: {state.reverb ? 'On' : 'Off'}
+                  </button>
+                  <button
+                    className={`option-chip ${state.pulse ? 'active' : ''}`}
+                    onClick={() => setState((p) => ({ ...p, pulse: !p.pulse }))}
+                  >
+                    Pulse: {state.pulse ? 'On' : 'Off'}
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* BOTTOM-RIGHT: SHAPES, EGYPTIAN PYRAMIDS & ANCIENT MONUMENTS DRAWER */}
+      {openDrawer === 'shapes' && (
+        <div
+          className="glass-panel"
+          style={{
+            position: 'fixed',
+            bottom: 68,
+            right: 24,
+            zIndex: 40,
+            padding: 14,
+            width: 'min(360px, calc(100vw - 48px))',
+            maxHeight: '72vh',
+            overflowY: 'auto',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 8,
+          }}
+        >
+          <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.45)', letterSpacing: '0.08em' }}>
+            {t.level1Shapes}
+          </div>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+            {LEVEL1_SHAPES.map((sh) => (
+              <button
+                key={sh}
+                className={`option-chip ${state.shape === sh ? 'active' : ''}`}
+                onClick={() => selectShape(sh)}
+              >
+                {shapeLabels[sh]}
+              </button>
+            ))}
+          </div>
+
+          <div
+            style={{
+              fontSize: 11,
+              color: 'rgba(255,255,255,0.45)',
+              letterSpacing: '0.08em',
+              marginTop: 6,
+            }}
+          >
+            {t.level2Egypt}
+          </div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+            {LEVEL2_EGYPT_SHAPES.map((sh) => (
+              <button
+                key={sh}
+                className={`option-chip ${state.shape === sh ? 'active' : ''}`}
+                onClick={() => selectShape(sh)}
+                style={{ textAlign: 'left', display: 'flex', alignItems: 'center', gap: 6 }}
+              >
+                <Pyramid size={13} /> {shapeLabels[sh]}
+              </button>
+            ))}
+          </div>
+
+          <div
+            style={{
+              fontSize: 11,
+              color: 'rgba(255,255,255,0.45)',
+              letterSpacing: '0.08em',
+              marginTop: 6,
+            }}
+          >
+            {t.level2World}
+          </div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+            {LEVEL2_WORLD_SHAPES.map((sh) => (
+              <button
+                key={sh}
+                className={`option-chip ${state.shape === sh ? 'active' : ''}`}
+                onClick={() => selectShape(sh)}
+                style={{ textAlign: 'left', display: 'flex', alignItems: 'center', gap: 6 }}
+              >
+                <Pyramid size={13} /> {shapeLabels[sh]}
+              </button>
+            ))}
+            <button
+              className={`option-chip ${state.shape === 'custom_glb' ? 'active' : ''}`}
+              onClick={() => glbInputRef.current?.click()}
+              style={{ textAlign: 'left', display: 'flex', alignItems: 'center', gap: 6 }}
+            >
+              <Cuboid size={13} />{' '}
+              {loadedGlbName ? `${t.modelLoaded}: ${loadedGlbName}` : t.uploadGlb}
+            </button>
+          </div>
+
+          <div
+            style={{
+              borderTop: '1px solid rgba(255,255,255,0.1)',
+              paddingTop: 8,
+              marginTop: 4,
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 6,
+            }}
+          >
+            <button
+              className={`option-chip ${state.innerOrbInsideShapes ? 'active' : ''}`}
+              onClick={() =>
+                setState((p) => ({ ...p, innerOrbInsideShapes: !p.innerOrbInsideShapes }))
+              }
+            >
+              {t.innerOrbToggle}: {state.innerOrbInsideShapes ? 'ON' : 'OFF'}
+            </button>
+            <button
+              className={`option-chip ${state.showWireframe ? 'active' : ''}`}
+              onClick={() => setState((p) => ({ ...p, showWireframe: !p.showWireframe }))}
+            >
+              {t.wireframeToggle}: {state.showWireframe ? t.visible : t.hidden}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* BOTTOM-LEFT BAR */}
+      <div
+        className={uiVisibleClass}
+        style={{
+          position: 'fixed',
+          bottom: 20,
+          left: 24,
+          zIndex: 30,
+          display: 'flex',
+          alignItems: 'center',
+          gap: 10,
+        }}
+      >
+        <button
+          className={`pill-btn ${openDrawer === 'mode' ? 'active' : ''}`}
+          onClick={() => setOpenDrawer((d) => (d === 'mode' ? 'none' : 'mode'))}
+          style={{ fontSize: 15, color: '#ffffff' }}
+        >
+          {state.mode === 'freqs' ? 'Freqs' : state.mode === 'mysteries' ? 'Mysteries' : 'Music'}
+        </button>
+
+        <button
+          className={`pill-btn ${openDrawer === 'options' ? 'active' : ''}`}
+          onClick={() => setOpenDrawer((d) => (d === 'options' ? 'none' : 'options'))}
+          title="Options"
+        >
+          <MoreHorizontal size={18} />
+        </button>
+
+        {state.mode === 'music' && (
+          <button
+            className="option-chip"
+            onClick={() => audioInputRef.current?.click()}
+            style={{ display: 'flex', alignItems: 'center', gap: 5 }}
+          >
+            <Upload size={12} /> MP3 / WAV
+          </button>
+        )}
+
+        <button className="pill-btn" onClick={onRandomize} title="Roll the dice">
+          <Dices size={17} />
+        </button>
+
+        {state.mode !== 'music' && (
+          <button
+            className={`pill-btn ${showKeyboardDock ? 'active' : ''}`}
+            onClick={() => setShowKeyboardDock((v) => !v)}
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 5,
+              border: '1px solid rgba(255,255,255,0.14)',
+              borderRadius: 999,
+              padding: '4px 10px',
+              fontSize: 11,
+              color: showKeyboardDock ? '#ffffff' : 'rgba(255,255,255,0.8)',
+            }}
+            title={t.tastiMorphTooltip}
+          >
+            <Piano size={13} />
+            <span>{t.tastiMorph}</span>
+          </button>
+        )}
+      </div>
+
+      {/* FLOATING CYMATICS MORPH SLIDER & PLAYABLE KEYS DOCK */}
+      {showKeyboardDock && state.mode !== 'music' && (
+        <div
+          className="glass-panel"
+          style={{
+            position: 'fixed',
+            bottom: 66,
+            left: '50%',
+            transform: 'translateX(-50%)',
+            zIndex: 28,
+            padding: '10px 14px',
+            width: 'min(640px, calc(100vw - 40px))',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 9,
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <button
+              className={`option-chip ${isSweeping ? 'active' : ''}`}
+              onClick={onToggleSweep}
+              style={{ display: 'flex', alignItems: 'center', gap: 5, whiteSpace: 'nowrap' }}
+              title={t.autoSweepTooltip}
+            >
+              <Waves size={12} /> {isSweeping ? t.stopSweep : t.autoSweep}
+            </button>
+
+            <input
+              type="range"
+              min={Math.log2(20)}
+              max={Math.log2(1200)}
+              step={0.005}
+              value={Math.log2(Math.max(20, Math.min(1200, state.freqHz)))}
+              onChange={(e) =>
+                setState((p) => ({
+                  ...p,
+                  mode: 'freqs',
+                  freqHz: Math.pow(2, Number(e.target.value)),
+                }))
+              }
+              style={{ flex: 1, accentColor: '#ffffff' }}
+            />
+
+            <span style={{ fontSize: 12, width: 62, textAlign: 'right', opacity: 0.85 }}>
+              {state.freqHz >= 10 ? `${Math.round(state.freqHz)} Hz` : `${state.freqHz.toFixed(1)} Hz`}
+            </span>
+          </div>
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+            <span style={{ fontSize: 10, color: 'rgba(255,255,255,0.45)', marginRight: 2 }}>
+              {t.soundLabel}
+            </span>
+            {(['bowl', 'tanpura', 'handpan', 'bansuri', 'piano', 'pure'] as InstrumentType[]).map(
+              (inst) => (
+                <button
+                  key={inst}
+                  className={`option-chip ${state.instrument === inst ? 'active' : ''}`}
+                  onClick={() => setState((p) => ({ ...p, instrument: inst }))}
+                  style={{ padding: '2px 8px', fontSize: 11 }}
+                >
+                  {inst}
+                </button>
+              )
+            )}
+          </div>
+
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(8, 1fr)', gap: 5 }}>
+            {playableKeys.map((k, idx) => (
+              <button
+                key={idx}
+                onClick={() => onTriggerKeyNote(k.freqHz)}
+                className="option-chip"
+                style={{
+                  borderRadius: 7,
+                  padding: '8px 4px',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  alignItems: 'center',
+                  gap: 2,
+                }}
+              >
+                <span style={{ fontSize: 12, fontWeight: 600, color: '#ffffff' }}>{k.label}</span>
+                <span style={{ fontSize: 9, color: 'rgba(255,255,255,0.45)' }}>
+                  [{k.keyChar}]
+                </span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* BOTTOM-RIGHT BAR */}
+      <div
+        className={uiVisibleClass}
+        style={{
+          position: 'fixed',
+          bottom: 20,
+          right: 24,
+          zIndex: 30,
+          display: 'flex',
+          alignItems: 'center',
+          gap: 8,
+        }}
+      >
+        <button
+          className={`pill-btn ${
+            state.angle === 'above' && state.orbit === 'still' ? 'active' : ''
+          }`}
+          onClick={toggleTopCymaticsView}
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 5,
+            border: '1px solid rgba(255,255,255,0.14)',
+            borderRadius: 999,
+            padding: '4px 10px',
+            fontSize: 11,
+            color:
+              state.angle === 'above' && state.orbit === 'still'
+                ? '#ffffff'
+                : 'rgba(255,255,255,0.82)',
+          }}
+          title={t.topCimaticaTooltip}
+        >
+          <Disc size={13} />
+          <span>{t.topCimatica}</span>
+        </button>
+
+        <button
+          className={`pill-btn ${openDrawer === 'shapes' ? 'active' : ''}`}
+          onClick={() => setOpenDrawer((d) => (d === 'shapes' ? 'none' : 'shapes'))}
+          title={shapeLabels[state.shape]}
+          style={{ display: 'flex', alignItems: 'center', gap: 5 }}
+        >
+          {state.shape === 'sphere' ? (
+            <Circle size={17} />
+          ) : state.shape.includes('pyramid') ||
+            state.shape === 'cheops' ||
+            state.shape === 'giza_plateau' ||
+            state.shape === 'djoser_saqqara' ? (
+            <Pyramid size={17} />
+          ) : (
+            <Box size={17} />
+          )}
+        </button>
+
+        <button
+          className="pill-btn"
+          onClick={cycleAngle}
+          title={angleLabels[state.angle]}
+        >
+          <Eye size={17} />
+        </button>
+
+        <button
+          className="pill-btn"
+          onClick={() =>
+            setState((p) => ({
+              ...p,
+              chordLayout: p.chordLayout === 'layers' ? 'grid' : 'layers',
+            }))
+          }
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 5,
+            border: '1px solid rgba(255,255,255,0.14)',
+            borderRadius: 999,
+            padding: '4px 10px',
+            fontSize: 11,
+            color: 'rgba(255,255,255,0.85)',
+          }}
+          title={state.chordLayout === 'layers' ? t.oneOrbUnified : t.fourOrbsSplit}
+        >
+          {state.chordLayout === 'layers' ? <Layers size={14} /> : <Grid2x2 size={14} />}
+          <span>{state.chordLayout === 'layers' ? t.oneOrb : t.fourOrbs}</span>
+        </button>
+
+        <button
+          className="pill-btn"
+          onClick={() =>
+            setState((p) => ({ ...p, framing: p.framing === 'full' ? 'square' : 'full' }))
+          }
+          title={state.framing === 'full' ? 'Full window' : 'Square frame'}
+        >
+          {state.framing === 'full' ? <Maximize2 size={16} /> : <Square size={16} />}
+        </button>
+
+        <button
+          className="pill-btn"
+          onClick={() => setState((p) => ({ ...p, locked: !p.locked }))}
+          title="Lock / Unlock"
+        >
+          {state.locked ? <Lock size={16} /> : <Unlock size={16} />}
+        </button>
+
+        <button className="pill-btn" onClick={onShare} title="Share URL">
+          <Share2 size={16} />
+        </button>
+      </div>
+
+      {/* TOAST NOTIFICATION */}
+      {statusToast && (
+        <div
+          className="glass-panel"
+          style={{
+            position: 'fixed',
+            top: 22,
+            left: '50%',
+            transform: 'translateX(-50%)',
+            zIndex: 70,
+            padding: '7px 14px',
+            fontSize: 12,
+            color: '#ffffff',
+          }}
+        >
+          {statusToast}
+        </div>
+      )}
+
+      {state.mode === 'music' && musicSource === 'none' && (
+        <div
+          className="glass-panel"
+          style={{
+            position: 'fixed',
+            bottom: 72,
+            left: '50%',
+            transform: 'translateX(-50%)',
+            zIndex: 25,
+            padding: '10px 16px',
+            display: 'flex',
+            alignItems: 'center',
+            gap: 12,
+            fontSize: 12,
+          }}
+        >
+          <Activity size={15} />
+          <span>{t.dropBannerText}</span>
+          <button className="option-chip active" onClick={() => audioInputRef.current?.click()}>
+            {t.chooseSong}
+          </button>
+          <button className="option-chip" onClick={onToggleDemoTrack}>
+            {t.startDemoShort}
+          </button>
+        </div>
+      )}
+    </>
+  );
+};
+
+interface OptionRowProps<T extends string> {
+  label: string;
+  options: T[];
+  value: T;
+  onChange: (val: T) => void;
+}
+
+function OptionRow<T extends string>({ label, options, value, onChange }: OptionRowProps<T>) {
+  return (
+    <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10 }}>
+      <span style={{ fontSize: 12, color: 'rgba(255,255,255,0.5)', width: 76, paddingTop: 4 }}>
+        {label}
+      </span>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, flex: 1 }}>
+        {options.map((opt) => (
+          <button
+            key={opt}
+            className={`option-chip ${value === opt ? 'active' : ''}`}
+            onClick={() => onChange(opt)}
+          >
+            {opt}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,737 @@
+import {
+  InstrumentType,
+  MusicAnalysisMode,
+  MusicFeatures,
+  MusicSourceType,
+} from '../types/cymatics';
+
+interface ActiveVoice {
+  oscs: OscillatorNode[];
+  lfo?: OscillatorNode;
+  lfoGain?: GainNode;
+  filter: BiquadFilterNode;
+  gain: GainNode;
+  panner?: StereoPannerNode;
+}
+
+export class CymaticsAudioEngine {
+  private ctx: AudioContext | null = null;
+  private synthGain: GainNode | null = null;
+  private musicOutGain: GainNode | null = null;
+  private reverbSend: GainNode | null = null;
+  private analyser: AnalyserNode | null = null;
+  private recordDest: MediaStreamAudioDestinationNode | null = null;
+
+  private activeVoices: ActiveVoice[] = [];
+  private lastInstrument: InstrumentType = 'bowl';
+
+  private pulseInterval: number | null = null;
+  private pulsePhase = 0;
+
+  private audioEl: HTMLAudioElement | null = null;
+  private mediaElSource: MediaElementAudioSourceNode | null = null;
+  private objectUrl: string | null = null;
+  private micStream: MediaStream | null = null;
+  private micSource: MediaStreamAudioSourceNode | null = null;
+
+  private demoTimer: number | null = null;
+  private demoPlaying = false;
+  private demoStep = 0;
+  private demoMasterGain: GainNode | null = null;
+
+  private sourceType: MusicSourceType = 'none';
+  private freqBins: Uint8Array<ArrayBuffer> = new Uint8Array(new ArrayBuffer(2048));
+
+  private smoothDomFreq = 117;
+  private smoothHarmFreq = 234;
+  private smoothSub = 0;
+  private smoothMid = 0;
+  private smoothHigh = 0;
+  private avgSub = 0.05;
+  private beatPulse = 0;
+
+  public ensureContext(): AudioContext {
+    if (this.ctx) {
+      if (this.ctx.state === 'suspended') {
+        void this.ctx.resume();
+      }
+      return this.ctx;
+    }
+
+    const ctx = new AudioContext();
+    const compressor = ctx.createDynamicsCompressor();
+    compressor.threshold.value = -14;
+    compressor.ratio.value = 4;
+
+    const masterGain = ctx.createGain();
+    masterGain.gain.value = 0.88;
+
+    const synthGain = ctx.createGain();
+    synthGain.gain.value = 0.0;
+
+    const musicOutGain = ctx.createGain();
+    musicOutGain.gain.value = 1.0;
+
+    const analyser = ctx.createAnalyser();
+    analyser.fftSize = 4096;
+    analyser.smoothingTimeConstant = 0.78;
+    this.freqBins = new Uint8Array(new ArrayBuffer(analyser.frequencyBinCount));
+
+    const reverbNode = ctx.createConvolver();
+    reverbNode.buffer = this.createImpulseResponse(ctx, 2.8, 2.6);
+    const reverbSend = ctx.createGain();
+    reverbSend.gain.value = 0.42;
+
+    const recordDest = ctx.createMediaStreamDestination();
+
+    synthGain.connect(masterGain);
+    synthGain.connect(reverbSend);
+    reverbSend.connect(reverbNode);
+    reverbNode.connect(masterGain);
+
+    musicOutGain.connect(analyser);
+    analyser.connect(masterGain);
+
+    masterGain.connect(compressor);
+    compressor.connect(ctx.destination);
+    compressor.connect(recordDest);
+
+    this.ctx = ctx;
+    this.synthGain = synthGain;
+    this.musicOutGain = musicOutGain;
+    this.reverbSend = reverbSend;
+    this.analyser = analyser;
+    this.recordDest = recordDest;
+
+    return ctx;
+  }
+
+  private createImpulseResponse(ctx: AudioContext, duration: number, decay: number): AudioBuffer {
+    const length = Math.floor(ctx.sampleRate * duration);
+    const impulse = ctx.createBuffer(2, length, ctx.sampleRate);
+    for (let ch = 0; ch < 2; ch++) {
+      const data = impulse.getChannelData(ch);
+      for (let i = 0; i < length; i++) {
+        data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / length, decay);
+      }
+    }
+    return impulse;
+  }
+
+  public getRecordStream(): MediaStream | null {
+    return this.recordDest ? this.recordDest.stream : null;
+  }
+
+  private getPartialRatios(inst: InstrumentType): { ratio: number; type: OscillatorType; amp: number }[] {
+    switch (inst) {
+      case 'tanpura':
+        // Rich meditative Indian drone (Sa + Pa 1.5x + Sa octave 2x + shimmering jawari 3x)
+        return [
+          { ratio: 1.0, type: 'sawtooth', amp: 0.48 },
+          { ratio: 1.498, type: 'triangle', amp: 0.28 },
+          { ratio: 2.0, type: 'sawtooth', amp: 0.22 },
+          { ratio: 3.004, type: 'sine', amp: 0.14 },
+        ];
+      case 'bowl':
+        // Tibetan Singing Bowl metallic inharmonic partials
+        return [
+          { ratio: 1.0, type: 'sine', amp: 0.65 },
+          { ratio: 2.756, type: 'sine', amp: 0.22 },
+          { ratio: 5.404, type: 'sine', amp: 0.08 },
+          { ratio: 1.003, type: 'sine', amp: 0.25 },
+        ];
+      case 'handpan':
+        return [
+          { ratio: 1.0, type: 'sine', amp: 0.64 },
+          { ratio: 2.0, type: 'sine', amp: 0.28 },
+          { ratio: 2.98, type: 'triangle', amp: 0.12 },
+        ];
+      case 'bansuri':
+        return [
+          { ratio: 1.0, type: 'triangle', amp: 0.62 },
+          { ratio: 2.0, type: 'sine', amp: 0.16 },
+        ];
+      case 'piano':
+        return [
+          { ratio: 1.0, type: 'triangle', amp: 0.58 },
+          { ratio: 2.0, type: 'sine', amp: 0.28 },
+          { ratio: 3.0, type: 'sine', amp: 0.12 },
+        ];
+      case 'koto':
+        return [
+          { ratio: 1.0, type: 'sawtooth', amp: 0.5 },
+          { ratio: 2.0, type: 'triangle', amp: 0.28 },
+        ];
+      case 'synth':
+        return [
+          { ratio: 1.0, type: 'sawtooth', amp: 0.45 },
+          { ratio: 1.005, type: 'sawtooth', amp: 0.45 },
+        ];
+      case 'pluck':
+        return [
+          { ratio: 1.0, type: 'square', amp: 0.35 },
+          { ratio: 2.0, type: 'triangle', amp: 0.35 },
+        ];
+      case 'pure':
+      default:
+        return [{ ratio: 1.0, type: 'sine', amp: 0.78 }];
+    }
+  }
+
+  private getFilterCutoff(inst: InstrumentType, freq: number): { cutoff: number; q: number } {
+    switch (inst) {
+      case 'tanpura':
+        return { cutoff: Math.min(2200, Math.max(420, freq * 4.5)), q: 1.6 };
+      case 'bowl':
+        return { cutoff: Math.min(5500, freq * 7.0), q: 1.1 };
+      case 'bansuri':
+        return { cutoff: Math.min(2600, freq * 3.8), q: 0.9 };
+      case 'piano':
+        return { cutoff: Math.min(3400, freq * 4.8), q: 1.2 };
+      case 'handpan':
+        return { cutoff: Math.min(3800, freq * 5.2), q: 1.3 };
+      case 'koto':
+        return { cutoff: Math.min(3800, freq * 4.8), q: 2.2 };
+      case 'synth':
+        return { cutoff: Math.min(2200, freq * 3.4), q: 2.0 };
+      case 'pluck':
+        return { cutoff: Math.min(1800, freq * 2.8), q: 2.6 };
+      default:
+        return { cutoff: 12000, q: 0.7 };
+    }
+  }
+
+  public updateSynth(params: {
+    enabled: boolean;
+    frequencies: number[];
+    instrument: InstrumentType;
+    detuneHz: number;
+    reverb: boolean;
+    pulse: boolean;
+  }): void {
+    if (!params.enabled) {
+      if (this.synthGain && this.ctx) {
+        this.synthGain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.06);
+      }
+      return;
+    }
+
+    const ctx = this.ensureContext();
+    const now = ctx.currentTime;
+
+    if (this.reverbSend) {
+      this.reverbSend.gain.setTargetAtTime(params.reverb ? 0.42 : 0, now, 0.08);
+    }
+    if (this.synthGain) {
+      this.synthGain.gain.setTargetAtTime(0.46, now, 0.08);
+    }
+
+    const freqs = params.frequencies.slice(0, 4).map((f) => Math.max(20, Math.min(8000, f)));
+    const partials = this.getPartialRatios(params.instrument);
+    const rebuildNeeded =
+      this.activeVoices.length !== freqs.length ||
+      this.lastInstrument !== params.instrument ||
+      (this.activeVoices[0] &&
+        this.activeVoices[0].oscs.length !== partials.length * (params.detuneHz > 0 ? 2 : 1));
+
+    if (rebuildNeeded) {
+      this.clearSynthVoices();
+      this.lastInstrument = params.instrument;
+
+      for (let i = 0; i < freqs.length; i++) {
+        const f = freqs[i];
+        const filter = ctx.createBiquadFilter();
+        filter.type = 'lowpass';
+        const fc = this.getFilterCutoff(params.instrument, f);
+        filter.frequency.value = fc.cutoff;
+        filter.Q.value = fc.q;
+
+        const voiceGain = ctx.createGain();
+        voiceGain.gain.value = 0.28 / Math.sqrt(freqs.length);
+        const panner = ctx.createStereoPanner();
+
+        const oscs: OscillatorNode[] = [];
+        for (const part of partials) {
+          const osc = ctx.createOscillator();
+          const pGain = ctx.createGain();
+          osc.type = part.type;
+          osc.frequency.value = f * part.ratio;
+          pGain.gain.value = part.amp;
+          osc.connect(pGain);
+          pGain.connect(filter);
+          osc.start(now);
+          oscs.push(osc);
+
+          if (params.detuneHz > 0) {
+            const oscDet = ctx.createOscillator();
+            const dGain = ctx.createGain();
+            oscDet.type = part.type;
+            oscDet.frequency.value = (f + params.detuneHz) * part.ratio;
+            dGain.gain.value = part.amp * 0.7;
+            oscDet.connect(dGain);
+            dGain.connect(filter);
+            oscDet.start(now);
+            oscs.push(oscDet);
+          }
+        }
+
+        let lfo: OscillatorNode | undefined;
+        let lfoGain: GainNode | undefined;
+        if (params.instrument === 'bansuri' || params.instrument === 'tanpura') {
+          lfo = ctx.createOscillator();
+          lfoGain = ctx.createGain();
+          lfo.frequency.value = params.instrument === 'bansuri' ? 4.4 : 0.65;
+          lfoGain.gain.value = params.instrument === 'bansuri' ? 3.2 : 120;
+          lfo.connect(lfoGain);
+          if (params.instrument === 'bansuri') {
+            lfoGain.connect(oscs[0].frequency);
+          } else {
+            lfoGain.connect(filter.frequency);
+          }
+          lfo.start(now);
+        }
+
+        filter.connect(voiceGain);
+        voiceGain.connect(panner);
+        panner.connect(this.synthGain!);
+
+        this.activeVoices.push({ oscs, lfo, lfoGain, filter, gain: voiceGain, panner });
+      }
+    } else {
+      for (let i = 0; i < freqs.length; i++) {
+        const f = freqs[i];
+        const voice = this.activeVoices[i];
+        const fc = this.getFilterCutoff(params.instrument, f);
+        voice.filter.frequency.setTargetAtTime(fc.cutoff, now, 0.05);
+
+        let oscIdx = 0;
+        for (const part of partials) {
+          if (voice.oscs[oscIdx]) {
+            voice.oscs[oscIdx].frequency.setTargetAtTime(f * part.ratio, now, 0.045);
+            oscIdx++;
+          }
+          if (params.detuneHz > 0 && voice.oscs[oscIdx]) {
+            voice.oscs[oscIdx].frequency.setTargetAtTime(
+              (f + params.detuneHz) * part.ratio,
+              now,
+              0.045
+            );
+            oscIdx++;
+          }
+        }
+      }
+    }
+
+    if (params.pulse && this.pulseInterval === null) {
+      this.pulseInterval = window.setInterval(() => {
+        if (!this.ctx) return;
+        this.pulsePhase += 0.14;
+        const pan = Math.sin(this.pulsePhase) * 0.75;
+        for (const v of this.activeVoices) {
+          v.panner?.pan.setTargetAtTime(pan, this.ctx.currentTime, 0.05);
+        }
+      }, 40);
+    } else if (!params.pulse && this.pulseInterval !== null) {
+      clearInterval(this.pulseInterval);
+      this.pulseInterval = null;
+      for (const v of this.activeVoices) {
+        v.panner?.pan.setTargetAtTime(0, now, 0.05);
+      }
+    }
+  }
+
+  /**
+   * Plays a crisp, expressive acoustic one-shot note when clicking keyboard keys (Tasti).
+   */
+  public triggerKeyNote(freqHz: number, instrument: InstrumentType, reverb: boolean): void {
+    const ctx = this.ensureContext();
+    const now = ctx.currentTime;
+    const partials = this.getPartialRatios(instrument);
+    const fc = this.getFilterCutoff(instrument, freqHz);
+
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(Math.min(9000, fc.cutoff * 1.4), now);
+    filter.frequency.exponentialRampToValueAtTime(Math.max(220, fc.cutoff * 0.65), now + 1.4);
+    filter.Q.value = fc.q;
+
+    const env = ctx.createGain();
+    const dur =
+      instrument === 'bowl' || instrument === 'tanpura'
+        ? 3.4
+        : instrument === 'handpan' || instrument === 'piano'
+        ? 2.1
+        : 1.5;
+
+    env.gain.setValueAtTime(0.0001, now);
+    env.gain.linearRampToValueAtTime(0.32, now + (instrument === 'bansuri' ? 0.08 : 0.015));
+    env.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+
+    filter.connect(env);
+    env.connect(ctx.destination);
+    if (this.recordDest) env.connect(this.recordDest);
+    if (reverb && this.reverbSend) {
+      env.connect(this.reverbSend);
+    }
+
+    for (const part of partials) {
+      const osc = ctx.createOscillator();
+      const pGain = ctx.createGain();
+      osc.type = part.type;
+      osc.frequency.setValueAtTime(freqHz * part.ratio, now);
+      pGain.gain.value = part.amp;
+      osc.connect(pGain);
+      pGain.connect(filter);
+      osc.start(now);
+      osc.stop(now + dur + 0.05);
+    }
+  }
+
+  private clearSynthVoices(): void {
+    for (const v of this.activeVoices) {
+      try {
+        for (const o of v.oscs) {
+          o.stop();
+          o.disconnect();
+        }
+        v.lfo?.stop();
+        v.lfo?.disconnect();
+        v.lfoGain?.disconnect();
+        v.filter.disconnect();
+        v.gain.disconnect();
+        v.panner?.disconnect();
+      } catch {
+        // ignore
+      }
+    }
+    this.activeVoices = [];
+  }
+
+  public getSourceType(): MusicSourceType {
+    return this.sourceType;
+  }
+
+  public getAudioElement(): HTMLAudioElement | null {
+    return this.audioEl;
+  }
+
+  public async loadAudioFile(file: File): Promise<HTMLAudioElement> {
+    this.stopDemo();
+    this.stopMic();
+    const ctx = this.ensureContext();
+
+    if (this.objectUrl) {
+      URL.revokeObjectURL(this.objectUrl);
+      this.objectUrl = null;
+    }
+    this.objectUrl = URL.createObjectURL(file);
+
+    if (!this.audioEl) {
+      const el = new Audio();
+      el.crossOrigin = 'anonymous';
+      el.loop = true;
+      this.audioEl = el;
+      this.mediaElSource = ctx.createMediaElementSource(el);
+      this.mediaElSource.connect(this.musicOutGain!);
+    }
+
+    this.audioEl.src = this.objectUrl;
+    this.sourceType = 'file';
+    await this.audioEl.play();
+    return this.audioEl;
+  }
+
+  public startDemoTrack(): void {
+    this.stopMic();
+    if (this.audioEl) {
+      this.audioEl.pause();
+    }
+    const ctx = this.ensureContext();
+    this.stopDemo();
+
+    const demoGain = ctx.createGain();
+    demoGain.gain.value = 0.72;
+    demoGain.connect(this.musicOutGain!);
+    this.demoMasterGain = demoGain;
+    this.demoPlaying = true;
+    this.demoStep = 0;
+    this.sourceType = 'demo';
+
+    const chords = [
+      [146.83, 220.0, 261.63, 349.23],
+      [116.54, 174.61, 233.08, 293.66],
+      [174.61, 220.0, 261.63, 349.23],
+      [130.81, 196.0, 261.63, 329.63],
+    ];
+    const bassNotes = [73.42, 58.27, 87.31, 65.41];
+    const melodySeq = [293.66, 349.23, 440.0, 523.25, 440.0, 349.23, 392.0, 329.63];
+
+    const triggerStep = () => {
+      if (!this.demoPlaying || !this.ctx || !this.demoMasterGain) return;
+      const now = this.ctx.currentTime;
+      const bar = Math.floor(this.demoStep / 8) % chords.length;
+      const beatInBar = this.demoStep % 8;
+
+      if (beatInBar % 2 === 0) {
+        this.playDemoTone(bassNotes[bar], now, 0.42, 'sine', 0.42, 95);
+        const kick = this.ctx.createOscillator();
+        const kGain = this.ctx.createGain();
+        kick.type = 'sine';
+        kick.frequency.setValueAtTime(110, now);
+        kick.frequency.exponentialRampToValueAtTime(38, now + 0.14);
+        kGain.gain.setValueAtTime(0.45, now);
+        kGain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+        kick.connect(kGain);
+        kGain.connect(this.demoMasterGain);
+        kick.start(now);
+        kick.stop(now + 0.26);
+      }
+
+      if (beatInBar === 0) {
+        for (const f of chords[bar]) {
+          this.playDemoTone(f, now, 1.95, 'triangle', 0.12, 1600);
+        }
+      }
+
+      const melFreq = melodySeq[this.demoStep % melodySeq.length];
+      this.playDemoTone(melFreq, now, 0.34, 'sine', 0.18, 3200);
+
+      this.demoStep++;
+    };
+
+    triggerStep();
+    this.demoTimer = window.setInterval(triggerStep, 260);
+  }
+
+  private playDemoTone(
+    freq: number,
+    startTime: number,
+    dur: number,
+    type: OscillatorType,
+    amp: number,
+    cutoff: number
+  ): void {
+    if (!this.ctx || !this.demoMasterGain) return;
+    const osc = this.ctx.createOscillator();
+    const filter = this.ctx.createBiquadFilter();
+    const gain = this.ctx.createGain();
+
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, startTime);
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(cutoff, startTime);
+
+    gain.gain.setValueAtTime(0.0001, startTime);
+    gain.gain.linearRampToValueAtTime(amp, startTime + 0.03);
+    gain.gain.exponentialRampToValueAtTime(0.0001, startTime + dur);
+
+    osc.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.demoMasterGain);
+
+    osc.start(startTime);
+    osc.stop(startTime + dur + 0.04);
+  }
+
+  public stopDemo(): void {
+    this.demoPlaying = false;
+    if (this.demoTimer !== null) {
+      clearInterval(this.demoTimer);
+      this.demoTimer = null;
+    }
+    if (this.demoMasterGain) {
+      try {
+        this.demoMasterGain.disconnect();
+      } catch {
+        // ignore
+      }
+      this.demoMasterGain = null;
+    }
+    if (this.sourceType === 'demo') {
+      this.sourceType = 'none';
+    }
+  }
+
+  public isDemoPlaying(): boolean {
+    return this.demoPlaying;
+  }
+
+  public async startMicrophone(): Promise<void> {
+    this.stopDemo();
+    if (this.audioEl) {
+      this.audioEl.pause();
+    }
+    const ctx = this.ensureContext();
+    this.stopMic();
+
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    const src = ctx.createMediaStreamSource(stream);
+    src.connect(this.analyser!);
+    this.micStream = stream;
+    this.micSource = src;
+    this.sourceType = 'mic';
+  }
+
+  public stopMic(): void {
+    if (this.micSource) {
+      try {
+        this.micSource.disconnect();
+      } catch {
+        // ignore
+      }
+      this.micSource = null;
+    }
+    if (this.micStream) {
+      for (const t of this.micStream.getTracks()) t.stop();
+      this.micStream = null;
+    }
+    if (this.sourceType === 'mic') {
+      this.sourceType = 'none';
+    }
+  }
+
+  public stopAllMusic(): void {
+    this.stopDemo();
+    this.stopMic();
+    if (this.audioEl) {
+      this.audioEl.pause();
+    }
+    this.sourceType = 'none';
+  }
+
+  public sampleMusicFeatures(mode: MusicAnalysisMode, sensitivity: number): MusicFeatures {
+    if (!this.ctx || !this.analyser || this.sourceType === 'none') {
+      return {
+        active: false,
+        dominantFreq: 117,
+        harmonicFreq: 234,
+        subEnergy: 0,
+        midEnergy: 0,
+        highEnergy: 0,
+        overallEnergy: 0,
+        beatPulse: 0,
+        spectralCentroidHz: 220,
+        bandFreqs: [65, 220, 440, 1200],
+        bandEnergies: [0, 0, 0, 0],
+      };
+    }
+
+    this.analyser.smoothingTimeConstant = mode === 'clean' ? 0.82 : 0.35;
+    this.analyser.getByteFrequencyData(this.freqBins);
+
+    const nyquist = this.ctx.sampleRate / 2;
+    const binHz = nyquist / this.freqBins.length;
+    const sens = Math.max(0.4, Math.min(2.2, sensitivity));
+
+    const energyInRange = (
+      minHz: number,
+      maxHz: number
+    ): { energy: number; peakHz: number; centroidHz: number } => {
+      const start = Math.max(1, Math.floor(minHz / binHz));
+      const end = Math.min(this.freqBins.length - 2, Math.ceil(maxHz / binHz));
+      let sum = 0;
+      let weightedHz = 0;
+      let maxVal = -1;
+      let maxIdx = start;
+
+      for (let i = start; i <= end; i++) {
+        const v = this.freqBins[i] / 255;
+        const hz = i * binHz;
+        sum += v;
+        weightedHz += v * hz;
+        if (v > maxVal) {
+          maxVal = v;
+          maxIdx = i;
+        }
+      }
+      const count = Math.max(1, end - start + 1);
+      const y1 = this.freqBins[Math.max(0, maxIdx - 1)] / 255;
+      const y2 = this.freqBins[maxIdx] / 255;
+      const y3 = this.freqBins[Math.min(this.freqBins.length - 1, maxIdx + 1)] / 255;
+      const denom = y1 - 2 * y2 + y3;
+      const delta = Math.abs(denom) > 1e-5 ? (0.5 * (y1 - y3)) / denom : 0;
+      const peakHz = (maxIdx + Math.max(-0.5, Math.min(0.5, delta))) * binHz;
+      const centroidHz = sum > 0.001 ? weightedHz / sum : (minHz + maxHz) * 0.5;
+      return {
+        energy: Math.min(1, (sum / count) * 1.9 * sens),
+        peakHz,
+        centroidHz,
+      };
+    };
+
+    const sub = energyInRange(28, 125);
+    const lowMid = energyInRange(125, 520);
+    const highMid = energyInRange(520, 1800);
+    const high = energyInRange(1800, 9000);
+
+    const pitchRange = energyInRange(55, 1200);
+    const startH = Math.max(1, Math.floor(140 / binHz));
+    const endH = Math.min(this.freqBins.length - 2, Math.ceil(2200 / binHz));
+    let secVal = -1;
+    let secHz = pitchRange.peakHz * 1.5;
+    for (let i = startH; i <= endH; i++) {
+      const hz = i * binHz;
+      if (Math.abs(hz - pitchRange.peakHz) < pitchRange.peakHz * 0.28) continue;
+      const v = this.freqBins[i] / 255;
+      if (v > secVal) {
+        secVal = v;
+        secHz = hz;
+      }
+    }
+
+    const alphaFreq = mode === 'clean' ? 0.14 : 0.65;
+    const alphaEnergy = mode === 'clean' ? 0.22 : 0.72;
+
+    if (pitchRange.energy > 0.04) {
+      this.smoothDomFreq += (pitchRange.peakHz - this.smoothDomFreq) * alphaFreq;
+    }
+    if (secVal > 0.08) {
+      this.smoothHarmFreq += (secHz - this.smoothHarmFreq) * alphaFreq;
+    }
+
+    this.smoothSub += (sub.energy - this.smoothSub) * alphaEnergy;
+    const midAvg = (lowMid.energy + highMid.energy) * 0.5;
+    this.smoothMid += (midAvg - this.smoothMid) * alphaEnergy;
+    this.smoothHigh += (high.energy - this.smoothHigh) * alphaEnergy;
+
+    this.avgSub = this.avgSub * 0.94 + sub.energy * 0.06;
+    const diff = Math.max(0, sub.energy - this.avgSub * 1.18);
+    this.beatPulse = Math.max(this.beatPulse * 0.84, Math.min(1.4, diff * 3.4));
+
+    const overall = Math.min(1, this.smoothSub * 0.42 + this.smoothMid * 0.38 + this.smoothHigh * 0.2);
+
+    return {
+      active: true,
+      dominantFreq: this.smoothDomFreq,
+      harmonicFreq: this.smoothHarmFreq,
+      subEnergy: this.smoothSub,
+      midEnergy: this.smoothMid,
+      highEnergy: this.smoothHigh,
+      overallEnergy: overall,
+      beatPulse: this.beatPulse,
+      spectralCentroidHz: (lowMid.centroidHz + highMid.centroidHz) * 0.5,
+      bandFreqs: [
+        Math.max(35, sub.peakHz),
+        Math.max(70, this.smoothDomFreq),
+        Math.max(140, this.smoothHarmFreq),
+        Math.max(800, high.centroidHz),
+      ],
+      bandEnergies: [this.smoothSub, lowMid.energy, highMid.energy, this.smoothHigh],
+    };
+  }
+
+  public dispose(): void {
+    this.clearSynthVoices();
+    this.stopAllMusic();
+    if (this.pulseInterval !== null) {
+      clearInterval(this.pulseInterval);
+    }
+    if (this.objectUrl) {
+      URL.revokeObjectURL(this.objectUrl);
+    }
+    if (this.ctx) {
+      void this.ctx.close();
+      this.ctx = null;
+    }
+  }
+}

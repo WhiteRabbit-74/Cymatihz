@@ -1,0 +1,203 @@
+export type PlayMode = 'freqs' | 'mysteries' | 'music';
+
+export type ContainerShape =
+  | 'sphere'
+  | 'cube'
+  | 'cylinder'
+  | 'pyramid'
+  | 'torus'
+  | 'chladni_circle'
+  | 'chladni_square'
+  | 'cheops'
+  | 'giza_plateau'
+  | 'bent_pyramid'
+  | 'red_pyramid'
+  | 'djoser_saqqara'
+  | 'gobekli_tepe'
+  | 'newgrange'
+  | 'step_pyramid'
+  | 'dome_temple'
+  | 'merkaba'
+  | 'megalith'
+  | 'custom_glb';
+
+export type CameraAngle =
+  | 'symmetrical'
+  | 'front'
+  | 'above'
+  | 'edge'
+  | 'high'
+  | 'threeQuarter';
+
+export type OrbitMode = 'tumble' | 'sway' | 'still' | 'fly' | 'turn';
+
+export type MirrorMode = 'off' | 'two' | 'four';
+
+export type GrainsLevel = 'few' | 'some' | 'more' | 'many';
+
+export type ChordLayout = 'layers' | 'grid';
+
+export type FramingMode = 'full' | 'square';
+
+export type InstrumentType =
+  | 'pure'
+  | 'tanpura'
+  | 'bowl'
+  | 'handpan'
+  | 'bansuri'
+  | 'piano'
+  | 'koto'
+  | 'synth'
+  | 'pluck';
+
+export type ScaleName =
+  | 'Any pitch'
+  | 'Chromatic'
+  | 'Major'
+  | 'Minor'
+  | 'Pentatonic'
+  | 'Hirajoshi'
+  | 'Raga Bhairav'
+  | 'Raga Yaman'
+  | 'Dorian'
+  | 'Solfeggio';
+
+export type ChordName =
+  | 'Single'
+  | 'Octave'
+  | 'Fifth'
+  | 'Major'
+  | 'Minor'
+  | 'Sus4'
+  | 'Maj7'
+  | 'Min7';
+
+export type TuningStandard = 440 | 432;
+
+export type MusicAnalysisMode = 'clean' | 'raw';
+
+export type MusicSourceType = 'none' | 'file' | 'demo' | 'mic';
+
+export type MysteryCategory = 'all' | 'monuments' | 'molecules' | 'cosmos' | 'brainwaves';
+
+export type EvidenceType = 'measured' | 'physics' | 'symbolic';
+
+export interface MysteryPreset {
+  id: string;
+  category: Exclude<MysteryCategory, 'all'>;
+  evidenceType: EvidenceType;
+  name: string;
+  subtitle: string;
+  freqHz: number;
+  recommendedShape: ContainerShape;
+  description: string;
+  isCustom?: boolean;
+}
+
+export type Language = 'it' | 'en';
+
+export interface CymaticsState {
+  language: Language;
+  mode: PlayMode;
+  freqHz: number;
+  tuningHz: TuningStandard;
+  scale: ScaleName;
+  chord: ChordName;
+  grains: GrainsLevel;
+  mirror: MirrorMode;
+  orbit: OrbitMode;
+  shape: ContainerShape;
+  angle: CameraAngle;
+  chordLayout: ChordLayout;
+  framing: FramingMode;
+  instrument: InstrumentType;
+  detuneHz: number;
+  pulse: boolean;
+  reverb: boolean;
+  soundOn: boolean;
+  locked: boolean;
+  showWireframe: boolean;
+  innerOrbInsideShapes: boolean;
+  mysteryId: string;
+  musicAnalysisMode: MusicAnalysisMode;
+  musicSensitivity: number;
+}
+
+export interface MusicFeatures {
+  active: boolean;
+  dominantFreq: number;
+  harmonicFreq: number;
+  subEnergy: number;
+  midEnergy: number;
+  highEnergy: number;
+  overallEnergy: number;
+  beatPulse: number;
+  spectralCentroidHz: number;
+  bandFreqs: [number, number, number, number];
+  bandEnergies: [number, number, number, number];
+}
+
+export const GRAINS_COUNT_MAP: Record<GrainsLevel, number> = {
+  few: 18000,
+  some: 42000,
+  more: 75000,
+  many: 120000,
+};
+
+export const SHAPE_LABELS: Record<ContainerShape, string> = {
+  sphere: 'Sphere (Orb)',
+  cube: 'Cube',
+  cylinder: 'Cylinder',
+  pyramid: 'Pyramid',
+  torus: 'Torus',
+  chladni_circle: 'Piastra Cimatica (Cerchio)',
+  chladni_square: 'Piastra Cimatica (Quadrata)',
+  cheops: 'Cheope (Khufu, Giza)',
+  giza_plateau: 'Piana di Giza (3 Piramidi)',
+  bent_pyramid: 'Piramide Romboidale (Dahshur)',
+  red_pyramid: 'Piramide Rossa (Dahshur)',
+  djoser_saqqara: 'Piramide di Djoser (Saqqara)',
+  gobekli_tepe: 'Göbekli Tepe (Recinto D)',
+  newgrange: 'Newgrange (Tomba a Corridoio)',
+  step_pyramid: 'Kukulcán (Chichén Itzá)',
+  dome_temple: 'Cupola / Pantheon',
+  merkaba: 'Merkaba (Stella 3D)',
+  megalith: 'Stonehenge (Cerchio)',
+  custom_glb: 'Modello 3D (.glb)',
+};
+
+export const ANGLE_LABELS: Record<CameraAngle, string> = {
+  symmetrical: 'Symmetrical side',
+  front: 'Front',
+  above: 'Above (Top-Down)',
+  edge: 'Edge',
+  high: 'High up',
+  threeQuarter: 'Three-quarter',
+};
+
+export const DEFAULT_STATE: CymaticsState = {
+  language: 'it',
+  mode: 'freqs',
+  freqHz: 233.08,
+  tuningHz: 440,
+  scale: 'Hirajoshi',
+  chord: 'Single',
+  grains: 'more',
+  mirror: 'four',
+  orbit: 'sway',
+  shape: 'sphere',
+  angle: 'symmetrical',
+  chordLayout: 'layers',
+  framing: 'full',
+  instrument: 'bowl',
+  detuneHz: 0,
+  pulse: false,
+  reverb: true,
+  soundOn: false,
+  locked: false,
+  showWireframe: false,
+  innerOrbInsideShapes: true,
+  mysteryId: 'kings-chamber',
+  musicAnalysisMode: 'clean',
+  musicSensitivity: 1.0,
+};
