@@ -2,7 +2,7 @@
 
 # CYMATIHZ ORBS
 
-### Cimatica 3D GPU in Tempo Reale, Sintesi Sonora & Sculture Reattive alla Musica
+### Cimatica 3D GPU in Tempo Reale, Acustica dei Monumenti & Geometrie Reattive alla Musica
 
 [English](README.md) · **Italiano**
 
@@ -15,7 +15,7 @@
 
 ![Preview Animata Cymatihz Orbs](docs/images/preview-morph.gif)
 
-*Simulatore WebGL da 15.000 a 110.000 particelle che risolve onde stazionarie 3D e piastre di Chladni in tempo reale da frequenze pure, strumenti acustici, canzoni intere o architetture antiche.*
+*Simulatore WebGL2 da 15.000 a 110.000 particelle con solver fisico d'onda 3D FDTD (32³ / 48³) su GPU: frequenze pure, strumenti acustici, canzoni intere e architetture antiche.*
 
 </div>
 
@@ -23,9 +23,11 @@
 
 ## Cos'è
 
-**Cymatihz Orbs** è un playground open-source di cimatica 3D nel browser, costruito con **React**, **TypeScript**, **Three.js (shader GLSL custom)** e **Web Audio API**.
+**Cymatihz Orbs** è un playground open-source di cimatica 3D nel browser, costruito con **React**, **TypeScript**, **Three.js (shader GLSL + solver FDTD WebGL2)** e **Web Audio API**.
 
-Le particelle si spostano sulla GPU verso le zone nodali ($W(p) \approx 0$) delle onde stazionarie 3D e restano contenute all'interno delle pareti reali della forma o del monumento scelto.
+- **Onde Stazionarie Reali & Riflessioni FDTD sulle Pareti**: a audio spento i grani restano fermi sui nodi ($W(p) \approx 0$). Quando attivi audio, tasti o musica, un **solver GPU dell'equazione delle onde 3D (`WaveFieldFdtd`, `32³` o `48³`)** con controllo **Qualità Fisica 3D (`Auto / Bassa / Media / Alta`)** fa rimbalzare le onde su pareti, pilastri, pozzi e gradoni, insieme alle proporzioni metriche e alle funzioni di **Bessel $J_n$** sulla piastra circolare.
+- **Acustica Reale per Monumento (`ConvolverNode`)**: ogni monumento carica una risposta all'impulso dedicata nell'audio engine (granito della Camera del Re `~1.9 s`, Pantheon `4.2 s`, Piramide Rossa `2.72 s`, Stonehenge `~0.68 s`, e i `91` gradini di Kukulcán con chirp di Bragg).
+- **Player Musicale Persistente tra le Schede**: carica un **MP3 / WAV / OGG / FLAC**, Demo o Microfono in `Music` e poi esplora liberamente `Mysteries` (Cheope, Chefren/Malanga, Göbekli Tepe, ecc.) — un **Mini-Player** in basso tiene viva la canzone dentro qualsiasi monumento scelto, con tasto rapido per tornare alle impostazioni `Music`.
 
 ---
 
@@ -38,14 +40,14 @@ Le particelle si spostano sulla GPU verso le zone nodali ($W(p) \approx 0$) dell
       <br /><sub><b>Sphere (Orb)</b> · Nuvola 3D a onde stazionarie</sub>
     </td>
     <td width="50%" align="center">
-      <img src="docs/images/cymatics-plate.png" alt="Piastra Cimatica dall'Alto" />
-      <br /><sub><b>Piastra Cimatica dall'Alto</b> · Pattern reattivo alla musica</sub>
+      <img src="docs/images/cymatics-plate.png" alt="Piastra Cimatica Circolare Bessel" />
+      <br /><sub><b>Piastra Cimatica Circolare</b> · Modi di Bessel Jₙ reattivi alla musica</sub>
     </td>
   </tr>
   <tr>
     <td width="50%" align="center">
       <img src="docs/images/cheops-117hz.png" alt="Piramide di Cheope" />
-      <br /><sub><b>Piramide di Cheope (117 Hz)</b> · Orb risonante nella Camera del Re</sub>
+      <br /><sub><b>Cheope (117 Hz)</b> · Orb nella Camera del Re + onde lungo il pozzo inferiore</sub>
     </td>
     <td width="50%" align="center">
       <img src="docs/images/giza-plateau.png" alt="Piana di Giza" />
@@ -74,40 +76,25 @@ Le particelle si spostano sulla GPU verso le zone nodali ($W(p) \approx 0$) dell
 
 ---
 
-## Funzionalità
+## Funzionalità Principali
 
-### 1. Canzone -> Orbs & Piastre Cimatiche (`Music Mode`)
-Mandare lo spettro grezzo di una canzone dentro una formula cimatica produce solo confusione visiva. Per questo `src/audio/audioEngine.ts` estrae separatamente:
+### 1. Canzone -> Orbs, Piastre & Monumenti (Audio Persistente)
+`src/audio/audioEngine.ts` separa la traccia musicale in quattro bande:
 - **Melodia / Pitch dominante** (interpolazione parabolica + smoothing)
 - **Armonia / Picco secondario**
 - **Sub-Bass & Kick detector** (`28-125 Hz`)
 - **Alti / Brillio** (`1.8-9 kHz`)
 
-Puoi unire tutto in **1 Orb Unito**, dividere le bande in **4 Orbs Divisi** (Griglia 2x2), oppure passare alla **Piastra Cimatica dall'Alto** (cerchio o quadrato). Supporta drag-and-drop / caricamento **MP3/WAV/OGG/FLAC**, **Microfono live** e **Demo Track**.
+Puoi visualizzare **1 Orb Unito**, **4 Orbs Divisi** (Griglia 2×2), **Piastra Cimatica dall'Alto**, oppure entrare in **Mysteries** facendo risuonare il brano direttamente dentro qualsiasi piramide o sito megalitico tramite il **Mini-Player** in basso.
 
 ### 2. Strumenti, Scale & Tasti (`Tasti & Morph`)
-- **Il timbro cambia la geometria**: ogni strumento invia i propri rapporti armonici nello shader (`pure` onda pura di default, `bowl` `1x, 2.756x, 5.404x`, `tanpura` `1x, 1.5x, 2x, 3x`, `pluck` armoniche dispari, ecc.), modificando la forma di Orb e Piastra.
-- **9 Strumenti sintetizzati**: `pure`, `bowl`, `tanpura`, `handpan`, `bansuri`, `piano`, `koto`, `synth`, `pluck`.
-- **Accordatura, Scale & IT/EN**: switch istantaneo **IT / EN**, **A4 = 440 Hz / 432 Hz**, scale `Hirajoshi`, `Raga Bhairav`, `Raga Yaman`, `Pentatonic`, `Major`, `Minor`, `Dorian`, `Solfeggio`.
-- **Slider continuo + `Auto Sweep`**: scorri da `20` a `1200 Hz` o lascia avanzare le frequenze in automatico.
-- **Tasti suonabili (`A`-`K`)**: suona le note direttamente da tastiera o mouse.
+- **9 Strumenti sintetizzati** (`pure` onda pura di default, `bowl`, `tanpura`, `handpan`, `bansuri`, `piano`, `koto`, `synth`, `pluck`): il timbro invia i rapporti armonici reali allo shader modificando Orb e Piastra.
+- **Switch IT / EN**, **A4 = 440 Hz / 432 Hz**, 10 scale, slider continuo, `Auto Sweep` e tasti suonabili (`A`-`K`).
 
-### 3. Geometrie Base, Piramidi d'Egitto & Monumenti Antichi
-- **Livello 1**: `Sphere (Orb)`, `Cube`, `Cylinder`, `Pyramid`, `Torus`, `Piastra Cimatica (Cerchio)`, `Piastra Cimatica (Quadrata)`.
-- **Livello 2**: `Piramide di Cheope`, `Chefren · Studio di Malanga (SAR)`, `Piana di Giza (3 Piramidi)`, `Piramide Romboidale (Dahshur)`, `Piramide Rossa (Dahshur)`, `Piramide di Djoser (Saqqara)`, `Göbekli Tepe (Recinto D)`, `Newgrange`, `Kukulcán`, `Cupola / Pantheon`, `Merkaba`, `Stonehenge` + **caricamento `.glb / .gltf`**.
-- **Orb Interno**: mantiene un Orb sferico risonante dentro le camere della struttura scelta.
-
-### 4. Catalogo `Mysteries` + Pannello `Admin`
-- **40 Preset inclusi** divisi tra *Monumenti & Egitto*, *Sostanze & Molecole*, *Cosmo & Natura* e *Onde Cerebrali*, con indicazione trasparente tra **`Acustica Misurata`**, **`Fisica / Natura`** e **`Mappatura Simbolica`**.
-- **Pannello `Admin`**: crea i tuoi preset salvati nel browser (`localStorage`) con **Esporta / Importa JSON**.
-
----
-
-## Cosa ci puoi fare
-
-1. **Esplorazione di Audio, Fisica & Acustica**: vedere dal vivo nodi stazionari, piastre di Chladni, armoniche, separazione tra melodia e armonia e confronto `440 Hz` vs `432 Hz`.
-2. **Ascolto & Paesaggi Sonori**: seguire frequenze lente o bordoni (`pure`, `tanpura`, `bowl`) abbinati a figure simmetriche in 3D.
-3. **Visuals & Registrazione**: registrare clip `.webm` con audio direttamente dalla barra in alto (`Record`).
+### 3. Contenitori Puliti (`Forme`) vs Catalogo Unico (`Mysteries` · 40 Preset)
+- **Menu Forme in basso a destra**: solo forme base (`Sphere`, `Cube`, `Cylinder`, `Pyramid`, `Torus`, `Merkaba`, `Piastra Cerchio / Quadrata`) + caricamento **modello 3D `.glb / .gltf`**.
+- **`Mysteries` (40 Preset)**: casa unica di tutti i monumenti antichi (`Cheope`, `Chefren · Studio di Malanga SAR`, `Piana di Giza`, `Romboidale`, `Rossa`, `Djoser`, `Göbekli Tepe`, `Newgrange`, `Ipogeo di Malta`, `Kukulcán`, `Pantheon`, `Stonehenge`), **12 Molecole da picchi spettroscopici reali IR/Raman ($\text{cm}^{-1}$ ÷ ottave)**, Fisica e Onde Cerebrali.
+- **Modal `Fonti` / `Sources` & `Admin`**: premi **`Fonti`** vicino alla lingua in alto a destra per aprire tutte e 40 le fonti scientifiche con schede espandibili (zero link esterni), oppure **`Admin`** per preset JSON personalizzati e controllo **`Qualità Fisica 3D`**.
 
 ---
 

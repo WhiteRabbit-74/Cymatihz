@@ -25,6 +25,8 @@ interface CymaticsCanvasProps {
   state: CymaticsState;
   audioEngine: CymaticsAudioEngine;
   customGlbData: SampledGeometryData | null;
+  isSweeping?: boolean;
+  lastImpulseAt?: number;
   onMusicFeatures?: (features: MusicFeatures) => void;
   onPointerFreqChange?: (freqHz: number) => void;
   onEffectiveQualityChange?: (tier: Exclude<QualityPreset, 'auto'>) => void;
@@ -110,6 +112,8 @@ export const CymaticsCanvas: React.FC<CymaticsCanvasProps> = ({
   state,
   audioEngine,
   customGlbData,
+  isSweeping = false,
+  lastImpulseAt = 0,
   onMusicFeatures,
   onPointerFreqChange,
   onEffectiveQualityChange,
@@ -120,6 +124,12 @@ export const CymaticsCanvas: React.FC<CymaticsCanvasProps> = ({
 
   const stateRef = useRef(state);
   stateRef.current = state;
+
+  const isSweepingRef = useRef(isSweeping);
+  isSweepingRef.current = isSweeping;
+
+  const lastImpulseAtRef = useRef(lastImpulseAt);
+  lastImpulseAtRef.current = lastImpulseAt;
 
   const customGlbRef = useRef(customGlbData);
   customGlbRef.current = customGlbData;
@@ -206,6 +216,7 @@ export const CymaticsCanvas: React.FC<CymaticsCanvasProps> = ({
       uGridN: { value: 32.0 },
       uTilesX: { value: 8.0 },
       uTilesY: { value: 4.0 },
+      uAudioActive: { value: 0.0 },
     };
 
     const innerOrbUniforms = {
@@ -226,6 +237,7 @@ export const CymaticsCanvas: React.FC<CymaticsCanvasProps> = ({
       uGridN: { value: 32.0 },
       uTilesX: { value: 8.0 },
       uTilesY: { value: 4.0 },
+      uAudioActive: { value: 0.0 },
     };
 
     const particleMat = new THREE.ShaderMaterial({
@@ -442,6 +454,7 @@ export const CymaticsCanvas: React.FC<CymaticsCanvasProps> = ({
       innerOrbUniforms.uSubEnergy.value = uniforms.uSubEnergy.value;
       innerOrbUniforms.uMidEnergy.value = uniforms.uMidEnergy.value;
       innerOrbUniforms.uHighEnergy.value = uniforms.uHighEnergy.value;
+      innerOrbUniforms.uAudioActive.value = uniforms.uAudioActive.value;
     };
 
     const animate = () => {
@@ -525,7 +538,8 @@ export const CymaticsCanvas: React.FC<CymaticsCanvasProps> = ({
       camera.lookAt(0, 0, 0);
 
       let musicFeat: MusicFeatures | null = null;
-      if (s.mode === 'music') {
+      const hasMusicSrc = audioEngine.getSourceType() !== 'none';
+      if (hasMusicSrc) {
         musicFeat = audioEngine.sampleMusicFeatures(s.musicAnalysisMode, s.musicSensitivity);
         musicEmitTimer += dt;
         if (musicEmitTimer > 0.075 && onMusicFeaturesRef.current) {
@@ -536,7 +550,13 @@ export const CymaticsCanvas: React.FC<CymaticsCanvasProps> = ({
 
       const w = container.clientWidth || window.innerWidth;
       const h = container.clientHeight || window.innerHeight;
-      const isMusicActive = s.mode === 'music' && musicFeat?.active;
+      const isMusicActive = Boolean(hasMusicSrc && musicFeat?.active);
+      const impulseOngoing = performance.now() - lastImpulseAtRef.current < 1800;
+      const audioActiveVal =
+        isMusicActive || (s.soundOn && s.mode !== 'music') || isSweepingRef.current || impulseOngoing
+          ? 1.0
+          : 0.0;
+      uniforms.uAudioActive.value = audioActiveVal;
 
       if (s.chordLayout === 'grid') {
         // Step FDTD tank once using dominant active frequencies before drawing the 4 quadrants
@@ -549,6 +569,7 @@ export const CymaticsCanvas: React.FC<CymaticsCanvasProps> = ({
             uniforms.uFreqs.value,
             uniforms.uWeights.value,
             isMusicActive && musicFeat ? musicFeat.beatPulse : 0,
+            audioActiveVal,
             activeTier === 'high' ? 2 : 1
           );
           if (wTex) {
@@ -685,6 +706,7 @@ export const CymaticsCanvas: React.FC<CymaticsCanvasProps> = ({
             uniforms.uFreqs.value,
             uniforms.uWeights.value,
             uniforms.uBeatPulse.value,
+            audioActiveVal,
             activeTier === 'high' ? 2 : 1
           );
           if (wTex) {

@@ -91,6 +91,7 @@ export function App() {
   const [isRecording, setIsRecording] = useState(false);
   const [statusToast, setStatusToast] = useState<string | null>(null);
   const [isSweeping, setIsSweeping] = useState(false);
+  const [lastImpulseAt, setLastImpulseAt] = useState(0);
   const [effectiveQuality, setEffectiveQuality] = useState<Exclude<QualityPreset, 'auto'>>('medium');
 
   const showToast = useCallback((msg: string) => {
@@ -106,15 +107,6 @@ export function App() {
       setIsSweeping(false);
     }
   }, [state.mode, isSweeping]);
-
-  // Pause/stop music playback cleanly when leaving Music mode
-  useEffect(() => {
-    if (state.mode !== 'music' && musicSource !== 'none') {
-      audioEngine.stopAllMusic();
-      setMusicSource('none');
-      setIsTrackPlaying(false);
-    }
-  }, [state.mode, musicSource, audioEngine]);
 
   useEffect(() => {
     if (!isSweeping || state.mode !== 'freqs') return;
@@ -149,6 +141,7 @@ export function App() {
   const handleTriggerKeyNote = useCallback(
     (freqHz: number) => {
       setIsSweeping(false);
+      setLastImpulseAt(performance.now());
       setState((prev) => ({ ...prev, mode: 'freqs', freqHz }));
       audioEngine.triggerKeyNote(freqHz, state.instrument, state.reverb);
     },
@@ -156,7 +149,11 @@ export function App() {
   );
 
   useEffect(() => {
-    const shouldPlaySynth = state.soundOn && state.mode !== 'music';
+    const isMusicPlaybackRunning =
+      musicSource === 'demo' ||
+      musicSource === 'mic' ||
+      (musicSource === 'file' && isTrackPlaying);
+    const shouldPlaySynth = state.soundOn && state.mode !== 'music' && !isMusicPlaybackRunning;
     const freqs =
       state.mode === 'mysteries'
         ? [state.freqHz]
@@ -174,6 +171,8 @@ export function App() {
     audioEngine,
     state.soundOn,
     state.mode,
+    musicSource,
+    isTrackPlaying,
     state.freqHz,
     state.chord,
     state.scale,
@@ -364,6 +363,15 @@ export function App() {
     }
   }, [audioEngine, musicSource, showToast]);
 
+  const handleStopMusic = useCallback(() => {
+    audioEngine.stopAllMusic();
+    setMusicSource('none');
+    setIsTrackPlaying(false);
+    setLoadedTrackName(null);
+    setMusicFeatures(INITIAL_MUSIC_FEATURES);
+    showToast(state.language === 'en' ? 'Music stopped' : 'Musica fermata');
+  }, [audioEngine, showToast, state.language]);
+
   const handleTogglePlayPauseTrack = useCallback(() => {
     const el = audioEngine.getAudioElement();
     if (!el) return;
@@ -529,6 +537,8 @@ export function App() {
         state={state}
         audioEngine={audioEngine}
         customGlbData={customGlbData}
+        isSweeping={isSweeping}
+        lastImpulseAt={lastImpulseAt}
         onMusicFeatures={setMusicFeatures}
         onPointerFreqChange={(f) => setState((p) => ({ ...p, freqHz: f }))}
         onEffectiveQualityChange={setEffectiveQuality}
@@ -560,6 +570,7 @@ export function App() {
         onToggleMic={handleToggleMic}
         onTogglePlayPauseTrack={handleTogglePlayPauseTrack}
         onSeekTrack={handleSeekTrack}
+        onStopMusic={handleStopMusic}
         onUploadGlb={handleUploadGlb}
         onToggleRecord={handleToggleRecord}
         onRandomize={handleRandomize}

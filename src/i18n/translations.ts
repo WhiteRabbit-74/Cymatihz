@@ -450,6 +450,11 @@ export const UI_STRINGS = {
     sourcesRealFinding: 'Dati dello studio / misura reale:',
     sourcesAppBehavior: 'Come lo simula l’app:',
     sourcesViewInline: 'Fonti & Studio',
+    browseMonumentsBtn: 'Monumenti & 40 Preset (Mysteries) →',
+    shapesAndPlatesTitle: 'FORME BASE & PIASTRE CIMATICHE',
+    customModelTitle: 'MODELLO 3D PERSONALIZZATO',
+    openMusicPanelTooltip: 'Apri pannello Music → Orbs & Piastre Cimatiche',
+    stopMusicTooltip: 'Ferma e rimuovi sorgente musicale',
   },
   en: {
     musicModeEmpty: 'Music Mode · Upload a song or start Demo',
@@ -558,5 +563,10 @@ export const UI_STRINGS = {
     sourcesRealFinding: 'Published study / measurement:',
     sourcesAppBehavior: 'How this app simulates it:',
     sourcesViewInline: 'Sources & Study',
+    browseMonumentsBtn: 'Monuments & 40 Presets (Mysteries) →',
+    shapesAndPlatesTitle: 'SHAPES & CHLADNI PLATES',
+    customModelTitle: 'CUSTOM 3D MODEL',
+    openMusicPanelTooltip: 'Open Music → Orbs & Chladni Plates panel',
+    stopMusicTooltip: 'Stop & clear active music source',
   },
 } as const;

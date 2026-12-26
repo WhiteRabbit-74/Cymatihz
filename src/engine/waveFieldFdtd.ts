@@ -36,6 +36,7 @@ const FDTD_FRAG = /* glsl */ `
   uniform vec4 uFreqs;
   uniform vec4 uWeights;
   uniform float uBeatPulse;
+  uniform float uAudioActive;
   uniform vec3 uSourcePos;
 
   varying vec2 vUv;
@@ -121,11 +122,12 @@ const FDTD_FRAG = /* glsl */ `
         wSum += wi;
       }
     }
-    drive = (drive / wSum) * (1.0 + uBeatPulse * 0.75);
+    drive = (drive / wSum) * (1.0 + uBeatPulse * 0.75) * uAudioActive;
 
-    // Courant-stable wave step (c^2 = 0.24 <= 1/3) + open-sky sponge boundary damping
+    // Courant-stable wave step (c^2 = 0.24 <= 1/3) + faster decay when audio source is off
     float c2 = 0.24;
-    float damping = mix(0.991, 0.84, sponge);
+    float baseDamp = mix(0.955, 0.991, uAudioActive);
+    float damping = mix(baseDamp, 0.84, sponge);
     float pNext = (2.0 * pCurr - pPrev + c2 * lap) * damping + srcKernel * drive * 0.22;
     pNext = clamp(pNext, -2.5, 2.5);
 
@@ -406,6 +408,7 @@ export class WaveFieldFdtd {
         uFreqs: { value: new THREE.Vector4(233.08, 0, 0, 0) },
         uWeights: { value: new THREE.Vector4(1, 0, 0, 0) },
         uBeatPulse: { value: 0 },
+        uAudioActive: { value: 0 },
         uSourcePos: { value: new THREE.Vector3(0, 0, 0) },
       },
       vertexShader: FDTD_VERT,
@@ -503,6 +506,7 @@ export class WaveFieldFdtd {
     freqs: THREE.Vector4,
     weights: THREE.Vector4,
     beatPulse: number,
+    audioActive: number,
     substeps = 2
   ): THREE.Texture | null {
     if (!this.supported) return null;
@@ -514,6 +518,7 @@ export class WaveFieldFdtd {
     this.simMat.uniforms.uFreqs.value.copy(freqs);
     this.simMat.uniforms.uWeights.value.copy(weights);
     this.simMat.uniforms.uBeatPulse.value = beatPulse;
+    this.simMat.uniforms.uAudioActive.value = audioActive;
 
     for (let s = 0; s < substeps; s++) {
       this.simMat.uniforms.uTime.value = time + s * 0.008;

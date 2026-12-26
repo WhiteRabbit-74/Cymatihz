@@ -33,6 +33,7 @@ import {
   Volume2,
   VolumeX,
   Waves,
+  X,
 } from 'lucide-react';
 import {
   CHORD_INTERVALS,
@@ -96,6 +97,7 @@ interface PlaygroundUIProps {
   onToggleMic: () => void;
   onTogglePlayPauseTrack: () => void;
   onSeekTrack: (timeSec: number) => void;
+  onStopMusic: () => void;
   onUploadGlb: (file: File) => void;
   onToggleRecord: () => void;
   onRandomize: () => void;
@@ -108,26 +110,9 @@ const LEVEL1_SHAPES: ContainerShape[] = [
   'cylinder',
   'pyramid',
   'torus',
+  'merkaba',
   'chladni_circle',
   'chladni_square',
-];
-
-const LEVEL2_EGYPT_SHAPES: ContainerShape[] = [
-  'cheops',
-  'khafre_malanga',
-  'giza_plateau',
-  'bent_pyramid',
-  'red_pyramid',
-  'djoser_saqqara',
-];
-
-const LEVEL2_WORLD_SHAPES: ContainerShape[] = [
-  'gobekli_tepe',
-  'newgrange',
-  'step_pyramid',
-  'dome_temple',
-  'merkaba',
-  'megalith',
 ];
 
 const ALL_ANGLES: CameraAngle[] = [
@@ -189,6 +174,7 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
   onToggleMic,
   onTogglePlayPauseTrack,
   onSeekTrack,
+  onStopMusic,
   onUploadGlb,
   onToggleRecord,
   onRandomize,
@@ -1505,6 +1491,17 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
                   >
                     <Square size={12} /> {t.topSquarePlateBtn}
                   </button>
+                  <button
+                    className="option-chip"
+                    onClick={() => {
+                      setMysteriesTab('catalog');
+                      setState((p) => ({ ...p, mode: 'mysteries', chordLayout: 'layers' }));
+                      setOpenDrawer('options');
+                    }}
+                    style={{ display: 'flex', alignItems: 'center', gap: 5 }}
+                  >
+                    <Pyramid size={12} /> {t.browseMonumentsBtn}
+                  </button>
                 </div>
               </div>
 
@@ -1848,7 +1845,7 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
         </div>
       )}
 
-      {/* BOTTOM-RIGHT: SHAPES, EGYPTIAN PYRAMIDS & ANCIENT MONUMENTS DRAWER */}
+      {/* BOTTOM-RIGHT: SHAPES, CHLADNI PLATES & CUSTOM 3D MODEL DRAWER */}
       {openDrawer === 'shapes' && (
         <div
           className="glass-panel"
@@ -1858,16 +1855,16 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
             right: 24,
             zIndex: 40,
             padding: 14,
-            width: 'min(360px, calc(100vw - 48px))',
+            width: 'min(340px, calc(100vw - 48px))',
             maxHeight: '72vh',
             overflowY: 'auto',
             display: 'flex',
             flexDirection: 'column',
-            gap: 8,
+            gap: 9,
           }}
         >
           <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.45)', letterSpacing: '0.08em' }}>
-            {t.level1Shapes}
+            {t.shapesAndPlatesTitle}
           </div>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
             {LEVEL1_SHAPES.map((sh) => (
@@ -1886,45 +1883,12 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
               fontSize: 11,
               color: 'rgba(255,255,255,0.45)',
               letterSpacing: '0.08em',
-              marginTop: 6,
+              marginTop: 4,
             }}
           >
-            {t.level2Egypt}
+            {t.customModelTitle}
           </div>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
-            {LEVEL2_EGYPT_SHAPES.map((sh) => (
-              <button
-                key={sh}
-                className={`option-chip ${state.shape === sh ? 'active' : ''}`}
-                onClick={() => selectShape(sh)}
-                style={{ textAlign: 'left', display: 'flex', alignItems: 'center', gap: 6 }}
-              >
-                <Pyramid size={13} /> {shapeLabels[sh]}
-              </button>
-            ))}
-          </div>
-
-          <div
-            style={{
-              fontSize: 11,
-              color: 'rgba(255,255,255,0.45)',
-              letterSpacing: '0.08em',
-              marginTop: 6,
-            }}
-          >
-            {t.level2World}
-          </div>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
-            {LEVEL2_WORLD_SHAPES.map((sh) => (
-              <button
-                key={sh}
-                className={`option-chip ${state.shape === sh ? 'active' : ''}`}
-                onClick={() => selectShape(sh)}
-                style={{ textAlign: 'left', display: 'flex', alignItems: 'center', gap: 6 }}
-              >
-                <Pyramid size={13} /> {shapeLabels[sh]}
-              </button>
-            ))}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
             <button
               className={`option-chip ${state.shape === 'custom_glb' ? 'active' : ''}`}
               onClick={() => glbInputRef.current?.click()}
@@ -1932,6 +1896,17 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
             >
               <Cuboid size={13} />{' '}
               {loadedGlbName ? `${t.modelLoaded}: ${loadedGlbName}` : t.uploadGlb}
+            </button>
+            <button
+              className="option-chip"
+              onClick={() => {
+                setMysteriesTab('catalog');
+                setState((p) => ({ ...p, mode: 'mysteries' }));
+                setOpenDrawer('options');
+              }}
+              style={{ textAlign: 'left', display: 'flex', alignItems: 'center', gap: 6 }}
+            >
+              <Pyramid size={13} /> {t.browseMonumentsBtn}
             </button>
           </div>
 
@@ -2254,6 +2229,83 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
           {statusToast}
         </div>
       )}
+
+      {/* FLOATING MINI MUSIC PLAYER (persists across Mysteries & Freqs whenever music is loaded) */}
+      {musicSource !== 'none' &&
+        !showKeyboardDock &&
+        !(state.mode === 'music' && openDrawer === 'options') && (
+          <div
+            className="glass-panel"
+            style={{
+              position: 'fixed',
+              bottom: 68,
+              left: '50%',
+              transform: 'translateX(-50%)',
+              zIndex: 32,
+              padding: '7px 12px',
+              display: 'flex',
+              alignItems: 'center',
+              gap: 10,
+              maxWidth: 'min(520px, calc(100vw - 40px))',
+              fontSize: 12,
+            }}
+          >
+            <Music size={14} style={{ opacity: 0.78, flexShrink: 0 }} />
+            <span
+              style={{
+                maxWidth: 185,
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+                whiteSpace: 'nowrap',
+                color: '#ffffff',
+              }}
+              title={loadedTrackName ?? ''}
+            >
+              {musicSource === 'file'
+                ? loadedTrackName ?? 'Audio File'
+                : musicSource === 'demo'
+                ? t.demoTrackName
+                : t.micTrackName}
+            </span>
+
+            {musicSource === 'file' && (
+              <>
+                <button
+                  className="option-chip"
+                  onClick={onTogglePlayPauseTrack}
+                  style={{ padding: '4px 8px', display: 'flex', alignItems: 'center' }}
+                  title={isTrackPlaying ? 'Pause' : 'Play'}
+                >
+                  {isTrackPlaying ? <Pause size={12} /> : <Play size={12} />}
+                </button>
+                <span style={{ fontSize: 11, color: 'rgba(255,255,255,0.6)', whiteSpace: 'nowrap' }}>
+                  {formatTime(trackProgress.current)} / {formatTime(trackProgress.duration)}
+                </span>
+              </>
+            )}
+
+            <button
+              className="option-chip"
+              onClick={() => {
+                setState((p) => ({ ...p, mode: 'music' }));
+                setOpenDrawer('options');
+              }}
+              style={{ padding: '4px 8px', display: 'flex', alignItems: 'center', gap: 4 }}
+              title={t.openMusicPanelTooltip}
+            >
+              <Settings2 size={12} />
+            </button>
+
+            <button
+              className="option-chip"
+              onClick={onStopMusic}
+              style={{ padding: '4px 8px', display: 'flex', alignItems: 'center' }}
+              title={t.stopMusicTooltip}
+            >
+              <X size={12} />
+            </button>
+          </div>
+        )}
 
       {state.mode === 'music' && musicSource === 'none' && openDrawer === 'none' && (
         <div

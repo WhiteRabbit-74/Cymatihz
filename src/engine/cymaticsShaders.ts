@@ -18,6 +18,7 @@ export const CYMATICS_VERTEX_SHADER = /* glsl */ `
   uniform float uGridN;
   uniform float uTilesX;
   uniform float uTilesY;
+  uniform float uAudioActive;
 
   varying float vIntensity;
   varying float vDepth;
@@ -392,7 +393,7 @@ export const CYMATICS_VERTEX_SHADER = /* glsl */ `
     if (uShapeType == 5) {
       // CHEOPS PYRAMID: King's Chamber metric eigenmodes + 117 Hz node above, vertical standing waves in lower shaft
       if (p.y < -0.60) {
-        return sin(k * 2.85 * (p.y + 0.62) + uTime * 0.9) * 0.82 + cos(k * 1.8 * length(q.xz)) * 0.28;
+        return sin(k * 2.85 * (p.y + 0.62) + uTime * 0.45 * uAudioActive) * 0.82 + cos(k * 1.8 * length(q.xz)) * 0.28;
       }
       float k1 = k * 0.92 * uMetricScale.x;
       float k2 = k * 1.15 * uMetricScale.y;
@@ -454,11 +455,11 @@ export const CYMATICS_VERTEX_SHADER = /* glsl */ `
     }
     float analyticW = totalW / sumWeight;
 
-    if (uWaveEnabled > 0.5) {
+    if (uWaveEnabled > 0.5 && uAudioActive > 0.05) {
       vec2 fdtd = sampleWaveAtlas(p);
-      // Couple real wall-reflected standing RMS energy + live acoustic traveling wave
-      float fdtdNodal = (fdtd.y - 0.14) * 2.8 + fdtd.x * 0.32;
-      return mix(analyticW, analyticW * 0.65 + fdtdNodal * 0.55, 0.55);
+      // Couple real wall-reflected standing RMS energy + live acoustic traveling wave while audio plays
+      float fdtdNodal = (fdtd.y - 0.14) * 2.8 + fdtd.x * 0.18;
+      return mix(analyticW, analyticW * 0.65 + fdtdNodal * 0.55, 0.52 * uAudioActive);
     }
     return analyticW;
   }
@@ -468,14 +469,15 @@ export const CYMATICS_VERTEX_SHADER = /* glsl */ `
     bool isFlatPlate = (uShapeType == 7 || uShapeType == 8);
     bool isMeshModel = (uShapeType == 6 || uShapeType == 14 || uShapeType == 17);
 
-    // Subtle internal wave animation scaled smoothly with active frequency (slow for Delta/Theta, faster higher)
+    // Subtle acoustic wave drift ONLY while audio/music/sweep is active (stationary nodal lines when quiet)
     float slowPhase = uTime * clamp(0.24 + freqToK(max(0.5, uFreqs.x)) * 0.055, 0.25, 0.85);
-    float waveAmp = isFlatPlate ? 0.006 : (isMeshModel ? 0.006 : 0.011);
+    float baseAmp = isFlatPlate ? 0.0022 : (isMeshModel ? 0.0022 : 0.0038);
+    float waveAmp = baseAmp * uAudioActive * (0.35 + uMidEnergy * 1.8);
     p += vec3(
       sin(p.y * 4.0 + slowPhase) * waveAmp,
       isFlatPlate ? 0.0 : cos(p.z * 4.0 + slowPhase * 0.9) * waveAmp,
       sin(p.x * 4.0 + slowPhase * 1.1) * waveAmp
-    ) * (1.0 + uMidEnergy * 1.8);
+    );
 
     bool inNarrowShaft =
       (uShapeType == 5 && p.y < -0.60) ||
@@ -508,10 +510,11 @@ export const CYMATICS_VERTEX_SHADER = /* glsl */ `
     float finalW = abs(combinedWave(p));
     float nodalSharpness = exp(-finalW * (isFlatPlate ? 5.8 : 4.2));
 
-    // Antinode vibration (real Chladni grain scatter off loud pressure antinodes)
+    // Antinode vibration (real Chladni grain scatter off loud pressure antinodes only when audio drives it)
     float antinode = clamp(1.0 - nodalSharpness, 0.0, 1.0);
     float shimmer = sin(dot(position, vec3(37.2, 51.7, 29.3)) + uTime * 22.0)
-      * (uHighEnergy * 0.014 + uBeatPulse * 0.012 + antinode * 0.007);
+      * uAudioActive
+      * (uHighEnergy * 0.014 + uBeatPulse * 0.012 + antinode * 0.0025);
     p += normalize(p + vec3(0.0001)) * shimmer;
     p = clampToContainer(p, uShapeType);
 
