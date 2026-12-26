@@ -1322,7 +1322,7 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
             <button
               key={m.id}
               onClick={() => {
-                if (m.id !== 'mysteries') setCameFromMusic(false);
+                setCameFromMusic(false);
                 setState((prev) => ({ ...prev, mode: m.id }));
                 setOpenDrawer(m.id === 'freqs' ? 'none' : 'options');
               }}
