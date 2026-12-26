@@ -457,6 +457,7 @@ export const UI_STRINGS = {
     customModelTitle: 'MODELLO 3D PERSONALIZZATO',
     openMusicPanelTooltip: 'Apri pannello Music → Orbs & Piastre Cimatiche',
     stopMusicTooltip: 'Ferma e rimuovi sorgente musicale',
+    backToMusic: '← Torna a Music',
   },
   en: {
     musicModeEmpty: 'Music Mode · Upload a song or start Demo',
@@ -572,5 +573,6 @@ export const UI_STRINGS = {
     customModelTitle: 'CUSTOM 3D MODEL',
     openMusicPanelTooltip: 'Open Music → Orbs & Chladni Plates panel',
     stopMusicTooltip: 'Stop & clear active music source',
+    backToMusic: '← Back to Music',
   },
 } as const;

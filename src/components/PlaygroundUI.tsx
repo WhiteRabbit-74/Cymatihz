@@ -204,13 +204,17 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
   const [sourcesSearch, setSourcesSearch] = useState('');
   const [expandedSourceId, setExpandedSourceId] = useState<string | null>(null);
   const [showAllSources, setShowAllSources] = useState(false);
+  const [cameFromMusic, setCameFromMusic] = useState(false);
   const [freqInputValue, setFreqInputValue] = useState(String(Math.round(state.freqHz)));
 
   useEffect(() => {
-    if (state.mode !== 'freqs' && showKeyboardDock) {
+    if (
+      (state.mode !== 'freqs' || musicSource !== 'none' || musicFeatures.active) &&
+      showKeyboardDock
+    ) {
       setShowKeyboardDock(false);
     }
-  }, [state.mode, showKeyboardDock]);
+  }, [state.mode, musicSource, musicFeatures.active, showKeyboardDock]);
 
   const [adminName, setAdminName] = useState('');
   const [adminFreq, setAdminFreq] = useState('117');
@@ -284,7 +288,8 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
   }, []);
 
   useEffect(() => {
-    if (!showKeyboardDock) return;
+    if (!showKeyboardDock || state.mode !== 'freqs' || musicSource !== 'none' || musicFeatures.active)
+      return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (
         e.repeat ||
@@ -361,26 +366,6 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
     const idx = ALL_ANGLES.indexOf(state.angle);
     const next = ALL_ANGLES[(idx + 1) % ALL_ANGLES.length];
     setState((prev) => ({ ...prev, angle: next }));
-  };
-
-  const toggleTopCymaticsView = () => {
-    const isTop = state.angle === 'above' && state.orbit === 'still';
-    if (isTop) {
-      setState((p) => ({
-        ...p,
-        angle: 'symmetrical',
-        orbit: 'sway',
-        shape:
-          p.shape === 'chladni_circle' || p.shape === 'chladni_square' ? 'sphere' : p.shape,
-      }));
-    } else {
-      setState((p) => ({
-        ...p,
-        angle: 'above',
-        orbit: 'still',
-        shape: p.shape === 'sphere' ? 'chladni_circle' : p.shape,
-      }));
-    }
   };
 
   const selectShape = (sh: ContainerShape) => {
@@ -680,7 +665,7 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
           {isRecording ? t.recordStop : t.recordStart}
         </button>
 
-        {state.mode !== 'music' && (
+        {state.mode !== 'music' && musicSource === 'none' && !musicFeatures.active && (
           <button
             onClick={() => setState((prev) => ({ ...prev, soundOn: !prev.soundOn }))}
             className="pill-btn"
@@ -1322,6 +1307,7 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
             <button
               key={m.id}
               onClick={() => {
+                if (m.id !== 'mysteries') setCameFromMusic(false);
                 setState((prev) => ({ ...prev, mode: m.id }));
                 setOpenDrawer(m.id === 'freqs' ? 'none' : 'options');
               }}
@@ -1542,6 +1528,7 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
                   <button
                     className="option-chip"
                     onClick={() => {
+                      setCameFromMusic(true);
                       setMysteriesTab('catalog');
                       setState((p) => ({ ...p, mode: 'mysteries', chordLayout: 'layers' }));
                       setOpenDrawer('options');
@@ -1606,9 +1593,24 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
           {/* MYSTERIES PANEL */}
           {state.mode === 'mysteries' && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <div className="font-serif-display" style={{ fontSize: 16 }}>
-                  Mysteries ({filteredMysteries.length})
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  {(cameFromMusic || musicSource !== 'none' || musicFeatures.active) && (
+                    <button
+                      className="option-chip"
+                      onClick={() => {
+                        setCameFromMusic(false);
+                        setState((p) => ({ ...p, mode: 'music' }));
+                        setOpenDrawer('options');
+                      }}
+                      style={{ fontSize: 11, padding: '3px 8px' }}
+                    >
+                      {t.backToMusic}
+                    </button>
+                  )}
+                  <div className="font-serif-display" style={{ fontSize: 16 }}>
+                    Mysteries ({filteredMysteries.length})
+                  </div>
                 </div>
                 <div style={{ display: 'flex', gap: 6 }}>
                   <button
@@ -2031,7 +2033,7 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
           <Dices size={17} />
         </button>
 
-        {state.mode === 'freqs' && (
+        {state.mode === 'freqs' && musicSource === 'none' && !musicFeatures.active && (
           <button
             className={`pill-btn ${showKeyboardDock ? 'active' : ''}`}
             onClick={() => {
@@ -2059,8 +2061,12 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
         )}
       </div>
 
-      {/* FLOATING CYMATICS MORPH SLIDER & PLAYABLE KEYS DOCK (Freqs mode only) */}
-      {showKeyboardDock && openDrawer === 'none' && state.mode === 'freqs' && (
+      {/* FLOATING CYMATICS MORPH SLIDER & PLAYABLE KEYS DOCK (Freqs mode only, no song active) */}
+      {showKeyboardDock &&
+        openDrawer === 'none' &&
+        state.mode === 'freqs' &&
+        musicSource === 'none' &&
+        !musicFeatures.active && (
         <div
           className="glass-panel"
           style={{
@@ -2163,30 +2169,6 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
           gap: 8,
         }}
       >
-        <button
-          className={`pill-btn ${
-            state.angle === 'above' && state.orbit === 'still' ? 'active' : ''
-          }`}
-          onClick={toggleTopCymaticsView}
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: 5,
-            border: '1px solid rgba(255,255,255,0.14)',
-            borderRadius: 999,
-            padding: '4px 10px',
-            fontSize: 11,
-            color:
-              state.angle === 'above' && state.orbit === 'still'
-                ? '#ffffff'
-                : 'rgba(255,255,255,0.82)',
-          }}
-          title={t.topCimaticaTooltip}
-        >
-          <Disc size={13} />
-          <span>{t.topCimatica}</span>
-        </button>
-
         <button
           className={`pill-btn ${openDrawer === 'shapes' ? 'active' : ''}`}
           onClick={() => setOpenDrawer((d) => (d === 'shapes' ? 'none' : 'shapes'))}
