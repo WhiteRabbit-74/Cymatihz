@@ -203,7 +203,14 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
   const [mysterySearch, setMysterySearch] = useState('');
   const [sourcesSearch, setSourcesSearch] = useState('');
   const [expandedSourceId, setExpandedSourceId] = useState<string | null>(null);
+  const [showAllSources, setShowAllSources] = useState(false);
   const [freqInputValue, setFreqInputValue] = useState(String(Math.round(state.freqHz)));
+
+  useEffect(() => {
+    if (state.mode !== 'freqs' && showKeyboardDock) {
+      setShowKeyboardDock(false);
+    }
+  }, [state.mode, showKeyboardDock]);
 
   const [adminName, setAdminName] = useState('');
   const [adminFreq, setAdminFreq] = useState('117');
@@ -476,10 +483,15 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
       >
         <button
           onClick={() => {
-            setFreqInputValue(
-              state.freqHz >= 10 ? String(Math.round(state.freqHz)) : state.freqHz.toFixed(2)
-            );
-            setOpenDrawer((d) => (d === 'freqInput' ? 'none' : 'freqInput'));
+            if (state.mode === 'freqs') {
+              setFreqInputValue(
+                state.freqHz >= 10 ? String(Math.round(state.freqHz)) : state.freqHz.toFixed(2)
+              );
+              setOpenDrawer((d) => (d === 'freqInput' ? 'none' : 'freqInput'));
+            } else {
+              if (state.mode === 'mysteries') setMysteriesTab('catalog');
+              setOpenDrawer((d) => (d === 'options' ? 'none' : 'options'));
+            }
           }}
           className="pill-btn"
           style={{
@@ -491,7 +503,7 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
             flexDirection: 'column',
             gap: 2,
           }}
-          title={t.clickExactFreq}
+          title={state.mode === 'freqs' ? t.clickExactFreq : undefined}
         >
           <span className="font-serif-display" style={{ fontSize: 15 }}>
             {state.mode === 'mysteries'
@@ -501,6 +513,8 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
                 ? t.musicModeEmpty
                 : loadedTrackName ??
                   (musicSource === 'demo' ? t.demoTrackName : t.micTrackName)
+              : musicFeatures.active
+              ? loadedTrackName ?? (musicSource === 'demo' ? t.demoTrackName : t.micTrackName)
               : activeFreqDisplay}
           </span>
           <span style={{ fontSize: 12, color: 'rgba(255,255,255,0.5)' }}>
@@ -562,7 +576,10 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
             if (openDrawer === 'sources') {
               setOpenDrawer('none');
             } else {
-              if (state.mode === 'mysteries') setExpandedSourceId(state.mysteryId);
+              const isMyst = state.mode === 'mysteries';
+              setShowAllSources(!isMyst);
+              setExpandedSourceId(isMyst ? state.mysteryId : null);
+              setSourcesSearch('');
               setOpenDrawer('sources');
             }
           }}
@@ -710,59 +727,91 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
             }}
             onClick={(e) => e.stopPropagation()}
           >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
               <div>
                 <div className="font-serif-display" style={{ fontSize: 18 }}>
                   {t.sourcesTitle}
                 </div>
                 <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.55)' }}>
-                  {t.sourcesSubtitle}
+                  {showAllSources
+                    ? t.sourcesSubtitle
+                    : activeMysteryCopy.name}
                 </div>
               </div>
-              <button className="pill-btn" onClick={() => setOpenDrawer('none')}>
-                {t.close}
-              </button>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                {state.mode === 'mysteries' && !showAllSources && (
+                  <button
+                    className="option-chip"
+                    onClick={() => {
+                      setShowAllSources(true);
+                      setExpandedSourceId(state.mysteryId);
+                    }}
+                    style={{ fontSize: 11 }}
+                  >
+                    {t.viewAllSources} ({allMysteries.length})
+                  </button>
+                )}
+                {state.mode === 'mysteries' && showAllSources && (
+                  <button
+                    className="option-chip"
+                    onClick={() => {
+                      setShowAllSources(false);
+                      setExpandedSourceId(state.mysteryId);
+                      setSourcesSearch('');
+                    }}
+                    style={{ fontSize: 11 }}
+                  >
+                    {t.viewActiveSourceOnly}
+                  </button>
+                )}
+                <button className="pill-btn" onClick={() => setOpenDrawer('none')}>
+                  {t.close}
+                </button>
+              </div>
             </div>
 
-            <input
-              type="text"
-              placeholder={t.sourcesSearchPlaceholder}
-              value={sourcesSearch}
-              onChange={(e) => setSourcesSearch(e.target.value)}
-              style={{
-                background: 'rgba(255,255,255,0.05)',
-                border: '1px solid rgba(255,255,255,0.16)',
-                borderRadius: 8,
-                padding: '7px 11px',
-                fontSize: 12,
-                outline: 'none',
-              }}
-            />
+            {showAllSources && (
+              <input
+                type="text"
+                placeholder={t.sourcesSearchPlaceholder}
+                value={sourcesSearch}
+                onChange={(e) => setSourcesSearch(e.target.value)}
+                style={{
+                  background: 'rgba(255,255,255,0.05)',
+                  border: '1px solid rgba(255,255,255,0.16)',
+                  borderRadius: 8,
+                  padding: '7px 11px',
+                  fontSize: 12,
+                  outline: 'none',
+                }}
+              />
+            )}
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
-              {[
-                ...allMysteries.filter((m) => m.id === state.mysteryId),
-                ...allMysteries.filter((m) => m.id !== state.mysteryId),
-              ]
-                .filter((m) => {
-                  if (!sourcesSearch.trim()) return true;
-                  const q = sourcesSearch.toLowerCase();
-                  const copy = getMysteryCopy(m);
-                  const src = MYSTERY_SOURCES[m.id];
-                  return (
-                    copy.name.toLowerCase().includes(q) ||
-                    copy.subtitle.toLowerCase().includes(q) ||
-                    (src &&
-                      (src.citation.toLowerCase().includes(q) ||
-                        src.titleIt.toLowerCase().includes(q) ||
-                        src.titleEn.toLowerCase().includes(q)))
-                  );
-                })
-                .map((m) => {
+              {(showAllSources
+                ? [
+                    ...allMysteries.filter((m) => m.id === state.mysteryId),
+                    ...allMysteries.filter((m) => m.id !== state.mysteryId),
+                  ].filter((m) => {
+                    if (!sourcesSearch.trim()) return true;
+                    const q = sourcesSearch.toLowerCase();
+                    const copy = getMysteryCopy(m);
+                    const src = MYSTERY_SOURCES[m.id];
+                    return (
+                      copy.name.toLowerCase().includes(q) ||
+                      copy.subtitle.toLowerCase().includes(q) ||
+                      (src &&
+                        (src.citation.toLowerCase().includes(q) ||
+                          src.titleIt.toLowerCase().includes(q) ||
+                          src.titleEn.toLowerCase().includes(q)))
+                    );
+                  })
+                : [activeMystery]
+              ).map((m) => {
                   const copy = getMysteryCopy(m);
                   const ev = evidenceLabels[m.evidenceType];
                   const src = MYSTERY_SOURCES[m.id];
-                  const isExpanded = expandedSourceId === m.id;
+                  const isExpanded = !showAllSources || expandedSourceId === m.id;
                   const isCurrent = m.id === state.mysteryId && state.mode === 'mysteries';
 
                   return (
@@ -1565,7 +1614,9 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
                   <button
                     className="option-chip"
                     onClick={() => {
+                      setShowAllSources(false);
                       setExpandedSourceId(state.mysteryId);
+                      setSourcesSearch('');
                       setOpenDrawer('sources');
                     }}
                     style={{ fontSize: 11, display: 'flex', alignItems: 'center', gap: 4 }}
@@ -1980,7 +2031,7 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
           <Dices size={17} />
         </button>
 
-        {state.mode !== 'music' && (
+        {state.mode === 'freqs' && (
           <button
             className={`pill-btn ${showKeyboardDock ? 'active' : ''}`}
             onClick={() => {
@@ -2008,8 +2059,8 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
         )}
       </div>
 
-      {/* FLOATING CYMATICS MORPH SLIDER & PLAYABLE KEYS DOCK */}
-      {showKeyboardDock && openDrawer === 'none' && state.mode !== 'music' && (
+      {/* FLOATING CYMATICS MORPH SLIDER & PLAYABLE KEYS DOCK (Freqs mode only) */}
+      {showKeyboardDock && openDrawer === 'none' && state.mode === 'freqs' && (
         <div
           className="glass-panel"
           style={{

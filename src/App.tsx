@@ -487,16 +487,34 @@ export function App() {
     const chosenShape = pick(shapes);
     const isPlate = chosenShape === 'chladni_circle' || chosenShape === 'chladni_square';
 
-    setState((prev) => ({
-      ...prev,
-      shape: chosenShape,
-      scale: pick(scales),
-      chord: prev.mode === 'music' ? prev.chord : pick(chords),
-      mirror: pick(mirrors),
-      orbit: isPlate ? 'still' : pick(orbits),
-      angle: isPlate ? 'above' : prev.angle,
-      freqHz: prev.mode === 'mysteries' ? pick(allMysteries).freqHz : randomFreq,
-    }));
+    setState((prev) => {
+      if (prev.mode === 'mysteries' && allMysteries.length > 0) {
+        const chosenMystery = pick(allMysteries);
+        const mysteryPlate =
+          chosenMystery.recommendedShape === 'chladni_circle' ||
+          chosenMystery.recommendedShape === 'chladni_square';
+        return {
+          ...prev,
+          mysteryId: chosenMystery.id,
+          freqHz: chosenMystery.freqHz,
+          shape: chosenMystery.recommendedShape,
+          chord: 'Single',
+          mirror: pick(mirrors),
+          orbit: mysteryPlate ? 'still' : pick(orbits),
+          angle: mysteryPlate ? 'above' : prev.angle,
+        };
+      }
+      return {
+        ...prev,
+        shape: chosenShape,
+        scale: pick(scales),
+        chord: prev.mode === 'music' ? prev.chord : pick(chords),
+        mirror: pick(mirrors),
+        orbit: isPlate ? 'still' : pick(orbits),
+        angle: isPlate ? 'above' : prev.angle,
+        freqHz: randomFreq,
+      };
+    });
   }, [allMysteries]);
 
   const handleShare = useCallback(() => {
