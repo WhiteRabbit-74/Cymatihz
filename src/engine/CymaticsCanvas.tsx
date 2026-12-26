@@ -559,32 +559,8 @@ export const CymaticsCanvas: React.FC<CymaticsCanvasProps> = ({
       uniforms.uAudioActive.value = audioActiveVal;
 
       if (s.chordLayout === 'grid') {
-        // Step FDTD tank once using dominant active frequencies before drawing the 4 quadrants
-        if (activeTier !== 'low' && fdtd.supported) {
-          const baseF = isMusicActive && musicFeat ? musicFeat.dominantFreq : s.freqHz;
-          uniforms.uFreqs.value.set(baseF, 0, 0, 0);
-          uniforms.uWeights.value.set(1, 0, 0, 0);
-          const wTex = fdtd.step(
-            t,
-            uniforms.uFreqs.value,
-            uniforms.uWeights.value,
-            isMusicActive && musicFeat ? musicFeat.beatPulse : 0,
-            audioActiveVal,
-            activeTier === 'high' ? 2 : 1
-          );
-          if (wTex) {
-            const lay = fdtd.getLayout();
-            uniforms.uWaveTex.value = wTex;
-            uniforms.uWaveEnabled.value = 1.0;
-            uniforms.uGridN.value = lay.gridN;
-            uniforms.uTilesX.value = lay.tilesX;
-            uniforms.uTilesY.value = lay.tilesY;
-          } else {
-            uniforms.uWaveEnabled.value = 0.0;
-          }
-        } else {
-          uniforms.uWaveEnabled.value = 0.0;
-        }
+        // Keep each 2x2 Grid quadrant strictly independent (no cross-bleed from Melody's FDTD tank)
+        uniforms.uWaveEnabled.value = 0.0;
 
         renderer.setScissorTest(true);
         renderer.setClearColor(0x000000, 1);
@@ -613,10 +589,10 @@ export const CymaticsCanvas: React.FC<CymaticsCanvasProps> = ({
             const bandE = musicFeat.bandEnergies[idx];
             uniforms.uFreqs.value.set(bandF, 0, 0, 0);
             uniforms.uWeights.value.set(1, 0, 0, 0);
-            uniforms.uBeatPulse.value = idx === 0 ? musicFeat.beatPulse * 1.4 : bandE * 0.45;
+            uniforms.uBeatPulse.value = idx === 0 ? musicFeat.beatPulse * 1.15 : bandE * 0.72;
             uniforms.uSubEnergy.value = bandE;
-            uniforms.uMidEnergy.value = bandE * 0.6;
-            uniforms.uHighEnergy.value = idx === 3 ? bandE : 0;
+            uniforms.uMidEnergy.value = bandE * 0.85;
+            uniforms.uHighEnergy.value = bandE * (idx === 3 ? 0.95 : 0.45);
           } else {
             const f = chordFreqs[idx % chordFreqs.length];
             if (chordFreqs.length === 1) {

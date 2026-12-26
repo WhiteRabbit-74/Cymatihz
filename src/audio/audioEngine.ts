@@ -45,11 +45,15 @@ export class CymaticsAudioEngine {
   private demoMasterGain: GainNode | null = null;
 
   private sourceType: MusicSourceType = 'none';
-  private freqBins: Uint8Array<ArrayBuffer> = new Uint8Array(new ArrayBuffer(2048));
+  private freqBins: Uint8Array<ArrayBuffer> = new Uint8Array(new ArrayBuffer(4096));
 
-  private smoothDomFreq = 117;
-  private smoothHarmFreq = 234;
+  private smoothSubFreq = 62;
+  private smoothDomFreq = 160;
+  private smoothHarmFreq = 320;
+  private smoothHighFreq = 340;
   private smoothSub = 0;
+  private smoothLowMid = 0;
+  private smoothHighMid = 0;
   private smoothMid = 0;
   private smoothHigh = 0;
   private avgSub = 0.05;
@@ -78,8 +82,8 @@ export class CymaticsAudioEngine {
     musicOutGain.gain.value = 1.0;
 
     const analyser = ctx.createAnalyser();
-    analyser.fftSize = 4096;
-    analyser.smoothingTimeConstant = 0.78;
+    analyser.fftSize = 8192;
+    analyser.smoothingTimeConstant = 0.72;
     this.freqBins = new Uint8Array(new ArrayBuffer(analyser.frequencyBinCount));
 
     const reverbNode = ctx.createConvolver();
@@ -753,7 +757,7 @@ export class CymaticsAudioEngine {
       };
     }
 
-    this.analyser.smoothingTimeConstant = mode === 'clean' ? 0.82 : 0.35;
+    this.analyser.smoothingTimeConstant = mode === 'clean' ? 0.72 : 0.35;
     this.analyser.getByteFrequencyData(this.freqBins);
 
     const nyquist = this.ctx.sampleRate / 2;
@@ -768,7 +772,7 @@ export class CymaticsAudioEngine {
       const end = Math.min(this.freqBins.length - 2, Math.ceil(maxHz / binHz));
       let sum = 0;
       let weightedHz = 0;
-      let maxVal = -1;
+      let maxVal = 0;
       let maxIdx = start;
 
       for (let i = start; i <= end; i++) {
@@ -789,8 +793,11 @@ export class CymaticsAudioEngine {
       const delta = Math.abs(denom) > 1e-5 ? (0.5 * (y1 - y3)) / denom : 0;
       const peakHz = (maxIdx + Math.max(-0.5, Math.min(0.5, delta))) * binHz;
       const centroidHz = sum > 0.001 ? weightedHz / sum : (minHz + maxHz) * 0.5;
+      const meanBand = sum / count;
+      // Blend peak & mean so wide treble/mid bands (hundreds of bins) match 808 sub sensitivity cleanly
+      const rawLevel = maxVal * 0.62 + Math.min(1, meanBand * 2.4) * 0.38;
       return {
-        energy: Math.min(1, (sum / count) * 1.9 * sens),
+        energy: Math.min(1, Math.pow(Math.max(0, rawLevel * sens), 0.85)),
         peakHz,
         centroidHz,
       };
@@ -799,12 +806,12 @@ export class CymaticsAudioEngine {
     const sub = energyInRange(28, 125);
     const lowMid = energyInRange(125, 520);
     const highMid = energyInRange(520, 1800);
-    const high = energyInRange(1800, 9000);
+    const high = energyInRange(1800, 9500);
 
-    const pitchRange = energyInRange(55, 1200);
-    const startH = Math.max(1, Math.floor(140 / binHz));
+    const pitchRange = energyInRange(65, 1100);
+    const startH = Math.max(1, Math.floor(150 / binHz));
     const endH = Math.min(this.freqBins.length - 2, Math.ceil(2200 / binHz));
-    let secVal = -1;
+    let secVal = 0;
     let secHz = pitchRange.peakHz * 1.5;
     for (let i = startH; i <= endH; i++) {
       const hz = i * binHz;
@@ -816,24 +823,43 @@ export class CymaticsAudioEngine {
       }
     }
 
-    const alphaFreq = mode === 'clean' ? 0.14 : 0.65;
-    const alphaEnergy = mode === 'clean' ? 0.22 : 0.72;
+    const alphaFreq = mode === 'clean' ? 0.12 : 0.36;
+    const alphaSubFreq = mode === 'clean' ? 0.10 : 0.28;
 
-    if (pitchRange.energy > 0.04) {
+    // Gate frequency updates by real band energy so silence/tail never chases random noise bins
+    if (sub.energy > 0.10) {
+      const clampedSub = Math.max(32, Math.min(120, sub.peakHz));
+      this.smoothSubFreq += (clampedSub - this.smoothSubFreq) * alphaSubFreq;
+    }
+    if (pitchRange.energy > 0.08) {
       this.smoothDomFreq += (pitchRange.peakHz - this.smoothDomFreq) * alphaFreq;
     }
-    if (secVal > 0.08) {
+    if (secVal > 0.10) {
       this.smoothHarmFreq += (secHz - this.smoothHarmFreq) * alphaFreq;
     }
+    if (high.energy > 0.08) {
+      // Map wide 1.8-9.5 kHz treble centroid smoothly into expressive 220-620 Hz cymatic geometry
+      const mappedHigh =
+        220 + (Math.max(0, Math.min(1, (high.centroidHz - 1800) / 6200))) * 400;
+      this.smoothHighFreq += (mappedHigh - this.smoothHighFreq) * alphaFreq;
+    }
 
-    this.smoothSub += (sub.energy - this.smoothSub) * alphaEnergy;
-    const midAvg = (lowMid.energy + highMid.energy) * 0.5;
-    this.smoothMid += (midAvg - this.smoothMid) * alphaEnergy;
-    this.smoothHigh += (high.energy - this.smoothHigh) * alphaEnergy;
+    const envFollow = (cur: number, target: number) => {
+      const atk = mode === 'clean' ? 0.56 : 0.80;
+      const rel = mode === 'clean' ? 0.18 : 0.40;
+      return cur + (target - cur) * (target > cur ? atk : rel);
+    };
+
+    this.smoothSub = envFollow(this.smoothSub, sub.energy);
+    this.smoothLowMid = envFollow(this.smoothLowMid, lowMid.energy);
+    this.smoothHighMid = envFollow(this.smoothHighMid, highMid.energy);
+    const midAvg = (this.smoothLowMid + this.smoothHighMid) * 0.5;
+    this.smoothMid = envFollow(this.smoothMid, midAvg);
+    this.smoothHigh = envFollow(this.smoothHigh, high.energy);
 
     this.avgSub = this.avgSub * 0.94 + sub.energy * 0.06;
-    const diff = Math.max(0, sub.energy - this.avgSub * 1.18);
-    this.beatPulse = Math.max(this.beatPulse * 0.84, Math.min(1.4, diff * 3.4));
+    const diff = Math.max(0, sub.energy - this.avgSub * 1.14);
+    this.beatPulse = Math.max(this.beatPulse * 0.86, Math.min(1.4, diff * 3.8));
 
     const overall = Math.min(1, this.smoothSub * 0.42 + this.smoothMid * 0.38 + this.smoothHigh * 0.2);
 
@@ -848,12 +874,12 @@ export class CymaticsAudioEngine {
       beatPulse: this.beatPulse,
       spectralCentroidHz: (lowMid.centroidHz + highMid.centroidHz) * 0.5,
       bandFreqs: [
-        Math.max(35, sub.peakHz),
+        this.smoothSubFreq,
         Math.max(70, this.smoothDomFreq),
         Math.max(140, this.smoothHarmFreq),
-        Math.max(800, high.centroidHz),
+        this.smoothHighFreq,
       ],
-      bandEnergies: [this.smoothSub, lowMid.energy, highMid.energy, this.smoothHigh],
+      bandEnergies: [this.smoothSub, this.smoothLowMid, this.smoothHighMid, this.smoothHigh],
     };
   }
 

@@ -352,38 +352,56 @@ export const CYMATICS_VERTEX_SHADER = /* glsl */ `
       q = abs(q);
     }
 
-    // CHLADNI CIRCULAR CYMATICS PLATE (True Bessel J_n(k*r) * cos(n*theta) circular drum/plate eigenmodes)
+    // CHLADNI CIRCULAR CYMATICS PLATE (Smooth crossfaded Bessel J_n(k*r) * cos(n*theta) eigenmodes - zero snapping)
     if (uShapeType == 7) {
       float r = length(q.xz);
       float theta = atan(q.z, q.x);
-      float n = 1.0 + floor(mod(k * 0.95, 6.0));
-      float kr = k * 1.45 * r;
-      float radial = besselJ(n, kr);
-      float radial2 = besselJ(max(0.0, n - 1.0), kr * 0.72);
-      return radial * cos(n * theta) + 0.32 * radial2 * sin((n + 1.0) * theta);
+      float nCont = 1.0 + clamp((k - 1.8) * 0.42, 0.0, 6.5);
+      float n0 = floor(nCont);
+      float n1 = n0 + 1.0;
+      float nt = smoothstep(0.0, 1.0, fract(nCont));
+      float kr = k * 1.42 * r;
+      float p0 = besselJ(n0, kr) * cos(n0 * theta);
+      float p1 = besselJ(n1, kr) * cos(n1 * theta);
+      float radial2 = besselJ(max(0.0, n0 - 1.0), kr * 0.72) * sin((n0 + 1.0) * theta);
+      return mix(p0, p1, nt) + 0.28 * radial2;
     }
 
-    // CHLADNI SQUARE CYMATICS PLATE (Classic Chladni equation)
+    // CHLADNI SQUARE CYMATICS PLATE (Continuous crossfaded Chladni eigenmodes)
     if (uShapeType == 8) {
-      float n = 1.0 + floor(mod(k * 0.85, 7.0));
-      float m = 2.0 + floor(mod(k * 1.32, 8.0));
-      if (abs(n - m) < 0.5) m += 1.0;
+      float nCont = 1.0 + clamp((k - 1.8) * 0.36, 0.0, 6.5);
+      float mCont = 2.0 + clamp((k - 1.8) * 0.54, 0.0, 7.5);
+      float n0 = floor(nCont);
+      float n1 = n0 + 1.0;
+      float nt = smoothstep(0.0, 1.0, fract(nCont));
+      float m0 = floor(mCont);
+      float m1 = m0 + 1.0;
+      float mt = smoothstep(0.0, 1.0, fract(mCont));
       float pi = 3.14159265;
       float px = q.x * 1.08;
       float pz = q.z * 1.08;
-      return cos(n * pi * px) * cos(m * pi * pz) - cos(m * pi * px) * cos(n * pi * pz);
+      float cnx = mix(cos(n0 * pi * px), cos(n1 * pi * px), nt);
+      float cnz = mix(cos(n0 * pi * pz), cos(n1 * pi * pz), nt);
+      float cmx = mix(cos(m0 * pi * px), cos(m1 * pi * px), mt);
+      float cmz = mix(cos(m0 * pi * pz), cos(m1 * pi * pz), mt);
+      return cnx * cmz - cmx * cnz;
     }
 
     float r = length(q) + 0.0001;
 
     if (uShapeType == 0 || uShapeType == 11) {
-      // SPHERE (ORB) & PANTHEON HEMISPHERICAL ROTUNDA
+      // SPHERE (ORB) & PANTHEON HEMISPHERICAL ROTUNDA (continuous eigenmode interpolation)
       float radial = sin(k * 2.15 * r);
       float theta = atan(q.z, q.x);
       float phi = acos(clamp(q.y / r, -1.0, 1.0));
-      float m = floor(mod(k * 0.75, 6.0)) + 2.0;
-      float n = floor(mod(k * 0.55, 5.0)) + 2.0;
-      float harm = cos(m * theta) * sin(n * phi);
+      float mCont = 2.0 + clamp((k - 1.8) * 0.42, 0.0, 5.5);
+      float nCont = 2.0 + clamp((k - 1.8) * 0.31, 0.0, 4.5);
+      float m0 = floor(mCont);
+      float mt = smoothstep(0.0, 1.0, fract(mCont));
+      float n0 = floor(nCont);
+      float nt = smoothstep(0.0, 1.0, fract(nCont));
+      float harm = mix(cos(m0 * theta), cos((m0 + 1.0) * theta), mt)
+                 * mix(sin(n0 * phi), sin((n0 + 1.0) * phi), nt);
       float chladni =
         cos(k * q.x * uMetricScale.x) * cos((k * 0.65) * q.y * uMetricScale.y) * cos((k * 0.85) * q.z * uMetricScale.z) -
         cos((k * 0.65) * q.x * uMetricScale.x) * cos((k * 0.85) * q.y * uMetricScale.y) * cos(k * q.z * uMetricScale.z);
