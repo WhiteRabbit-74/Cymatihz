@@ -428,26 +428,26 @@ function buildKhafreMalangaData(count: number): SampledGeometryData {
   for (let i = 0; i < count; i++) {
     const roll = rand();
     if (roll < 0.34) {
-      // Subterranean vertical spiral shafts below Khafre (y in [-1.05, -0.35])
+      // Subterranean vertical spiral shafts below Khafre (strictly inside 0.14-wide shaft boxes)
       const s = shafts[Math.floor(rand() * shafts.length)];
       const t = rand();
-      const angle = t * Math.PI * 10.0 + (rand() * 2 - 1) * 0.35;
-      const rad = 0.04 + rand() * 0.05;
+      const angle = t * Math.PI * 10.0 + (rand() * 2 - 1) * 0.25;
+      const rad = 0.025 + rand() * 0.036;
       positions[i * 3] = s[0] + rad * Math.cos(angle);
-      positions[i * 3 + 1] = baseY - t * 0.68;
+      positions[i * 3 + 1] = baseY - t * 0.56;
       positions[i * 3 + 2] = s[1] + rad * Math.sin(angle);
       accentWeights[i] = 0.95;
     } else if (roll < 0.48) {
-      // Deep cubic subterranean chambers at the base of the shafts (y in [-1.15, -0.92])
-      positions[i * 3] = (rand() * 2 - 1) * 0.40;
-      positions[i * 3 + 1] = -1.14 + rand() * 0.22;
-      positions[i * 3 + 2] = (rand() * 2 - 1) * 0.40;
+      // Deep cubic subterranean chambers at the base of the shafts (y in [-1.13, -0.93])
+      positions[i * 3] = (rand() * 2 - 1) * 0.39;
+      positions[i * 3 + 1] = -1.13 + rand() * 0.20;
+      positions[i * 3 + 2] = (rand() * 2 - 1) * 0.39;
       accentWeights[i] = 0.85;
     } else {
-      // Khafre pyramid upper volume (53°10' slope)
+      // Khafre pyramid upper volume (strictly inside 0.84 slope)
       const h = rand();
-      const y = apexY - Math.cbrt(h) * totalH;
-      const hs = ((apexY - y) / totalH) * baseHalf;
+      const y = apexY - 0.015 - Math.cbrt(h) * (totalH - 0.015);
+      const hs = ((apexY - y) / totalH) * 0.81;
       positions[i * 3] = (rand() * 2 - 1) * hs;
       positions[i * 3 + 1] = y;
       positions[i * 3 + 2] = (rand() * 2 - 1) * hs;
@@ -473,18 +473,18 @@ function buildKhafreMalangaData(count: number): SampledGeometryData {
   // Spiral coil wireframe inside each vertical subterranean shaft
   for (const [sx, sz] of shafts) {
     const segs = 44;
-    const r = 0.075;
+    const r = 0.062;
     for (let k = 0; k < segs; k++) {
       const t0 = k / segs;
       const t1 = (k + 1) / segs;
       const a0 = t0 * Math.PI * 10.0;
       const a1 = t1 * Math.PI * 10.0;
       accent.push(
-        sx + r * Math.cos(a0), baseY - t0 * 0.68, sz + r * Math.sin(a0),
-        sx + r * Math.cos(a1), baseY - t1 * 0.68, sz + r * Math.sin(a1)
+        sx + r * Math.cos(a0), baseY - t0 * 0.57, sz + r * Math.sin(a0),
+        sx + r * Math.cos(a1), baseY - t1 * 0.57, sz + r * Math.sin(a1)
       );
     }
-    pushBoxLines(accent, sx, baseY - 0.34, sz, 0.14, 0.68, 0.14);
+    pushBoxLines(accent, sx, baseY - 0.285, sz, 0.14, 0.57, 0.14);
   }
   // Subterranean cubic chambers at the bottom
   pushBoxLines(accent, 0, -1.03, 0, 0.84, 0.22, 0.84);

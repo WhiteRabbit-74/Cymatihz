@@ -45,33 +45,32 @@ export const CYMATICS_VERTEX_SHADER = /* glsl */ `
     }
     if (shapeType == 3) {
       // Regular Pyramid
-      p.y = clamp(p.y, -0.86, 0.86);
-      float hs = max(0.005, ((0.86 - p.y) / 1.72) * 0.89);
+      p.y = clamp(p.y, -0.84, 0.84);
+      float hs = max(0.005, ((0.86 - p.y) / 1.72) * 0.86);
       p.xz = clamp(p.xz, vec2(-hs), vec2(hs));
       return p;
     }
     if (shapeType == 4) {
-      // Torus (R = 0.66, tube <= 0.32)
+      // Torus (R = 0.66, tube <= 0.31)
       float R = 0.66;
       float xzLen = max(0.0001, length(p.xz));
       vec3 ringPt = vec3((p.x / xzLen) * R, 0.0, (p.z / xzLen) * R);
       vec3 offset = p - ringPt;
       float d = length(offset);
-      if (d > 0.32) offset *= (0.32 / d);
+      if (d > 0.31) offset *= (0.31 / d);
       return ringPt + offset;
     }
     if (shapeType == 5) {
-      // Cheops Pyramid (baseY = -0.62, apexY = 0.60, baseHalf = 0.95) + Subterranean shaft
+      // Cheops Pyramid (wireframe baseHalf=0.94, baseY=-0.62, apexY=0.60) + 0.15-wide shaft
       float baseY = -0.62;
       float apexY = 0.60;
       if (p.y < baseY) {
-        p.y = clamp(p.y, -1.06, baseY);
-        float sr = length(p.xz);
-        if (sr > 0.11) p.xz *= (0.11 / sr);
+        p.y = clamp(p.y, -1.04, baseY);
+        p.xz = clamp(p.xz, vec2(-0.068), vec2(0.068));
         return p;
       }
-      p.y = clamp(p.y, baseY, apexY);
-      float hs = max(0.005, ((apexY - p.y) / (apexY - baseY)) * 0.94);
+      p.y = clamp(p.y, baseY, apexY - 0.015);
+      float hs = max(0.005, ((apexY - p.y) / (apexY - baseY)) * 0.91);
       p.xz = clamp(p.xz, vec2(-hs), vec2(hs));
       return p;
     }
@@ -89,35 +88,38 @@ export const CYMATICS_VERTEX_SHADER = /* glsl */ `
       return p;
     }
     if (shapeType == 9) {
-      // Bent Pyramid (Dahshur): baseY=-0.62, bendY=-0.16 (half=0.62), apexY=0.43
+      // Bent Pyramid (Dahshur): wireframe base=0.94, bend=0.62
       float baseY = -0.62;
       float bendY = -0.16;
       float apexY = 0.43;
-      p.y = clamp(p.y, baseY, apexY);
+      p.y = clamp(p.y, baseY, apexY - 0.015);
       float hs = 0.01;
       if (p.y <= bendY) {
         float t = (p.y - baseY) / (bendY - baseY);
-        hs = mix(0.94, 0.62, t);
+        hs = mix(0.91, 0.60, t);
       } else {
         float t = (p.y - bendY) / (apexY - bendY);
-        hs = max(0.005, mix(0.62, 0.0, t));
+        hs = max(0.005, mix(0.60, 0.0, t));
       }
       p.xz = clamp(p.xz, vec2(-hs), vec2(hs));
       return p;
     }
     if (shapeType == 10) {
-      // Step Pyramid of Djoser (Saqqara): 6 mastaba tiers + 28m shaft
+      // Step Pyramid of Djoser (Saqqara): 6 mastaba tiers + 0.18-wide shaft + 0.34 vault
       float baseY = -0.58;
       if (p.y < baseY) {
-        p.y = clamp(p.y, -1.04, baseY);
-        float sr = length(p.xz);
-        if (sr > 0.13) p.xz *= (0.13 / sr);
+        p.y = clamp(p.y, -1.01, baseY);
+        if (p.y > -0.92) {
+          p.xz = clamp(p.xz, vec2(-0.082), vec2(0.082));
+        } else {
+          p.xz = clamp(p.xz, vec2(-0.155), vec2(0.155));
+        }
         return p;
       }
       float tierH = 0.155;
-      p.y = clamp(p.y, baseY, baseY + 6.0 * tierH);
+      p.y = clamp(p.y, baseY, baseY + 6.0 * tierH - 0.01);
       float tierIdx = clamp(floor((p.y - baseY) / tierH), 0.0, 5.0);
-      float hs = 0.96 - tierIdx * 0.13;
+      float hs = (0.96 - tierIdx * 0.13) * 0.965;
       p.x = clamp(p.x, -hs, hs);
       p.z = clamp(p.z, -hs * 0.91, hs * 0.91);
       return p;
@@ -139,25 +141,24 @@ export const CYMATICS_VERTEX_SHADER = /* glsl */ `
       return p;
     }
     if (shapeType == 12) {
-      // Gobekli Tepe Enclosure D (outer wall up to y=0.0, central twin monoliths up to y=0.28)
+      // Gobekli Tepe Enclosure D
       float r = length(p.xz);
-      if (r > 0.94) p.xz *= (0.94 / r);
-      float maxH = (r < 0.36) ? 0.28 : 0.0;
-      p.y = clamp(p.y, -0.56, maxH);
+      if (r > 0.89) p.xz *= (0.89 / r);
+      float maxH = (r < 0.34) ? 0.25 : -0.02;
+      p.y = clamp(p.y, -0.55, maxH);
       return p;
     }
     if (shapeType == 13) {
-      // Red Pyramid (Dahshur 43°22'): baseY=-0.56, apexY=0.41, baseHalf=1.02
+      // Red Pyramid (Dahshur 43°22'): wireframe baseHalf=1.02
       float baseY = -0.56;
       float apexY = 0.41;
-      p.y = clamp(p.y, baseY, apexY);
-      float hs = max(0.005, ((apexY - p.y) / (apexY - baseY)) * 1.02);
+      p.y = clamp(p.y, baseY, apexY - 0.015);
+      float hs = max(0.005, ((apexY - p.y) / (apexY - baseY)) * 0.985);
       p.xz = clamp(p.xz, vec2(-hs), vec2(hs));
       return p;
     }
     if (shapeType == 14) {
-      // Giza Plateau (3 Pyramids): clamp to nearest pyramid envelope
-      // Khufu (0, 0, hs=0.52, h=0.66), Khafre (-0.72, -0.62, hs=0.48, h=0.64), Menkaure (0.68, 0.64, hs=0.28, h=0.34)
+      // Giza Plateau (3 Pyramids): clamp strictly inside nearest pyramid wireframe
       float baseY = -0.52;
       vec2 c1 = vec2(0.0, 0.0);
       vec2 c2 = vec2(-0.72, -0.62);
@@ -166,26 +167,26 @@ export const CYMATICS_VERTEX_SHADER = /* glsl */ `
       float d2 = length(p.xz - c2);
       float d3 = length(p.xz - c3);
       vec2 center = c1;
-      float baseHs = 0.52;
+      float baseHs = 0.50;
       float height = 0.66;
       if (d2 < d1 && d2 < d3) {
-        center = c2; baseHs = 0.48; height = 0.64;
+        center = c2; baseHs = 0.46; height = 0.64;
       } else if (d3 < d1 && d3 < d2) {
-        center = c3; baseHs = 0.28; height = 0.34;
+        center = c3; baseHs = 0.265; height = 0.34;
       }
       float apexY = baseY + height;
-      p.y = clamp(p.y, baseY, apexY);
+      p.y = clamp(p.y, baseY, apexY - 0.012);
       float hs = max(0.005, ((apexY - p.y) / height) * baseHs);
       p.xz = center + clamp(p.xz - center, vec2(-hs), vec2(hs));
       return p;
     }
     if (shapeType == 15) {
-      // Newgrange Mound & Passage (floorY=-0.48, R=0.94, moundH=0.66)
+      // Newgrange Mound & Passage (strictly inside 0.94/0.66 dome)
       float floorY = -0.48;
-      p.y = clamp(p.y, floorY, 0.18);
+      p.y = clamp(p.y, floorY, 0.15);
       float r = length(p.xz);
-      if (r > 0.94) p.xz *= (0.94 / r);
-      float maxY = floorY + 0.66 * sqrt(max(0.0, 1.0 - min(1.0, (r * r) / (0.96 * 0.96))));
+      if (r > 0.90) p.xz *= (0.90 / r);
+      float maxY = floorY + 0.63 * sqrt(max(0.0, 1.0 - min(1.0, (r * r) / (0.94 * 0.94))));
       p.y = min(p.y, maxY);
       return p;
     }
@@ -193,15 +194,15 @@ export const CYMATICS_VERTEX_SHADER = /* glsl */ `
       // Step Pyramid (Kukulcan): 5 tiers
       float baseY = -0.60;
       float tierH = 0.20;
-      p.y = clamp(p.y, baseY, baseY + 5.0 * tierH);
+      p.y = clamp(p.y, baseY, baseY + 5.0 * tierH - 0.01);
       float tierIdx = clamp(floor((p.y - baseY) / tierH), 0.0, 4.0);
-      float hs = 0.96 - tierIdx * 0.145;
+      float hs = (0.96 - tierIdx * 0.145) * 0.965;
       p.xz = clamp(p.xz, vec2(-hs), vec2(hs));
       return p;
     }
     if (shapeType == 17) {
-      // Merkaba: exact half-space projection onto union of TetA and TetB (s = 0.68)
-      float s = 0.68;
+      // Merkaba: exact half-space projection onto union of TetA and TetB (slightly inside 0.68 wireframe)
+      float s = 0.65;
       float invS3 = 0.57735027;
       vec3 n0 = vec3(1.0, 1.0, -1.0) * invS3;
       vec3 n1 = vec3(1.0, -1.0, 1.0) * invS3;
@@ -233,23 +234,42 @@ export const CYMATICS_VERTEX_SHADER = /* glsl */ `
       return p;
     }
     if (shapeType == 18) {
-      // Megalith Stonehenge
-      p.y = clamp(p.y, -0.56, 0.36);
+      // Megalith Stonehenge (pillars up to y=0.12, lintels up to y=0.20)
+      p.y = clamp(p.y, -0.55, 0.15);
       float r = length(p.xz);
-      if (r > 0.94) p.xz *= (0.94 / r);
+      if (r > 0.89) p.xz *= (0.89 / r);
       return p;
     }
     if (shapeType == 19) {
-      // Khafre (Malanga SAR Study): pyramid above baseY=-0.35, spiral shafts & chambers below
+      // Khafre (Malanga SAR Study):
+      // Above baseY=-0.35 -> strictly inside 0.84 pyramid slope
+      // [-0.92, -0.35] -> strictly inside nearest of the 5 vertical 0.14-wide shaft boxes!
+      // [-1.13, -0.92] -> strictly inside subterranean 0.84-wide cubic chamber box
       float baseY = -0.35;
       float apexY = 0.78;
       if (p.y < baseY) {
-        p.y = clamp(p.y, -1.14, baseY);
-        p.xz = clamp(p.xz, vec2(-0.42), vec2(0.42));
+        p.y = clamp(p.y, -1.13, baseY);
+        if (p.y <= -0.92) {
+          p.xz = clamp(p.xz, vec2(-0.395), vec2(0.395));
+          return p;
+        }
+        // Snap strictly inside nearest of the 5 vertical shafts: (0,0), (±0.28, ±0.28)
+        vec2 c0 = vec2(0.0, 0.0);
+        vec2 c1 = vec2(-0.28, -0.28);
+        vec2 c2 = vec2(0.28, -0.28);
+        vec2 c3 = vec2(-0.28, 0.28);
+        vec2 c4 = vec2(0.28, 0.28);
+        vec2 bestC = c0;
+        float bestD = length(p.xz - c0);
+        float d = length(p.xz - c1); if (d < bestD) { bestD = d; bestC = c1; }
+        d = length(p.xz - c2); if (d < bestD) { bestD = d; bestC = c2; }
+        d = length(p.xz - c3); if (d < bestD) { bestD = d; bestC = c3; }
+        d = length(p.xz - c4); if (d < bestD) { bestD = d; bestC = c4; }
+        p.xz = bestC + clamp(p.xz - bestC, vec2(-0.062), vec2(0.062));
         return p;
       }
-      p.y = clamp(p.y, baseY, apexY);
-      float hs = max(0.005, ((apexY - p.y) / (apexY - baseY)) * 0.84);
+      p.y = clamp(p.y, baseY, apexY - 0.015);
+      float hs = max(0.005, ((apexY - p.y) / (apexY - baseY)) * 0.81);
       p.xz = clamp(p.xz, vec2(-hs), vec2(hs));
       return p;
     }
