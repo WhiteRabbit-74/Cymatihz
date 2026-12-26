@@ -139,10 +139,10 @@ export interface MusicFeatures {
 }
 
 export const GRAINS_COUNT_MAP: Record<GrainsLevel, number> = {
-  few: 18000,
-  some: 42000,
-  more: 75000,
-  many: 120000,
+  few: 15000,
+  some: 36000,
+  more: 65000,
+  many: 110000,
 };
 
 export const SHAPE_LABELS: Record<ContainerShape, string> = {
@@ -184,14 +184,14 @@ export const DEFAULT_STATE: CymaticsState = {
   tuningHz: 440,
   scale: 'Hirajoshi',
   chord: 'Single',
-  grains: 'more',
+  grains: 'some',
   mirror: 'four',
   orbit: 'sway',
   shape: 'sphere',
   angle: 'symmetrical',
   chordLayout: 'layers',
   framing: 'full',
-  instrument: 'bowl',
+  instrument: 'pure',
   detuneHz: 0,
   pulse: false,
   reverb: true,

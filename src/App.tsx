@@ -121,19 +121,22 @@ export function App() {
     let lastTs = performance.now();
 
     const step = (now: number) => {
-      const dt = Math.min((now - lastTs) / 1000, 0.05);
-      lastTs = now;
-      setState((prev) => {
-        let next = prev.freqHz * Math.pow(2, dir * dt * 0.14);
-        if (next > 880) {
-          next = 880;
-          dir = -1;
-        } else if (next < 55) {
-          next = 55;
-          dir = 1;
-        }
-        return { ...prev, freqHz: next };
-      });
+      const elapsed = now - lastTs;
+      if (elapsed >= 32) {
+        const dt = Math.min(elapsed / 1000, 0.1);
+        lastTs = now;
+        setState((prev) => {
+          let next = prev.freqHz * Math.pow(2, dir * dt * 0.14);
+          if (next > 880) {
+            next = 880;
+            dir = -1;
+          } else if (next < 55) {
+            next = 55;
+            dir = 1;
+          }
+          return { ...prev, freqHz: next };
+        });
+      }
       rafId = requestAnimationFrame(step);
     };
 

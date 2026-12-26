@@ -386,10 +386,10 @@ export const CYMATICS_VERTEX_SHADER = /* glsl */ `
     for (int iter = 0; iter < 2; iter++) {
       float w0 = combinedWave(p);
       vec3 grad = vec3(
-        combinedWave(p + vec3(eps, 0.0, 0.0)) - combinedWave(p - vec3(eps, 0.0, 0.0)),
-        isFlatPlate ? 0.0 : (combinedWave(p + vec3(0.0, eps, 0.0)) - combinedWave(p - vec3(0.0, eps, 0.0))),
-        combinedWave(p + vec3(0.0, 0.0, eps)) - combinedWave(p - vec3(0.0, 0.0, eps))
-      ) / (2.0 * eps);
+        combinedWave(p + vec3(eps, 0.0, 0.0)) - w0,
+        isFlatPlate ? 0.0 : (combinedWave(p + vec3(0.0, eps, 0.0)) - w0),
+        combinedWave(p + vec3(0.0, 0.0, eps)) - w0
+      ) / eps;
 
       float gLen = length(grad) + 0.0001;
       vec3 stepDir = grad / gLen;

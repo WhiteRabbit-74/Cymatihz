@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { ContainerShape } from '../types/cymatics';
 
 export interface SampledGeometryData {
@@ -1121,6 +1120,7 @@ export async function loadAndSampleGLB(
 ): Promise<SampledGeometryData> {
   const url = URL.createObjectURL(file);
   try {
+    const { GLTFLoader } = await import('three/examples/jsm/loaders/GLTFLoader.js');
     const loader = new GLTFLoader();
     const gltf = await loader.loadAsync(url);
 

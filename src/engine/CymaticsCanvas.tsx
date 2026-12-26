@@ -121,7 +121,8 @@ export const CymaticsCanvas: React.FC<CymaticsCanvasProps> = ({
       powerPreference: 'high-performance',
       preserveDrawingBuffer: true,
     });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+    renderer.setPixelRatio(dpr);
     renderer.setClearColor(0x000000, 1);
     renderer.setScissorTest(false);
     container.innerHTML = '';
@@ -134,8 +135,6 @@ export const CymaticsCanvas: React.FC<CymaticsCanvasProps> = ({
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 80);
     camera.position.set(0, 0, 2.95);
-
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
 
     const uniforms = {
       uTime: { value: 0 },
@@ -193,6 +192,8 @@ export const CymaticsCanvas: React.FC<CymaticsCanvasProps> = ({
       opacity: 0.36,
     });
 
+    let lastInnerCount = -1;
+
     const rebuildGeometry = (
       shape: ContainerShape,
       count: number,
@@ -201,10 +202,6 @@ export const CymaticsCanvas: React.FC<CymaticsCanvasProps> = ({
       if (engineRefs.current.points) {
         scene.remove(engineRefs.current.points);
         engineRefs.current.points.geometry.dispose();
-      }
-      if (engineRefs.current.innerOrbPoints) {
-        scene.remove(engineRefs.current.innerOrbPoints);
-        engineRefs.current.innerOrbPoints.geometry.dispose();
       }
       if (engineRefs.current.wireframe) {
         scene.remove(engineRefs.current.wireframe);
@@ -227,18 +224,25 @@ export const CymaticsCanvas: React.FC<CymaticsCanvasProps> = ({
       scene.add(points);
       engineRefs.current.points = points;
 
-      // Dedicated Sphere Orb nested strictly inside Level-2 3D structures
-      const innerCount = Math.min(34000, Math.max(12000, Math.floor(count * 0.42)));
-      const innerSampled = buildContainerSamples('sphere', innerCount);
-      const innerGeom = new THREE.BufferGeometry();
-      innerGeom.setAttribute('position', new THREE.BufferAttribute(innerSampled.positions, 3));
-      innerGeom.setAttribute('aAccent', new THREE.BufferAttribute(innerSampled.accentWeights, 1));
-      const innerOrbPoints = new THREE.Points(innerGeom, innerOrbMat);
+      // Dedicated Sphere Orb nested strictly inside Level-2 3D structures (reused across shape changes)
+      const innerCount = Math.min(24000, Math.max(10000, Math.floor(count * 0.4)));
+      if (!engineRefs.current.innerOrbPoints || innerCount !== lastInnerCount) {
+        if (engineRefs.current.innerOrbPoints) {
+          scene.remove(engineRefs.current.innerOrbPoints);
+          engineRefs.current.innerOrbPoints.geometry.dispose();
+        }
+        const innerSampled = buildContainerSamples('sphere', innerCount);
+        const innerGeom = new THREE.BufferGeometry();
+        innerGeom.setAttribute('position', new THREE.BufferAttribute(innerSampled.positions, 3));
+        innerGeom.setAttribute('aAccent', new THREE.BufferAttribute(innerSampled.accentWeights, 1));
+        const innerOrbPoints = new THREE.Points(innerGeom, innerOrbMat);
+        scene.add(innerOrbPoints);
+        engineRefs.current.innerOrbPoints = innerOrbPoints;
+        lastInnerCount = innerCount;
+      }
       const innerXform = getInnerOrbTransform(shape);
-      innerOrbPoints.position.set(...innerXform.position);
-      innerOrbPoints.scale.setScalar(innerXform.scale);
-      scene.add(innerOrbPoints);
-      engineRefs.current.innerOrbPoints = innerOrbPoints;
+      engineRefs.current.innerOrbPoints.position.set(...innerXform.position);
+      engineRefs.current.innerOrbPoints.scale.setScalar(innerXform.scale);
 
       const wireGeom = new THREE.BufferGeometry();
       wireGeom.setAttribute('position', new THREE.BufferAttribute(sampled.wireframePositions, 3));

@@ -137,12 +137,12 @@ const ALL_GRAINS: GrainsLevel[] = ['few', 'some', 'more', 'many'];
 const ALL_MIRRORS: MirrorMode[] = ['off', 'two', 'four'];
 const ALL_ORBITS: OrbitMode[] = ['sway', 'tumble', 'turn', 'fly', 'still'];
 const ALL_INSTRUMENTS: InstrumentType[] = [
+  'pure',
   'bowl',
   'tanpura',
   'handpan',
   'bansuri',
   'piano',
-  'pure',
   'koto',
   'synth',
   'pluck',
@@ -1783,7 +1783,7 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
             <span style={{ fontSize: 10, color: 'rgba(255,255,255,0.45)', marginRight: 2 }}>
               {t.soundLabel}
             </span>
-            {(['bowl', 'tanpura', 'handpan', 'bansuri', 'piano', 'pure'] as InstrumentType[]).map(
+            {(['pure', 'bowl', 'tanpura', 'handpan', 'bansuri', 'piano'] as InstrumentType[]).map(
               (inst) => (
                 <button
                   key={inst}
