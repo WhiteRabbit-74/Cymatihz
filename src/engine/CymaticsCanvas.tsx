@@ -638,23 +638,8 @@ export const CymaticsCanvas: React.FC<CymaticsCanvasProps> = ({
         }
       } else {
         renderer.setScissorTest(false);
-        let vx = 0;
-        let vy = 0;
-        let vw = w;
-        let vh = h;
-        if (s.framing === 'square') {
-          const side = Math.min(w, h);
-          vx = Math.floor((w - side) / 2);
-          vy = Math.floor((h - side) / 2);
-          vw = side;
-          vh = side;
-          renderer.setScissorTest(true);
-          renderer.setClearColor(0x000000, 1);
-          renderer.clear();
-          renderer.setScissor(vx, vy, vw, vh);
-        }
-        renderer.setViewport(vx, vy, vw, vh);
-        camera.aspect = vw / Math.max(1, vh);
+        renderer.setViewport(0, 0, w, h);
+        camera.aspect = w / Math.max(1, h);
         camera.updateProjectionMatrix();
 
         if (isMusicActive && musicFeat) {

@@ -15,7 +15,6 @@ import {
   Languages,
   Layers,
   Lock,
-  Maximize2,
   Mic,
   MoreHorizontal,
   Music,
@@ -2186,16 +2185,6 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
         >
           {state.chordLayout === 'layers' ? <Layers size={14} /> : <Grid2x2 size={14} />}
           <span>{state.chordLayout === 'layers' ? t.oneOrb : t.fourOrbs}</span>
-        </button>
-
-        <button
-          className="pill-btn"
-          onClick={() =>
-            setState((p) => ({ ...p, framing: p.framing === 'full' ? 'square' : 'full' }))
-          }
-          title={state.framing === 'full' ? 'Full window' : 'Square frame'}
-        >
-          {state.framing === 'full' ? <Maximize2 size={16} /> : <Square size={16} />}
         </button>
 
         <button
