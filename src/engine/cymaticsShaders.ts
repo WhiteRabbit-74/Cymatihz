@@ -512,22 +512,23 @@ const CYMATICS_MATH_GLSL = /* glsl */ `
       q = abs(q);
     }
 
-    // CHLADNI CIRCULAR CYMATICS PLATE (Focal center r=0 node expanding radially outward via J_0 + symmetric mandala modes)
+    // CHLADNI CIRCULAR CYMATICS PLATE (Focal center r=0 node + high-contrast Bessel mandala expanding from 20 Hz outward)
     if (uShapeType == 7) {
       float r = length(q.xz);
       float theta = atan(q.z, q.x);
-      float kp = clamp((k - 6.8) * 0.62 + 1.45, 0.95, 9.5);
-      float kr = kp * 1.45 * r;
-      float radialMask = 1.0 - exp(-r * r * 36.0);
-      float radialCore = radialMask * besselJ(0.0, kr * 1.08);
-      float segCont = clamp((kp - 1.45) * 0.55, 0.0, 3.0);
+      float kp = clamp((k - 7.8) * 1.18 + 3.4, 3.2, 15.5);
+      float kr = kp * 1.28 * r;
+      float radialWave = sin(kr * 1.12);
+      float segCont = clamp((kp - 3.4) * 0.34, 0.0, 3.0);
       float orderIdx = floor(segCont);
       float m0 = (orderIdx + 1.0) * 2.0; // strictly even symmetric integers: 2, 4, 6, 8
-      float m1 = min(10.0, m0 + 2.0);
+      float m1 = min(8.0, m0 + 2.0);
       float mt = smoothstep(0.0, 1.0, fract(segCont));
-      float p0 = besselJ(m0, kr) * cos(m0 * theta);
-      float p1 = besselJ(m1, kr) * cos(m1 * theta);
-      return radialCore * 0.56 + mix(p0, p1, mt) * 0.64;
+      float amp0 = 1.45 + 0.18 * m0;
+      float amp1 = 1.45 + 0.18 * m1;
+      float p0 = besselJ(m0, kr + 0.32 * m0) * amp0 * cos(m0 * theta);
+      float p1 = besselJ(m1, kr + 0.32 * m1) * amp1 * cos(m1 * theta);
+      return radialWave * 0.72 + mix(p0, p1, mt) * 0.88;
     }
 
     // CHLADNI SQUARE CYMATICS PLATE (Continuous crossfaded Chladni eigenmodes)
@@ -672,9 +673,9 @@ const CYMATICS_MATH_GLSL = /* glsl */ `
     }
     float analyticW = totalW / sumWeight;
 
-    if (uWaveEnabled > 0.5 && uAudioActive > 0.05) {
+    if (uShapeType != 7 && uShapeType != 8 && uWaveEnabled > 0.5 && uAudioActive > 0.05) {
       vec2 fdtd = sampleWaveAtlas(p);
-      // Couple real wall-reflected standing RMS energy + live acoustic traveling wave while audio plays
+      // Couple real wall-reflected standing RMS energy + live acoustic traveling wave while audio plays on 3D containers
       float fdtdNodal = (fdtd.y - 0.14) * 2.8 + fdtd.x * 0.18;
       return mix(analyticW, analyticW * 0.65 + fdtdNodal * 0.55, 0.52 * uAudioActive);
     }
