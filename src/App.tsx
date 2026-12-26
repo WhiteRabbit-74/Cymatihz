@@ -225,6 +225,13 @@ export function App() {
 
   useEffect(() => {
     return () => {
+      if (recorderRef.current && recorderRef.current.state !== 'inactive') {
+        try {
+          recorderRef.current.stop();
+        } catch {
+          // ignore
+        }
+      }
       audioEngine.dispose();
     };
   }, [audioEngine]);
@@ -447,6 +454,17 @@ export function App() {
     [showToast]
   );
 
+  const handleUnloadGlb = useCallback(() => {
+    setCustomGlbParsed(null);
+    setLoadedGlbName(null);
+    setState((p) => ({
+      ...p,
+      shape: p.shape === 'custom_glb' ? 'sphere' : p.shape,
+      showWireframe: false,
+    }));
+    showToast(state.language === 'en' ? '3D model removed' : 'Modello 3D rimosso');
+  }, [showToast, state.language]);
+
   const handleToggleRecord = useCallback(() => {
     if (isRecording && recorderRef.current) {
       recorderRef.current.stop();
@@ -457,6 +475,7 @@ export function App() {
     if (!canvas) return;
 
     try {
+      audioEngine.ensureContext();
       const videoStream = canvas.captureStream(60);
       const audioStream = audioEngine.getRecordStream();
       const tracks = [...videoStream.getTracks(), ...(audioStream ? audioStream.getAudioTracks() : [])];
@@ -472,6 +491,7 @@ export function App() {
         if (ev.data.size > 0) chunks.push(ev.data);
       };
       recorder.onstop = () => {
+        for (const t of videoStream.getTracks()) t.stop();
         const blob = new Blob(chunks, { type: 'video/webm' });
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
@@ -641,6 +661,7 @@ export function App() {
         onStopMusic={handleStopMusic}
         onListenMysteryPreset={handleListenMysteryPreset}
         onUploadGlb={handleUploadGlb}
+        onUnloadGlb={handleUnloadGlb}
         onToggleRecord={handleToggleRecord}
         onRandomize={handleRandomize}
         onShare={handleShare}

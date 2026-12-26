@@ -46,8 +46,6 @@ export type QualityPreset = 'auto' | 'low' | 'medium' | 'high';
 
 export type ChordLayout = 'layers' | 'grid';
 
-export type FramingMode = 'full' | 'square';
-
 export type InstrumentType =
   | 'pure'
   | 'tanpura'
@@ -122,7 +120,6 @@ export interface CymaticsState {
   angle: CameraAngle;
   chordLayout: ChordLayout;
   gridFocusBand: GridFocusBand;
-  framing: FramingMode;
   instrument: InstrumentType;
   detuneHz: number;
   pulse: boolean;
@@ -211,7 +208,6 @@ export const DEFAULT_STATE: CymaticsState = {
   angle: 'symmetrical',
   chordLayout: 'layers',
   gridFocusBand: 'all',
-  framing: 'full',
   instrument: 'pure',
   detuneHz: 0,
   pulse: false,

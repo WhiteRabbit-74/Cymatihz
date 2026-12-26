@@ -353,7 +353,7 @@ export const CymaticsCanvas: React.FC<CymaticsCanvasProps> = ({
       } else {
         uniforms.uCustomSdfTex.value = dummySdfTex;
         uniforms.uHasCustomSdf.value = 0.0;
-        if (!glbData) fdtd.setCustomVoxelMask(null);
+        fdtd.setCustomVoxelMask(null);
       }
 
       const simSide = particleSim.seedPositions(sampled.positions, count);
@@ -463,7 +463,7 @@ export const CymaticsCanvas: React.FC<CymaticsCanvasProps> = ({
       dragOffsetPhi = Math.max(-1.45, Math.min(1.45, dragOffsetPhi - dy * 0.006));
 
       if (stateRef.current.mode === 'freqs' && e.shiftKey && onPointerFreqChangeRef.current) {
-        const minLog = Math.log2(40);
+        const minLog = Math.log2(20);
         const maxLog = Math.log2(1200);
         const norm = Math.max(0, Math.min(1, e.clientX / w));
         const freq = Math.pow(2, minLog + norm * (maxLog - minLog));
@@ -581,7 +581,7 @@ export const CymaticsCanvas: React.FC<CymaticsCanvasProps> = ({
       const plate = isChladniPlate(s.shape);
       if (engineRefs.current.wireframe) {
         engineRefs.current.wireframe.visible = s.showWireframe || level2 || plate;
-        wireMat.opacity = level2 ? 0.24 : plate ? 0.22 : 0.12;
+        wireMat.opacity = level2 ? 0.24 : plate ? 0.08 : 0.12;
       }
       if (engineRefs.current.accentWireframe) {
         engineRefs.current.accentWireframe.visible = level2;

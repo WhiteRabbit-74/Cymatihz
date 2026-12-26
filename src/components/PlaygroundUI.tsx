@@ -99,6 +99,7 @@ interface PlaygroundUIProps {
   onStopMusic: () => void;
   onListenMysteryPreset: (preset?: MysteryPreset) => void;
   onUploadGlb: (file: File) => void;
+  onUnloadGlb: () => void;
   onToggleRecord: () => void;
   onRandomize: () => void;
   onShare: () => void;
@@ -188,6 +189,7 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
   onStopMusic,
   onListenMysteryPreset,
   onUploadGlb,
+  onUnloadGlb,
   onToggleRecord,
   onRandomize,
   onShare,
@@ -241,6 +243,10 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
   const jsonImportRef = useRef<HTMLInputElement | null>(null);
   const colorPickerRef = useRef<HTMLInputElement | null>(null);
   const idleTimerRef = useRef<number | null>(null);
+  const last3dViewRef = useRef<{ angle: CameraAngle; orbit: OrbitMode }>({
+    angle: state.angle === 'above' ? 'symmetrical' : state.angle,
+    orbit: state.orbit === 'still' ? 'sway' : state.orbit,
+  });
 
   useEffect(() => {
     const resetIdle = () => {
@@ -393,11 +399,19 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
   };
 
   const selectShape = (sh: ContainerShape) => {
+    const wasPlate = state.shape === 'chladni_circle' || state.shape === 'chladni_square';
     const isPlate = sh === 'chladni_circle' || sh === 'chladni_square';
+    if (!wasPlate && isPlate) {
+      last3dViewRef.current = { angle: state.angle, orbit: state.orbit };
+    }
     setState((p) => ({
       ...p,
       shape: sh,
-      ...(isPlate ? { angle: 'above', orbit: 'still' } : {}),
+      ...(isPlate
+        ? { angle: 'above', orbit: 'still' }
+        : wasPlate && p.angle === 'above' && p.orbit === 'still'
+        ? last3dViewRef.current
+        : {}),
     }));
     setOpenDrawer('none');
   };
@@ -725,7 +739,7 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
         )}
       </div>
 
-      {/* SOURCES & STUDIES MODAL (ALL 40 ITEMS) */}
+      {/* SOURCES & STUDIES MODAL (ALL 45 ITEMS) */}
       {openDrawer === 'sources' && (
         <div
           style={{
@@ -2045,14 +2059,37 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
             {t.customModelTitle}
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-            <button
-              className={`option-chip ${state.shape === 'custom_glb' ? 'active' : ''}`}
-              onClick={() => glbInputRef.current?.click()}
-              style={{ textAlign: 'left', display: 'flex', alignItems: 'center', gap: 6 }}
-            >
-              <Cuboid size={13} />{' '}
-              {loadedGlbName ? `${t.modelLoaded}: ${loadedGlbName}` : t.uploadGlb}
-            </button>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+              <button
+                className={`option-chip ${state.shape === 'custom_glb' ? 'active' : ''}`}
+                onClick={() => glbInputRef.current?.click()}
+                style={{
+                  textAlign: 'left',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 6,
+                  flex: 1,
+                  minWidth: 0,
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                <Cuboid size={13} style={{ flexShrink: 0 }} />{' '}
+                {loadedGlbName ? `${t.modelLoaded}: ${loadedGlbName}` : t.uploadGlb}
+              </button>
+              {loadedGlbName && (
+                <button
+                  type="button"
+                  className="option-chip"
+                  onClick={onUnloadGlb}
+                  title={t.unloadGlbTooltip}
+                  style={{ padding: '6px 8px', flexShrink: 0, display: 'flex', alignItems: 'center' }}
+                >
+                  <X size={13} />
+                </button>
+              )}
+            </div>
             <button
               className="option-chip"
               onClick={() => {
@@ -2367,13 +2404,12 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
 
       {/* MINIMAL BAND ISOLATION BAR (only visible when in 4 Orbs mode and no bottom-right drawer is open) */}
       {state.chordLayout === 'grid' &&
-        openDrawer !== 'shapes' &&
-        openDrawer !== 'color' && (
+        openDrawer === 'none' && (
           <div
             className={`glass-panel ${uiVisibleClass}`}
             style={{
               position: 'fixed',
-              bottom: 66,
+              bottom: musicSource !== 'none' && !showKeyboardDock ? 116 : 66,
               right: 24,
               zIndex: 29,
               padding: '5px 8px',
@@ -2516,10 +2552,10 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
         </div>
       )}
 
-      {/* FLOATING MINI MUSIC PLAYER (persists across Mysteries & Freqs whenever music is loaded) */}
+      {/* FLOATING MINI MUSIC PLAYER (persists across Mysteries & Freqs whenever music is loaded & drawers closed) */}
       {musicSource !== 'none' &&
         !showKeyboardDock &&
-        !(state.mode === 'music' && openDrawer === 'options') && (
+        openDrawer === 'none' && (
           <div
             className="glass-panel"
             style={{

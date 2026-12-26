@@ -3,7 +3,7 @@ const CYMATICS_UNIFORMS_GLSL = /* glsl */ `
   uniform vec4 uFreqs;      // up to 4 active frequencies (Hz)
   uniform vec4 uWeights;    // active weights for each frequency
   uniform int uMirror;      // 0 = off, 1 = two, 2 = four
-  uniform int uShapeType;   // 0..20 exact container shape index
+  uniform int uShapeType;   // 0..25 exact container shape index
   uniform float uBeatPulse;
   uniform float uSubEnergy;
   uniform float uMidEnergy;
@@ -29,7 +29,7 @@ const CYMATICS_MATH_GLSL = /* glsl */ `
     float halfX = ax * 0.5;
     float term = 1.0;
     float factN = 1.0;
-    for (int k = 1; k <= 6; k++) {
+    for (int k = 1; k <= 10; k++) {
       if (float(k) <= n + 0.1) factN *= float(k);
     }
     term = pow(max(0.00001, halfX), n) / factN;
@@ -232,8 +232,8 @@ const CYMATICS_MATH_GLSL = /* glsl */ `
     if (shapeType == 12) {
       // Gobekli Tepe Enclosure D
       float r = length(p.xz);
-      if (r > 0.89) p.xz *= (0.89 / r);
-      float maxH = (r < 0.34) ? 0.25 : -0.02;
+      if (r > 1.00) p.xz *= (1.00 / r);
+      float maxH = (r < 0.34) ? 0.25 : 0.02;
       p.y = clamp(p.y, -0.55, maxH);
       return p;
     }
@@ -242,7 +242,7 @@ const CYMATICS_MATH_GLSL = /* glsl */ `
       float baseY = -0.56;
       float apexY = 0.41;
       p.y = clamp(p.y, baseY, apexY - 0.015);
-      float hs = max(0.005, ((apexY - p.y) / (apexY - baseY)) * 0.985);
+      float hs = max(0.005, ((apexY - p.y) / (apexY - baseY)) * 0.995);
       p.xz = clamp(p.xz, vec2(-hs), vec2(hs));
       return p;
     }
@@ -324,9 +324,9 @@ const CYMATICS_MATH_GLSL = /* glsl */ `
     }
     if (shapeType == 18) {
       // Megalith Stonehenge (pillars up to y=0.12, lintels up to y=0.20)
-      p.y = clamp(p.y, -0.55, 0.15);
+      p.y = clamp(p.y, -0.55, 0.18);
       float r = length(p.xz);
-      if (r > 0.89) p.xz *= (0.89 / r);
+      if (r > 0.95) p.xz *= (0.95 / r);
       return p;
     }
     if (shapeType == 19) {
@@ -512,20 +512,22 @@ const CYMATICS_MATH_GLSL = /* glsl */ `
       q = abs(q);
     }
 
-    // CHLADNI CIRCULAR CYMATICS PLATE (Radial central wave J_0(k*r) expanding from center (0,0) + symmetric even mandala modes)
+    // CHLADNI CIRCULAR CYMATICS PLATE (Focal center r=0 node expanding radially outward via J_0 + symmetric mandala modes)
     if (uShapeType == 7) {
       float r = length(q.xz);
       float theta = atan(q.z, q.x);
-      float kr = k * 1.48 * r;
-      float radialCore = besselJ(0.0, kr * 1.15);
-      float segCont = clamp((k - 2.0) * 0.45, 0.0, 3.0);
+      float kp = clamp((k - 6.8) * 0.62 + 1.45, 0.95, 9.5);
+      float kr = kp * 1.45 * r;
+      float radialMask = 1.0 - exp(-r * r * 36.0);
+      float radialCore = radialMask * besselJ(0.0, kr * 1.08);
+      float segCont = clamp((kp - 1.45) * 0.55, 0.0, 3.0);
       float orderIdx = floor(segCont);
       float m0 = (orderIdx + 1.0) * 2.0; // strictly even symmetric integers: 2, 4, 6, 8
       float m1 = min(10.0, m0 + 2.0);
       float mt = smoothstep(0.0, 1.0, fract(segCont));
       float p0 = besselJ(m0, kr) * cos(m0 * theta);
       float p1 = besselJ(m1, kr) * cos(m1 * theta);
-      return radialCore * 0.58 + mix(p0, p1, mt) * 0.62;
+      return radialCore * 0.56 + mix(p0, p1, mt) * 0.64;
     }
 
     // CHLADNI SQUARE CYMATICS PLATE (Continuous crossfaded Chladni eigenmodes)

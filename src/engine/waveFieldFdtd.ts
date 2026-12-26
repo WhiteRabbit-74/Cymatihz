@@ -161,7 +161,7 @@ function sampleMonumentVoxel(
     }
     case 'cylinder': {
       const r = Math.hypot(x, z);
-      return { wall: r > 0.78 || Math.abs(y) > 0.84 ? 1 : 0, sponge: 0 };
+      return { wall: r > 0.86 || Math.abs(y) > 0.87 ? 1 : 0, sponge: 0 };
     }
     case 'pyramid': {
       const apex = 0.92;
@@ -171,7 +171,7 @@ function sampleMonumentVoxel(
       return { wall: Math.abs(x) > hs || Math.abs(z) > hs ? 1 : 0, sponge: 0 };
     }
     case 'torus': {
-      const q = Math.hypot(x, z) - 0.62;
+      const q = Math.hypot(x, z) - 0.66;
       const d = Math.hypot(q, y);
       return { wall: d > 0.34 ? 1 : 0, sponge: 0 };
     }
@@ -223,15 +223,15 @@ function sampleMonumentVoxel(
       if (y < baseY || y > apexY) return { wall: 1, sponge: 0 };
       const hs =
         y <= bendY
-          ? 0.91 + ((y - baseY) / (bendY - baseY)) * (0.60 - 0.91)
-          : 0.60 * (1 - (y - bendY) / (apexY - bendY));
+          ? 0.94 + ((y - baseY) / (bendY - baseY)) * (0.62 - 0.94)
+          : 0.62 * (1 - (y - bendY) / (apexY - bendY));
       return { wall: Math.abs(x) > hs || Math.abs(z) > hs ? 1 : 0, sponge: 0 };
     }
     case 'red_pyramid': {
       const baseY = -0.56;
       const apexY = 0.41;
       if (y < baseY || y > apexY) return { wall: 1, sponge: 0 };
-      const hs = ((apexY - y) / (apexY - baseY)) * 1.0;
+      const hs = ((apexY - y) / (apexY - baseY)) * 1.02;
       return { wall: Math.abs(x) > hs || Math.abs(z) > hs ? 1 : 0, sponge: 0 };
     }
     case 'khafre_malanga': {
@@ -259,29 +259,28 @@ function sampleMonumentVoxel(
       return { wall: inShaft ? 0 : 1, sponge: 0 };
     }
     case 'gobekli_tepe': {
-      if (y < -0.58 || y > 0.35) return { wall: 1, sponge };
+      if (y < -0.58 || y > 0.35 || Math.hypot(x, z) > 1.05) return { wall: 1, sponge };
       // Exact 12 limestone perimeter T-pillars at R=0.92 + twin monoliths at x=±0.24
       for (let i = 0; i < 12; i++) {
         const a = (i / 12) * Math.PI * 2;
         const px = Math.cos(a) * 0.92;
         const pz = Math.sin(a) * 0.92;
-        if (Math.hypot(x - px, z - pz) < 0.14 && y < 0.04) {
+        if (Math.hypot(x - px, z - pz) < 0.055 && y < 0.04) {
           return { wall: 1, sponge: 0 };
         }
       }
-      if ((Math.hypot(x - 0.24, z) < 0.13 || Math.hypot(x + 0.24, z) < 0.13) && y < 0.28) {
+      if ((Math.hypot(x - 0.24, z) < 0.06 && Math.hypot(x + 0.24, z) < 0.06 ? false : (Math.hypot(x - 0.24, z) < 0.065 || Math.hypot(x + 0.24, z) < 0.065)) && y < 0.28) {
         return { wall: 1, sponge: 0 };
       }
       return { wall: 0, sponge };
     }
     case 'megalith': {
-      if (y < -0.4 || y > 0.75) return { wall: 1, sponge };
-      // Stonehenge sarsen stone ring (acting as Cox's acoustic reflector array)
       const r = Math.hypot(x, z);
-      if (r > 0.72 && r < 0.88 && y < 0.34) {
+      if (y < -0.57 || y > 0.45 || r > 1.04) return { wall: 1, sponge };
+      // Stonehenge sarsen stone ring at R=0.92 (Cox acoustic reflector array)
+      if (r > 0.86 && r < 0.97 && y < 0.22) {
         const theta = Math.atan2(z, x);
-        // Leave realistic stone gaps so waves leak slightly as measured (+4 dB, RT60 ~0.68 s)
-        if (Math.cos(theta * 14.0) > -0.25) {
+        if (Math.cos(theta * 10.0) > 0.35) {
           return { wall: 1, sponge: 0 };
         }
       }
@@ -297,21 +296,23 @@ function sampleMonumentVoxel(
       return { wall: Math.hypot(x, y, z) > 0.88 ? 1 : 0, sponge: 0 };
     }
     case 'newgrange': {
-      if (y < -0.35 || y > 0.56) return { wall: 1, sponge: 0 };
-      const inChamber = Math.hypot(x, z) < 0.46 && y < 0.36;
-      const inPassage = Math.abs(x) < 0.16 && z >= 0.0 && z <= 0.88 && y < 0.18;
-      return { wall: inChamber || inPassage ? 0 : 1, sponge: 0 };
+      const floorY = -0.48;
+      const R = 0.96;
+      const r = Math.hypot(x, z);
+      if (y < floorY || r > R) return { wall: 1, sponge: 0 };
+      const domeH = 0.68 * Math.sqrt(Math.max(0, 1 - (r * r) / (R * R + 0.02)));
+      return { wall: y > floorY + domeH + 0.02 ? 1 : 0, sponge: 0 };
     }
     case 'step_pyramid': {
       const base = -0.64;
       const apex = 0.44;
-      if (y < base) return { wall: 1, sponge };
+      if (y < base || y > apex) return { wall: 1, sponge };
       const normY = (y - base) / (apex - base);
-      const tierIdx = Math.floor(Math.max(0, normY) * 9.0);
-      const hs = Math.max(0.14, 0.94 - tierIdx * 0.092);
-      // Stepped solid limestone pyramid core reflecting waves outdoors (Bragg staircase reflection)
-      const isSolidStep = y < apex && Math.abs(x) < hs && Math.abs(z) < hs;
-      return { wall: isSolidStep ? 1 : 0, sponge };
+      const tierIdx = Math.min(8, Math.max(0, Math.floor(normY * 9.0)));
+      const hs = 0.96 - tierIdx * 0.092;
+      // Hollow stepped Maya sanctuary cavity bounded by 9 tiered limestone walls
+      const insideCavity = Math.abs(x) <= hs && Math.abs(z) <= hs;
+      return { wall: insideCavity ? 0 : 1, sponge };
     }
     case 'giza_plateau': {
       const baseY = -0.52;
@@ -417,14 +418,16 @@ function sampleMonumentVoxel(
 
 function getSourceOrigin(shape: ContainerShape): THREE.Vector3 {
   switch (shape) {
+    case 'torus':
+      return new THREE.Vector3(0.66, 0, 0); // Inside ring tube cavity (center (0,0,0) is outside hole)
     case 'cheops':
-      return new THREE.Vector3(0, -0.02, 0); // King's Chamber
+      return new THREE.Vector3(0, 0.01, 0.02); // King's Chamber air core
     case 'khafre_malanga':
       return new THREE.Vector3(0, 0.05, 0);
     case 'newgrange':
-      return new THREE.Vector3(0, 0.0, 0.25); // Entrance of passage/chamber
+      return new THREE.Vector3(0, -0.24, -0.10); // Entrance of passage/chamber
     case 'step_pyramid':
-      return new THREE.Vector3(0, -0.45, 0.96); // Base of staircase (Bragg reflection test)
+      return new THREE.Vector3(0, -0.18, 0); // Stepped pyramid inner resonator focal cavity
     case 'gobekli_tepe':
       return new THREE.Vector3(0, 0.05, 0);
     case 'hypogeum':

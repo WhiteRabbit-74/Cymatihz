@@ -25,8 +25,8 @@
 
 **Cymatihz Orbs** è un playground open-source di cimatica 3D nel browser, costruito con **React**, **TypeScript**, **Three.js (shader GLSL + solver FDTD WebGL2)** e **Web Audio API**.
 
-- **Onde Stazionarie Reali & Riflessioni FDTD sulle Pareti**: a audio spento i grani restano fermi sui nodi ($W(p) \approx 0$). Quando attivi audio, tasti o musica, un **solver GPU dell'equazione delle onde 3D (`WaveFieldFdtd`, `32³` o `48³`)** con controllo **Qualità Fisica 3D (`Auto / Bassa / Media / Alta`)** fa rimbalzare le onde su pareti, pilastri, pozzi e gradoni, insieme alle proporzioni metriche e alle funzioni di **Bessel $J_n$** sulla piastra circolare.
-- **Acustica Reale per Monumento (`ConvolverNode`)**: ogni monumento carica una risposta all'impulso dedicata nell'audio engine (granito della Camera del Re `~1.9 s`, Pantheon `4.2 s`, Piramide Rossa `2.72 s`, Stonehenge `~0.68 s`, e i `91` gradini di Kukulcán con chirp di Bragg).
+- **Onde Stazionarie, Solver FDTD & Simulatore Particellare FBO**: a audio spento i grani restano fermi sui nodi ($W(p) \approx 0$). Con audio, tasti o musica, un **simulatore WebGL2 Ping-Pong (`ParticleSimFbo`)** accoppiato al **solver 3D FDTD (`32³` o `48³`)** e al **Signed Distance Field (`.glb` SDF)** fa rimbalzare le onde su pareti, pilastri, pozzi e gradoni, mentre le piastre di **Bessel $J_n$** si espandono dal punto focale centrale.
+- **Acustica Reale per Monumento (`ConvolverNode`)**: ogni monumento carica una risposta all'impulso dedicata nell'audio engine (Cheope `~1.9 s`, Pantheon `4.2 s`, Piramide Rossa `2.72 s`, Stonehenge `~0.68 s`, `91` gradini di Kukulcán con chirp di Bragg, Hagia Sophia `6.5 s`, Battistero di Pisa `7.2 s`, `11` echi di Gol Gumbaz, gallerie di Chavín e filtro a `500 Hz` di Epidauro).
 - **Player Musicale Persistente tra le Schede**: carica un **MP3 / WAV / OGG / FLAC**, Demo o Microfono in `Music` e poi esplora liberamente `Mysteries` (Cheope, Chefren/Malanga, Göbekli Tepe, ecc.) — un **Mini-Player** in basso tiene viva la canzone dentro qualsiasi monumento scelto, con tasto rapido per tornare alle impostazioni `Music`.
 
 ---
@@ -71,7 +71,7 @@
     </td>
     <td width="50%" align="center">
       <img src="docs/images/fonti-sources.png" alt="Modal Fonti & Studi" />
-      <br /><sub><b>Modal Fonti &amp; Studi</b> · Tutte le 40 ricerche e note fisiche</sub>
+      <br /><sub><b>Modal Fonti &amp; Studi</b> · Tutte le 45 ricerche e note fisiche</sub>
     </td>
   </tr>
 </table>
@@ -83,22 +83,22 @@
 ## Funzionalità Principali
 
 ### 1. Canzone -> Orbs, Piastre & Monumenti (Audio Persistente)
-`src/audio/audioEngine.ts` separa la traccia musicale in quattro bande:
-- **Melodia / Pitch dominante** (interpolazione parabolica + smoothing)
+`src/audio/audioEngine.ts` estrae in tempo reale la musica con **Pitch Tracking YIN nel dominio del tempo (`50-950 Hz`)** e **Spectral Flux onset detector**:
+- **Melodia / Pitch dominante** (aggancio YIN + picco parabolico)
 - **Armonia / Picco secondario**
 - **Sub-Bass & Kick detector** (`28-125 Hz`)
-- **Alti / Brillio** (`1.8-9 kHz`)
+- **Alti / Brillio** (`1.8-9.5 kHz`)
 
-Puoi visualizzare **1 Orb Unito**, **4 Orbs Divisi** (Griglia 2×2), **Piastra Cimatica dall'Alto**, oppure entrare in **Mysteries** facendo risuonare il brano direttamente dentro qualsiasi piramide o sito megalitico tramite il **Mini-Player** in basso.
+Puoi visualizzare **1 Orb Unito**, **4 Orbs Divisi** (Griglia 2×2 con isolamento per banda: `Tutti`, `Solo Bassi`, `Melodia`, `Armonia`, `Alti`), **Piastra Cimatica dall'Alto**, cambiare colore con il **Color Picker** in basso a destra, oppure entrare in **Mysteries** facendo risuonare il brano (anche con **A4 = 432 Hz** reale sull'MP3) dentro qualsiasi piramide o sito megalitico tramite il **Mini-Player** in basso.
 
 ### 2. Strumenti, Scale & Tasti (`Tasti & Morph`)
 - **9 Strumenti sintetizzati** (`pure` onda pura di default, `bowl`, `tanpura`, `handpan`, `bansuri`, `piano`, `koto`, `synth`, `pluck`): il timbro invia i rapporti armonici reali allo shader modificando Orb e Piastra.
-- **Switch IT / EN**, **A4 = 440 Hz / 432 Hz**, 10 scale, slider continuo, `Auto Sweep` e tasti suonabili (`A`-`K`).
+- **Switch IT / EN**, **A4 = 440 Hz / 432 Hz**, 10 scale, slider continuo, `Auto Sweep` (partenza pulita da `20 Hz`) e tasti suonabili (`A`-`K`).
 
-### 3. Contenitori Puliti (`Forme`) vs Catalogo Unico (`Mysteries` · 40 Preset)
-- **Menu Forme in basso a destra**: solo forme base (`Sphere`, `Cube`, `Cylinder`, `Pyramid`, `Torus`, `Merkaba`, `Piastra Cerchio / Quadrata`) + caricamento **modello 3D `.glb / .gltf`**.
-- **`Mysteries` (40 Preset)**: casa unica di tutti i monumenti antichi (`Cheope`, `Chefren · Studio di Malanga SAR`, `Piana di Giza`, `Romboidale`, `Rossa`, `Djoser`, `Göbekli Tepe`, `Newgrange`, `Ipogeo di Malta`, `Kukulcán`, `Pantheon`, `Stonehenge`), **12 Molecole da picchi spettroscopici reali IR/Raman ($\text{cm}^{-1}$ ÷ ottave)**, Fisica e Onde Cerebrali.
-- **Modal `Fonti` / `Sources` & `Admin`**: premi **`Fonti`** vicino alla lingua in alto a destra per aprire tutte e 40 le fonti scientifiche con schede espandibili (zero link esterni), oppure **`Admin`** per preset JSON personalizzati e controllo **`Qualità Fisica 3D`**.
+### 3. Contenitori Puliti (`Forme`) vs Catalogo Unico (`Mysteries` · 45 Preset)
+- **Menu Forme in basso a destra**: solo forme base (`Sphere`, `Cube`, `Cylinder`, `Pyramid`, `Torus`, `Merkaba`, `Piastra Cerchio / Quadrata`) + caricamento **modello 3D `.glb / .gltf`** con SDF/voxelizzazione 3D automatica e tasto di rimozione.
+- **`Mysteries` (45 Preset)**: casa unica di tutti i monumenti antichi (`Cheope`, `Chefren · Studio di Malanga SAR`, `Piana di Giza`, `Romboidale`, `Rossa`, `Djoser`, `Göbekli Tepe`, `Newgrange`, `Ipogeo di Malta`, `Chavín de Huántar`, `Epidauro`, `Santa Sofia`, `Battistero di Pisa`, `Gol Gumbaz`, `Kukulcán`, `Pantheon`, `Stonehenge`), **12 Molecole da picchi spettroscopici reali IR/Raman ($\text{cm}^{-1}$ ÷ ottave)**, Fisica e Onde Cerebrali.
+- **Modal `Fonti` / `Sources` & `Admin`**: premi **`Fonti`** vicino alla lingua in alto a destra per aprire subito lo studio della voce attiva o tutte e 45 le fonti scientifiche, oppure **`Admin`** per preset JSON personalizzati e controllo **`Qualità Fisica 3D`**.
 
 ---
 

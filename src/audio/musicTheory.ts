@@ -822,6 +822,21 @@ export function parseHashState(): Partial<CymaticsState> {
   const col = params.get('color');
   if (col && /^[0-9a-fA-F]{6}$/.test(col)) out.particleColor = `#${col.toLowerCase()}`;
 
+  const detune = Number(params.get('detune'));
+  if (!Number.isNaN(detune) && detune >= 0 && detune <= 100) out.detuneHz = detune;
+
+  const rev = params.get('rev');
+  if (rev === '0' || rev === '1') out.reverb = rev === '1';
+
+  const pulse = params.get('pulse');
+  if (pulse === '0' || pulse === '1') out.pulse = pulse === '1';
+
+  const ana = params.get('ana');
+  if (ana === 'clean' || ana === 'raw') out.musicAnalysisMode = ana;
+
+  const sens = Number(params.get('sens'));
+  if (!Number.isNaN(sens) && sens >= 0.4 && sens <= 2.2) out.musicSensitivity = sens;
+
   return out;
 }
 
@@ -843,6 +858,15 @@ export function serializeStateToHash(state: CymaticsState): string {
   params.set('grains', state.grains);
   if (state.chordLayout !== DEFAULT_STATE.chordLayout) params.set('layout', state.chordLayout);
   if (state.gridFocusBand !== 'all') params.set('focus', String(state.gridFocusBand));
+  if (state.detuneHz !== DEFAULT_STATE.detuneHz) params.set('detune', String(state.detuneHz));
+  if (state.reverb !== DEFAULT_STATE.reverb) params.set('rev', state.reverb ? '1' : '0');
+  if (state.pulse !== DEFAULT_STATE.pulse) params.set('pulse', state.pulse ? '1' : '0');
+  if (state.musicAnalysisMode !== DEFAULT_STATE.musicAnalysisMode) {
+    params.set('ana', state.musicAnalysisMode);
+  }
+  if (Math.abs(state.musicSensitivity - DEFAULT_STATE.musicSensitivity) > 0.01) {
+    params.set('sens', state.musicSensitivity.toFixed(2));
+  }
   if (state.particleColor && state.particleColor.toLowerCase() !== '#ffffff') {
     params.set('color', state.particleColor.replace(/^#/, '').toLowerCase());
   }

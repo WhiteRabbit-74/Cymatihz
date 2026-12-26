@@ -59,7 +59,7 @@ export function isChladniPlate(shape: ContainerShape): boolean {
 export function getInnerOrbTransform(shape: ContainerShape): InnerOrbTransform {
   switch (shape) {
     case 'cheops':
-      return { position: [0, -0.08, 0.02], scale: 0.25 };
+      return { position: [0, 0.01, 0.02], scale: 0.20 };
     case 'khafre_malanga':
       return { position: [0, -0.04, 0], scale: 0.22 };
     case 'giza_plateau':
@@ -386,22 +386,22 @@ export function buildCheopsPyramidData(count: number): SampledGeometryData {
     let accent = 0;
 
     if (roll < 0.24) {
-      x = (rand() * 2 - 1) * 0.12;
-      y = -0.14 + rand() * 0.28;
-      z = (rand() * 2 - 1) * 0.18;
+      x = (rand() * 2 - 1) * 0.10;
+      y = -0.04 + rand() * 0.13;
+      z = (rand() * 2 - 1) * 0.12;
       accent = 1.0;
     } else if (roll < 0.36) {
       const t = rand();
-      x = (rand() * 2 - 1) * 0.08;
+      x = (rand() * 2 - 1) * 0.05;
       y = -0.35 + t * 0.30;
-      z = -0.30 + t * 0.34 + (rand() * 2 - 1) * 0.04;
+      z = -0.30 + t * 0.26 + (rand() * 2 - 1) * 0.03;
       accent = 0.7;
     } else if (roll < 0.43) {
       const angle = rand() * Math.PI * 2;
-      const r = Math.sqrt(rand()) * 0.10;
+      const r = Math.sqrt(rand()) * 0.075;
       x = r * Math.cos(angle);
       z = r * Math.sin(angle);
-      y = baseY - rand() * 0.42;
+      y = baseY - rand() * 0.40;
       accent = 0.6;
     } else {
       const h = rand();
@@ -779,27 +779,36 @@ function buildGobekliTepeData(count: number): SampledGeometryData {
   for (let i = 0; i < count; i++) {
     const roll = rand();
     if (roll < 0.22) {
-      // Concentration around Pillar 18 & Pillar 31 (5.5m central twin monoliths)
+      // Halo around Pillar 18 & Pillar 31 (5.5m central twin monoliths, outside solid core)
       const cx = roll < 0.11 ? -0.24 : 0.24;
-      positions[i * 3] = cx + (rand() * 2 - 1) * 0.10;
-      positions[i * 3 + 1] = floorY + rand() * 0.82;
-      positions[i * 3 + 2] = (rand() * 2 - 1) * 0.12;
+      const ang = rand() * Math.PI * 2;
+      const dr = 0.075 + rand() * 0.055;
+      positions[i * 3] = cx + Math.cos(ang) * dr;
+      positions[i * 3 + 1] = floorY + rand() * 0.80;
+      positions[i * 3 + 2] = Math.sin(ang) * dr;
       accentWeights[i] = 1.0;
     } else if (roll < 0.44) {
-      // Perimeter 12 T-pillars
+      // Halo around perimeter 12 T-pillars
       const idx = Math.floor(rand() * pillars);
       const a = (idx / pillars) * Math.PI * 2;
-      positions[i * 3] = R * Math.cos(a) + (rand() * 2 - 1) * 0.08;
+      const ang = rand() * Math.PI * 2;
+      const dr = 0.065 + rand() * 0.045;
+      positions[i * 3] = R * Math.cos(a) + Math.cos(ang) * dr;
       positions[i * 3 + 1] = floorY + rand() * 0.56;
-      positions[i * 3 + 2] = R * Math.sin(a) + (rand() * 2 - 1) * 0.08;
+      positions[i * 3 + 2] = R * Math.sin(a) + Math.sin(ang) * dr;
       accentWeights[i] = 0.65;
     } else {
-      // Acoustic cavity inside Enclosure D (bounded to perimeter stone wall height 0.56)
+      // Acoustic cavity inside Enclosure D (excluding solid twin/pillar cores)
       const a = rand() * Math.PI * 2;
-      const r = Math.sqrt(rand()) * (R * 0.92);
-      positions[i * 3] = r * Math.cos(a);
+      const r = Math.sqrt(rand()) * (R * 0.90);
+      let px = r * Math.cos(a);
+      let pz = r * Math.sin(a);
+      if (Math.hypot(px - 0.24, pz) < 0.07 || Math.hypot(px + 0.24, pz) < 0.07) {
+        px *= 0.45;
+      }
+      positions[i * 3] = px;
       positions[i * 3 + 1] = floorY + rand() * 0.54;
-      positions[i * 3 + 2] = r * Math.sin(a);
+      positions[i * 3 + 2] = pz;
       accentWeights[i] = 0.2;
     }
   }
@@ -1630,15 +1639,16 @@ function buildMegalithData(count: number): SampledGeometryData {
     if (rand() < 0.35) {
       const idx = Math.floor(rand() * pillars);
       const a = (idx / pillars) * Math.PI * 2;
-      positions[i * 3] = R * Math.cos(a) + (rand() * 2 - 1) * 0.10;
+      const innerR = R - 0.11 + (rand() * 2 - 1) * 0.04;
+      positions[i * 3] = innerR * Math.cos(a);
       positions[i * 3 + 1] = floorY + rand() * 0.68;
-      positions[i * 3 + 2] = R * Math.sin(a) + (rand() * 2 - 1) * 0.10;
+      positions[i * 3 + 2] = innerR * Math.sin(a);
       accentWeights[i] = 0.65;
     } else {
       const a = rand() * Math.PI * 2;
-      const r = Math.sqrt(rand()) * (R * 0.95);
+      const r = Math.sqrt(rand()) * 0.84;
       positions[i * 3] = r * Math.cos(a);
-      positions[i * 3 + 1] = floorY + rand() * 0.90;
+      positions[i * 3 + 1] = floorY + rand() * 0.72;
       positions[i * 3 + 2] = r * Math.sin(a);
       accentWeights[i] = 0.2;
     }

@@ -205,6 +205,12 @@ export class CymaticsAudioEngine {
         dampingAlpha = 0.12;
         modalHz = 69;
         break;
+      case 'giza_plateau':
+        duration = 1.45;
+        decay = 2.6;
+        dampingAlpha = 0.22;
+        modalHz = 117;
+        break;
       case 'megalith':
         // Stonehenge (Salford Cox 2020: RT60 ~0.68 s broadband early-reflection reinforcement)
         duration = 0.72;
