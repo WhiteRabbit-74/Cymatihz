@@ -390,6 +390,99 @@ const CYMATICS_MATH_GLSL = /* glsl */ `
       }
       return p;
     }
+    if (shapeType == 21) {
+      // Chavín de Huántar (Peru): cross-corridors + taller Lanzón sanctum
+      p.y = clamp(p.y, -0.26, 0.36);
+      bool inCenter = abs(p.x) <= 0.21 && abs(p.z) <= 0.21;
+      if (!inCenter) {
+        p.y = min(p.y, 0.21);
+        float dEW = abs(p.z);
+        float dNS = abs(p.x);
+        if (dEW <= dNS) {
+          p.x = clamp(p.x, -0.86, 0.86);
+          p.z = clamp(p.z, -0.125, 0.125);
+        } else {
+          p.x = clamp(p.x, -0.135, 0.135);
+          p.z = clamp(p.z, -0.72, 0.72);
+        }
+      }
+      return p;
+    }
+    if (shapeType == 22) {
+      // Epidaurus Theatre: Orchestra (r<=0.34) + 55-step semicircular limestone cavea (z<=0.04)
+      float baseY = -0.46;
+      float r = length(p.xz);
+      if (r > 0.92) {
+        p.xz *= (0.92 / r);
+        r = 0.92;
+      }
+      if (p.z > 0.04 && r > 0.33) {
+        p.z = 0.04;
+        float maxX = sqrt(max(0.001, 0.92 * 0.92 - p.z * p.z));
+        p.x = clamp(p.x, -maxX, maxX);
+        r = length(p.xz);
+      }
+      float seatFloor = r <= 0.34 ? baseY : baseY + ((r - 0.34) / 0.58) * 0.52;
+      p.y = clamp(p.y, seatFloor, seatFloor + 0.34);
+      return p;
+    }
+    if (shapeType == 23) {
+      // Hagia Sophia: central 31.8m pendentive dome + East/West axial semidomes
+      float floorY = -0.56;
+      float springY = 0.18;
+      if (abs(p.x) <= 0.44 && abs(p.z) <= 0.44) {
+        p.y = clamp(p.y, floorY, springY + 0.435);
+        if (p.y > springY) {
+          float yn = clamp((p.y - springY) / 0.45, 0.0, 0.98);
+          float shrink = sqrt(max(0.015, 1.0 - yn * yn));
+          float r = length(p.xz);
+          float maxR = 0.44 * shrink;
+          if (r > maxR) p.xz *= (maxR / r);
+        }
+        return p;
+      }
+      float side = p.x >= 0.0 ? 1.0 : -1.0;
+      float cx = side * 0.48;
+      p.y = clamp(p.y, floorY, floorY + 0.72);
+      float yn = clamp((p.y - (floorY + 0.50)) / 0.25, 0.0, 0.98);
+      float shrink = p.y > (floorY + 0.50) ? sqrt(max(0.02, 1.0 - yn * yn)) : 1.0;
+      vec2 d = p.xz - vec2(cx, 0.0);
+      float dl = length(d);
+      float maxR = 0.35 * shrink;
+      if (dl > maxR) p.xz = vec2(cx, 0.0) + d * (maxR / dl);
+      return p;
+    }
+    if (shapeType == 24) {
+      // Pisa Baptistery: marble cylinder + hemispherical upper dome (cos profile)
+      float floorY = -0.58;
+      float springY = 0.04;
+      float R = 0.685;
+      float domeH = 0.665;
+      p.y = clamp(p.y, floorY, springY + domeH);
+      float yn = clamp((p.y - springY) / 0.68, 0.0, 0.985);
+      float shrink = p.y > springY ? sqrt(max(0.015, 1.0 - yn * yn)) : 1.0;
+      float r = length(p.xz);
+      float maxR = R * shrink;
+      if (r > maxR) p.xz *= (maxR / r);
+      return p;
+    }
+    if (shapeType == 25) {
+      // Gol Gumbaz: square hall below drumY=0.16, circular 37m whispering dome above
+      float floorY = -0.62;
+      float drumY = 0.16;
+      float R = 0.605;
+      p.y = clamp(p.y, floorY, drumY + R * 0.97);
+      if (p.y <= drumY) {
+        p.xz = clamp(p.xz, vec2(-0.66), vec2(0.66));
+      } else {
+        float yn = clamp((p.y - drumY) / R, 0.0, 0.985);
+        float shrink = sqrt(max(0.015, 1.0 - yn * yn));
+        float r = length(p.xz);
+        float maxR = R * shrink;
+        if (r > maxR) p.xz *= (maxR / r);
+      }
+      return p;
+    }
     // Custom GLB (6): true 3D SDF projection back inside the voxelized mesh volume
     if (shapeType == 6 && uHasCustomSdf > 0.5) {
       p = clamp(p, vec3(-1.12), vec3(1.12));
@@ -526,6 +619,32 @@ const CYMATICS_MATH_GLSL = /* glsl */ `
       float mainMode = sin(k * 1.95 * mainDist) * cos(k * 1.15 * (p.y + 0.36));
       float crossArch = cos(k * 1.3 * uMetricScale.x * (p.x * 0.8)) * cos(k * 1.45 * uMetricScale.z * p.z);
       return mix(oracleMode, mainMode, smoothstep(-0.1, 0.15, p.x)) * 0.65 + crossArch * 0.38;
+    }
+
+    if (uShapeType == 21) {
+      // CHAVIN DE HUANTAR: labyrinth duct waveguide resonance
+      float arms = cos(k * 2.1 * q.x) * cos(k * 1.45 * q.y) + cos(k * 2.1 * q.z) * cos(k * 1.45 * q.y);
+      return arms * 0.52 + cos(k * 1.8 * r) * 0.36;
+    }
+    if (uShapeType == 22) {
+      // EPIDAURUS: corrugated concentric tiered limestone grating scattering (~500 Hz threshold)
+      float radialR = length(q.xz);
+      float grating = cos(k * 3.1 * radialR) * 0.62;
+      float theta = atan(q.z, q.x);
+      return grating + cos(k * radialR * 1.4) * cos(6.0 * theta) * 0.35;
+    }
+    if (uShapeType == 23 || uShapeType == 24) {
+      // HAGIA SOPHIA & PISA BAPTISTERY: deep marble vault spherical harmonic eigenmodes
+      float radial = sin(k * 2.0 * r);
+      float crossH = cos(k * q.x * uMetricScale.x) * cos(k * q.y * uMetricScale.y) * cos(k * q.z * uMetricScale.z);
+      return radial * 0.45 + crossH * 0.65;
+    }
+    if (uShapeType == 25) {
+      // GOL GUMBAZ: circular whispering-gallery perimeter modes along dome drum + vault standing waves
+      float ringR = length(q.xz);
+      float theta = atan(q.z, q.x);
+      float creep = cos(k * 1.85 * abs(ringR - 0.54)) * cos(8.0 * theta);
+      return creep * 0.58 + sin(k * 1.9 * r) * 0.42;
     }
 
     // ALL OTHER 3D VOLUMES & MONUMENTS WITH METRIC CAVITY RATIOS (Lx : Ly : Lz)

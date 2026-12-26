@@ -19,6 +19,11 @@ export type ContainerShape =
   | 'step_pyramid'
   | 'dome_temple'
   | 'hypogeum'
+  | 'chavin_huantar'
+  | 'epidaurus'
+  | 'hagia_sophia'
+  | 'pisa_baptistery'
+  | 'gol_gumbaz'
   | 'merkaba'
   | 'megalith'
   | 'custom_glb';
@@ -100,6 +105,8 @@ export interface MysteryPreset {
 
 export type Language = 'it' | 'en';
 
+export type GridFocusBand = 'all' | 0 | 1 | 2 | 3;
+
 export interface CymaticsState {
   language: Language;
   mode: PlayMode;
@@ -114,6 +121,7 @@ export interface CymaticsState {
   shape: ContainerShape;
   angle: CameraAngle;
   chordLayout: ChordLayout;
+  gridFocusBand: GridFocusBand;
   framing: FramingMode;
   instrument: InstrumentType;
   detuneHz: number;
@@ -169,6 +177,11 @@ export const SHAPE_LABELS: Record<ContainerShape, string> = {
   step_pyramid: 'Kukulcán (Chichén Itzá)',
   dome_temple: 'Cupola / Pantheon',
   hypogeum: 'Hypogeum di Malta (Ħal Saflieni)',
+  chavin_huantar: 'Chavín de Huántar (Perù)',
+  epidaurus: 'Teatro di Epidauro (Grecia)',
+  hagia_sophia: 'Santa Sofia / Hagia Sophia',
+  pisa_baptistery: 'Battistero di Pisa',
+  gol_gumbaz: 'Gol Gumbaz (Bijapur, India)',
   merkaba: 'Merkaba (Stella 3D)',
   megalith: 'Stonehenge (Cerchio)',
   custom_glb: 'Modello 3D (.glb)',
@@ -197,6 +210,7 @@ export const DEFAULT_STATE: CymaticsState = {
   shape: 'sphere',
   angle: 'symmetrical',
   chordLayout: 'layers',
+  gridFocusBand: 'all',
   framing: 'full',
   instrument: 'pure',
   detuneHz: 0,

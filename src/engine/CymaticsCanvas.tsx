@@ -56,6 +56,16 @@ function getMonumentMetricScale(shape: ContainerShape): [number, number, number]
       return [1.0, 1.0, 1.0];
     case 'hypogeum':
       return [1.26, 0.85, 1.05]; // Elongated rock-cut Oracle Room + Main Hall
+    case 'chavin_huantar':
+      return [1.35, 0.90, 1.25];
+    case 'epidaurus':
+      return [1.22, 0.85, 1.22];
+    case 'hagia_sophia':
+      return [1.25, 1.38, 1.05];
+    case 'pisa_baptistery':
+      return [1.0, 1.28, 1.0];
+    case 'gol_gumbaz':
+      return [1.18, 1.25, 1.18];
     case 'step_pyramid':
       return [0.95, 1.25, 0.95]; // El Castillo 55 m base x 30 m height
     default:
@@ -77,6 +87,11 @@ const SHAPE_TO_INDEX: Record<ContainerShape, number> = {
   djoser_saqqara: 10,
   dome_temple: 11,
   hypogeum: 20,
+  chavin_huantar: 21,
+  epidaurus: 22,
+  hagia_sophia: 23,
+  pisa_baptistery: 24,
+  gol_gumbaz: 25,
   gobekli_tepe: 12,
   red_pyramid: 13,
   giza_plateau: 14,
@@ -606,7 +621,7 @@ export const CymaticsCanvas: React.FC<CymaticsCanvasProps> = ({
       if (hasMusicSrc) {
         musicFeat = audioEngine.sampleMusicFeatures(s.musicAnalysisMode, s.musicSensitivity);
         musicEmitTimer += dt;
-        if (musicEmitTimer > 0.075 && onMusicFeaturesRef.current) {
+        if (musicEmitTimer > 0.14 && onMusicFeaturesRef.current) {
           musicEmitTimer = 0;
           onMusicFeaturesRef.current(musicFeat);
         }
@@ -622,7 +637,10 @@ export const CymaticsCanvas: React.FC<CymaticsCanvasProps> = ({
           : 0.0;
       uniforms.uAudioActive.value = audioActiveVal;
 
-      if (s.chordLayout === 'grid') {
+      const focusBand =
+        s.chordLayout === 'grid' && typeof s.gridFocusBand === 'number' ? s.gridFocusBand : null;
+
+      if (s.chordLayout === 'grid' && focusBand === null) {
         // Keep each 2x2 Grid quadrant strictly independent (no cross-bleed from Melody's FDTD/FBO tank)
         uniforms.uWaveEnabled.value = 0.0;
         uniforms.uUseSimFbo.value = 0.0;
@@ -685,25 +703,46 @@ export const CymaticsCanvas: React.FC<CymaticsCanvasProps> = ({
         camera.updateProjectionMatrix();
 
         if (isMusicActive && musicFeat) {
-          uniforms.uFreqs.value.set(
-            musicFeat.dominantFreq,
-            musicFeat.harmonicFreq,
-            musicFeat.bandFreqs[0],
-            musicFeat.bandFreqs[3]
-          );
-          uniforms.uWeights.value.set(
-            1.0,
-            0.35 + musicFeat.midEnergy * 0.55,
-            0.25 + musicFeat.subEnergy * 0.45,
-            0.12 + musicFeat.highEnergy * 0.35
-          );
-          uniforms.uBeatPulse.value = musicFeat.beatPulse;
-          uniforms.uSubEnergy.value = musicFeat.subEnergy;
-          uniforms.uMidEnergy.value = musicFeat.midEnergy;
-          uniforms.uHighEnergy.value = musicFeat.highEnergy;
+          if (focusBand !== null) {
+            const bf = musicFeat.bandFreqs[focusBand];
+            const be = musicFeat.bandEnergies[focusBand];
+            uniforms.uFreqs.value.set(bf, 0, 0, 0);
+            uniforms.uWeights.value.set(1, 0, 0, 0);
+            uniforms.uBeatPulse.value = focusBand === 0 ? musicFeat.beatPulse * 1.18 : be * 0.82;
+            uniforms.uSubEnergy.value = be;
+            uniforms.uMidEnergy.value = be * 0.85;
+            uniforms.uHighEnergy.value = be * (focusBand === 3 ? 0.95 : 0.45);
+          } else {
+            uniforms.uFreqs.value.set(
+              musicFeat.dominantFreq,
+              musicFeat.harmonicFreq,
+              musicFeat.bandFreqs[0],
+              musicFeat.bandFreqs[3]
+            );
+            uniforms.uWeights.value.set(
+              1.0,
+              0.35 + musicFeat.midEnergy * 0.55,
+              0.25 + musicFeat.subEnergy * 0.45,
+              0.12 + musicFeat.highEnergy * 0.35
+            );
+            uniforms.uBeatPulse.value = musicFeat.beatPulse;
+            uniforms.uSubEnergy.value = musicFeat.subEnergy;
+            uniforms.uMidEnergy.value = musicFeat.midEnergy;
+            uniforms.uHighEnergy.value = musicFeat.highEnergy;
+          }
         } else {
           const chordFreqs = getChordFrequencies(s.freqHz, s.chord, s.scale, s.tuningHz);
-          if (chordFreqs.length === 1) {
+          if (focusBand !== null) {
+            const f = chordFreqs[focusBand % chordFreqs.length] ?? s.freqHz;
+            if (chordFreqs.length === 1) {
+              const ov = getInstrumentVisualOvertones(f, s.instrument);
+              uniforms.uFreqs.value.set(...ov.freqs);
+              uniforms.uWeights.value.set(...ov.weights);
+            } else {
+              uniforms.uFreqs.value.set(f, 0, 0, 0);
+              uniforms.uWeights.value.set(1, 0, 0, 0);
+            }
+          } else if (chordFreqs.length === 1) {
             const ov = getInstrumentVisualOvertones(chordFreqs[0] ?? s.freqHz, s.instrument);
             uniforms.uFreqs.value.set(...ov.freqs);
             uniforms.uWeights.value.set(...ov.weights);

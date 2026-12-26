@@ -159,7 +159,11 @@ export function App() {
   );
 
   useEffect(() => {
-    const shouldPlaySynth = state.soundOn && state.mode !== 'music' && musicSource === 'none';
+    const isMusicPlaybackRunning =
+      musicSource === 'demo' ||
+      musicSource === 'mic' ||
+      (musicSource === 'file' && isTrackPlaying);
+    const shouldPlaySynth = state.soundOn && state.mode !== 'music' && !isMusicPlaybackRunning;
     const freqs =
       state.mode === 'mysteries'
         ? [state.freqHz]
@@ -188,6 +192,10 @@ export function App() {
     state.reverb,
     state.pulse,
   ]);
+
+  useEffect(() => {
+    audioEngine.setTuningHz(state.tuningHz);
+  }, [audioEngine, state.tuningHz]);
 
   useEffect(() => {
     audioEngine.setMonumentAcoustics(state.shape);
@@ -371,11 +379,47 @@ export function App() {
     if (el.paused) {
       void el.play();
       setIsTrackPlaying(true);
+      setState((p) => (p.soundOn ? { ...p, soundOn: false } : p));
     } else {
       el.pause();
       setIsTrackPlaying(false);
     }
   }, [audioEngine]);
+
+  const handleListenMysteryPreset = useCallback(
+    (preset?: MysteryPreset) => {
+      if (musicSource === 'file') {
+        const el = audioEngine.getAudioElement();
+        if (el && !el.paused) {
+          el.pause();
+          setIsTrackPlaying(false);
+        }
+      } else if (musicSource === 'demo') {
+        audioEngine.stopDemo();
+        setMusicSource('none');
+        setMusicFeatures(INITIAL_MUSIC_FEATURES);
+      } else if (musicSource === 'mic') {
+        audioEngine.stopMic();
+        setMusicSource('none');
+        setMusicFeatures(INITIAL_MUSIC_FEATURES);
+      }
+      setLastImpulseAt(performance.now());
+      if (preset) {
+        setState((prev) => ({
+          ...prev,
+          mode: 'mysteries',
+          mysteryId: preset.id,
+          freqHz: preset.freqHz,
+          shape: preset.recommendedShape,
+          chord: 'Single',
+          soundOn: true,
+        }));
+      } else {
+        setState((prev) => ({ ...prev, soundOn: !prev.soundOn }));
+      }
+    },
+    [audioEngine, musicSource]
+  );
 
   const handleSeekTrack = useCallback(
     (timeSec: number) => {
@@ -467,6 +511,11 @@ export function App() {
       'step_pyramid',
       'dome_temple',
       'hypogeum',
+      'chavin_huantar',
+      'epidaurus',
+      'hagia_sophia',
+      'pisa_baptistery',
+      'gol_gumbaz',
       'merkaba',
       'megalith',
     ];
@@ -582,6 +631,7 @@ export function App() {
         onTogglePlayPauseTrack={handleTogglePlayPauseTrack}
         onSeekTrack={handleSeekTrack}
         onStopMusic={handleStopMusic}
+        onListenMysteryPreset={handleListenMysteryPreset}
         onUploadGlb={handleUploadGlb}
         onToggleRecord={handleToggleRecord}
         onRandomize={handleRandomize}

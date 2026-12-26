@@ -351,6 +351,59 @@ function sampleMonumentVoxel(
         x >= -0.80 && x <= 0.05 && Math.abs(z - 0.04) <= 0.11 && y >= floorY + 0.04 && y <= floorY + 0.33;
       return { wall: inMain || inOracle || inNicheOrCorridor ? 0 : 1, sponge: 0 };
     }
+    case 'gol_gumbaz': {
+      const floorY = -0.62;
+      const drumY = 0.16;
+      const R = 0.62;
+      if (y < floorY || y > drumY + R) return { wall: 1, sponge: 0 };
+      if (y <= drumY) {
+        return { wall: Math.abs(x) > 0.68 || Math.abs(z) > 0.68 ? 1 : 0, sponge: 0 };
+      }
+      const yn = (y - drumY) / R;
+      const maxR = R * Math.sqrt(Math.max(0.01, 1 - yn * yn));
+      return { wall: Math.hypot(x, z) > maxR ? 1 : 0, sponge: 0 };
+    }
+    case 'pisa_baptistery': {
+      const floorY = -0.58;
+      const springY = 0.04;
+      const R = 0.70;
+      const domeH = 0.68;
+      if (y < floorY || y > springY + domeH) return { wall: 1, sponge: 0 };
+      const yn = y > springY ? (y - springY) / domeH : 0;
+      const maxR = y > springY ? R * Math.sqrt(Math.max(0.01, 1 - yn * yn)) : R;
+      return { wall: Math.hypot(x, z) > maxR ? 1 : 0, sponge: 0 };
+    }
+    case 'hagia_sophia': {
+      const floorY = -0.56;
+      const springY = 0.18;
+      if (y < floorY || y > springY + 0.45) return { wall: 1, sponge: 0 };
+      if (Math.abs(x) <= 0.45 && Math.abs(z) <= 0.45) {
+        if (y <= springY) return { wall: 0, sponge: 0 };
+        const yn = (y - springY) / 0.45;
+        const maxR = 0.45 * Math.sqrt(Math.max(0.01, 1 - yn * yn));
+        return { wall: Math.hypot(x, z) > maxR ? 1 : 0, sponge: 0 };
+      }
+      const cx = x >= 0 ? 0.48 : -0.48;
+      if (y > floorY + 0.75) return { wall: 1, sponge: 0 };
+      const yn = y > floorY + 0.50 ? (y - (floorY + 0.50)) / 0.25 : 0;
+      const maxR = 0.37 * (yn > 0 ? Math.sqrt(Math.max(0.01, 1 - yn * yn)) : 1);
+      return { wall: Math.hypot(x - cx, z) > maxR ? 1 : 0, sponge: 0 };
+    }
+    case 'chavin_huantar': {
+      if (y < -0.26 || y > 0.39) return { wall: 1, sponge: 0 };
+      const inSanctum = Math.abs(x) <= 0.22 && Math.abs(z) <= 0.22;
+      const inEW = y <= 0.24 && Math.abs(x) <= 0.88 && Math.abs(z) <= 0.14;
+      const inNS = y <= 0.24 && Math.abs(x) <= 0.15 && Math.abs(z) <= 0.74;
+      return { wall: inSanctum || inEW || inNS ? 0 : 1, sponge: 0 };
+    }
+    case 'epidaurus': {
+      const baseY = -0.46;
+      const r = Math.hypot(x, z);
+      if (r > 0.94) return { wall: 1, sponge };
+      if (z > 0.08 && r > 0.34) return { wall: 1, sponge };
+      const seatFloor = r <= 0.34 ? baseY : baseY + ((r - 0.34) / 0.60) * 0.54;
+      return { wall: y < seatFloor || y > seatFloor + 0.38 ? 1 : 0, sponge };
+    }
     default: {
       // Fallback for custom_glb when no voxel mask is available
       const apex = 0.85;
@@ -378,6 +431,14 @@ function getSourceOrigin(shape: ContainerShape): THREE.Vector3 {
       return new THREE.Vector3(-0.30, -0.08, 0.04); // Oracle Room resonator focal cavity
     case 'giza_plateau':
       return new THREE.Vector3(0, -0.24, 0);
+    case 'chavin_huantar':
+      return new THREE.Vector3(0, 0.04, 0);
+    case 'epidaurus':
+      return new THREE.Vector3(0, -0.32, 0.05); // Center of Orchestra
+    case 'hagia_sophia':
+    case 'pisa_baptistery':
+    case 'gol_gumbaz':
+      return new THREE.Vector3(0, -0.15, 0);
     default:
       return new THREE.Vector3(0, 0, 0);
   }

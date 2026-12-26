@@ -203,6 +203,61 @@ export const MYSTERY_PRESETS: MysteryPreset[] = [
     description:
       'Misure acustiche reali rilevano un riverbero lunghissimo (RT60 3–5+ s) su marmo/calcestruzzo e focalizzazione sotto la cupola emisferica da 43.3 m.',
   },
+  {
+    id: 'chavin-huantar',
+    category: 'monuments',
+    evidenceType: 'measured',
+    name: 'Chavín de Huántar (Lanzón)',
+    subtitle: '300 Hz · Trombe Pututu & Labirinto Andino',
+    freqHz: 300,
+    recommendedShape: 'chavin_huantar',
+    description:
+      'Studio Stanford CCRMA (Dr. Miriam Kolar): le gallerie sotterranee e i condotti in pietra amplificano di +10–20 dB i corni di conchiglia pututu (272–340 Hz).',
+  },
+  {
+    id: 'epidaurus',
+    category: 'monuments',
+    evidenceType: 'measured',
+    name: 'Teatro Antico di Epidauro',
+    subtitle: 'Soglia 500 Hz · 55 Gradoni in Calcare',
+    freqHz: 500,
+    recommendedShape: 'epidaurus',
+    description:
+      'Studio Georgia Tech / JASA (Declercq & Dekeyser 2007): i 55 gradoni in calcare agiscono come filtro acustico che abbatte i disturbi sotto ~500 Hz.',
+  },
+  {
+    id: 'hagia-sophia',
+    category: 'monuments',
+    evidenceType: 'measured',
+    name: 'Santa Sofia (Icons of Sound)',
+    subtitle: '110 Hz · Cupola 31.8 m & RT60 ~10.5 s',
+    freqHz: 110,
+    recommendedShape: 'hagia_sophia',
+    description:
+      'Progetto Stanford "Icons of Sound" (Pentcheva & Abel): risposta all’impulso misurata con RT60 ~10–11 s sotto la grande cupola sui 4 pennacchi.',
+  },
+  {
+    id: 'pisa-baptistery',
+    category: 'monuments',
+    evidenceType: 'measured',
+    name: 'Battistero di Pisa (Doppia Cupola)',
+    subtitle: '415 Hz · RT60 12–14 s Risonanza Armonica',
+    freqHz: 415,
+    recommendedShape: 'pisa_baptistery',
+    description:
+      'Rilievi acustici rilevano un riverbero fino a 12–14 s con forte concentrazione modale attorno a ~400–430 Hz nella doppia volta conico-emisferica.',
+  },
+  {
+    id: 'gol-gumbaz',
+    category: 'monuments',
+    evidenceType: 'measured',
+    name: 'Gol Gumbaz (Galleria dei Sussurri)',
+    subtitle: '180 Hz · 10–12 Echi (~130 ms) · Cupola 37 m',
+    freqHz: 180,
+    recommendedShape: 'gol_gumbaz',
+    description:
+      'Celebre galleria circolare dei sussurri larga 37 m: un battito di mani genera 10–12 echi distinti separati da ~130 ms lungo il tamburo.',
+  },
 
   // ==================== MOLECOLE & SPETTROSCOPIA IR/RAMAN ====================
   {
@@ -665,6 +720,11 @@ const VALID_SHAPES = new Set([
   'step_pyramid',
   'dome_temple',
   'hypogeum',
+  'chavin_huantar',
+  'epidaurus',
+  'hagia_sophia',
+  'pisa_baptistery',
+  'gol_gumbaz',
   'merkaba',
   'megalith',
   'custom_glb',
@@ -703,6 +763,12 @@ export function parseHashState(): Partial<CymaticsState> {
 
   const layout = params.get('layout');
   if (layout === 'layers' || layout === 'grid') out.chordLayout = layout;
+
+  const focus = params.get('focus');
+  if (focus === 'all') out.gridFocusBand = 'all';
+  else if (focus === '0' || focus === '1' || focus === '2' || focus === '3') {
+    out.gridFocusBand = Number(focus) as 0 | 1 | 2 | 3;
+  }
 
   const mode = params.get('mode');
   if (mode === 'freqs' || mode === 'mysteries' || mode === 'music') out.mode = mode;
@@ -776,6 +842,7 @@ export function serializeStateToHash(state: CymaticsState): string {
   params.set('orbit', state.orbit);
   params.set('grains', state.grains);
   if (state.chordLayout !== DEFAULT_STATE.chordLayout) params.set('layout', state.chordLayout);
+  if (state.gridFocusBand !== 'all') params.set('focus', String(state.gridFocusBand));
   if (state.particleColor && state.particleColor.toLowerCase() !== '#ffffff') {
     params.set('color', state.particleColor.replace(/^#/, '').toLowerCase());
   }

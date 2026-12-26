@@ -97,6 +97,7 @@ interface PlaygroundUIProps {
   onTogglePlayPauseTrack: () => void;
   onSeekTrack: (timeSec: number) => void;
   onStopMusic: () => void;
+  onListenMysteryPreset: (preset?: MysteryPreset) => void;
   onUploadGlb: (file: File) => void;
   onToggleRecord: () => void;
   onRandomize: () => void;
@@ -185,6 +186,7 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
   onTogglePlayPauseTrack,
   onSeekTrack,
   onStopMusic,
+  onListenMysteryPreset,
   onUploadGlb,
   onToggleRecord,
   onRandomize,
@@ -326,6 +328,13 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
           musicFeatures.harmonicFreq
         )} Hz`
       : formatNoteAndFreq(state.freqHz, state.tuningHz);
+  const activeNotePart = formatNoteAndFreq(musicFeatures.dominantFreq, state.tuningHz);
+  const activeHarmPart = `Harm ${Math.round(musicFeatures.harmonicFreq)} Hz`;
+  const isMusicPlayingNow =
+    musicFeatures.active ||
+    musicSource === 'demo' ||
+    musicSource === 'mic' ||
+    (musicSource === 'file' && isTrackPlaying);
 
   const chordFreqs = getChordFrequencies(state.freqHz, state.chord, state.scale, state.tuningHz);
   const activeMystery = allMysteries.find((m) => m.id === state.mysteryId) ?? allMysteries[0];
@@ -429,7 +438,7 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
       />
 
       {/* 2x2 Grid Overlay Labels */}
-      {state.chordLayout === 'grid' && (
+      {state.chordLayout === 'grid' && state.gridFocusBand === 'all' && (
         <div
           className={uiVisibleClass}
           style={{
@@ -442,7 +451,7 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
             gridTemplateRows: '1fr 1fr',
           }}
         >
-          {(state.mode === 'music'
+          {(isMusicPlayingNow || musicSource !== 'none'
             ? [
                 `${t.bandSub} · ${Math.round(musicFeatures.bandFreqs[0])} Hz`,
                 `${t.bandMel} · ${Math.round(musicFeatures.bandFreqs[1])} Hz`,
@@ -463,6 +472,7 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
                 paddingBottom: idx < 2 ? 12 : 0,
                 paddingTop: idx >= 2 ? 12 : 0,
                 fontSize: 11,
+                fontVariantNumeric: 'tabular-nums',
                 letterSpacing: '0.06em',
                 color: 'rgba(255,255,255,0.48)',
               }}
@@ -517,12 +527,26 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
               ? loadedTrackName ?? (musicSource === 'demo' ? t.demoTrackName : t.micTrackName)
               : activeFreqDisplay}
           </span>
-          <span style={{ fontSize: 12, color: 'rgba(255,255,255,0.5)' }}>
-            {musicFeatures.active
-              ? `♪ ${activeFreqDisplay} · ${shapeLabels[state.shape]}`
-              : state.mode === 'mysteries'
-              ? `${activeMysteryCopy.subtitle} · ${shapeLabels[state.shape]}`
-              : `${shapeLabels[state.shape]} · ${state.instrument} · A4 = ${state.tuningHz} Hz`}
+          <span
+            style={{
+              fontSize: 12,
+              color: 'rgba(255,255,255,0.5)',
+              fontVariantNumeric: 'tabular-nums',
+              whiteSpace: 'nowrap',
+            }}
+          >
+            {musicFeatures.active ? (
+              <>
+                <span style={{ display: 'inline-block', minWidth: 96 }}>♪ {activeNotePart}</span>
+                <span>· </span>
+                <span style={{ display: 'inline-block', minWidth: 78 }}>{activeHarmPart}</span>
+                <span>· {shapeLabels[state.shape]}</span>
+              </>
+            ) : state.mode === 'mysteries' ? (
+              `${activeMysteryCopy.subtitle} · ${shapeLabels[state.shape]}`
+            ) : (
+              `${shapeLabels[state.shape]} · ${state.instrument} · A4 = ${state.tuningHz} Hz`
+            )}
           </span>
         </button>
 
@@ -680,7 +704,7 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
           {isRecording ? t.recordStop : t.recordStart}
         </button>
 
-        {state.mode !== 'music' && musicSource === 'none' && !musicFeatures.active && (
+        {state.mode !== 'music' && !isMusicPlayingNow && (
           <button
             onClick={() => setState((prev) => ({ ...prev, soundOn: !prev.soundOn }))}
             className="pill-btn"
@@ -1627,7 +1651,23 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
                     Mysteries ({filteredMysteries.length})
                   </div>
                 </div>
-                <div style={{ display: 'flex', gap: 6 }}>
+                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                  <button
+                    className={`option-chip ${!isMusicPlayingNow && state.soundOn ? 'active' : ''}`}
+                    onClick={() => onListenMysteryPreset()}
+                    style={{ fontSize: 11, display: 'flex', alignItems: 'center', gap: 4 }}
+                    title={isMusicPlayingNow ? t.mysteriesUsePresetFreq : t.mysteriesListenPreset}
+                  >
+                    {!isMusicPlayingNow && state.soundOn ? (
+                      <>
+                        <Volume2 size={11} /> {t.mysteriesSilencePreset}
+                      </>
+                    ) : (
+                      <>
+                        <Play size={11} /> {Math.round(state.freqHz)} Hz
+                      </>
+                    )}
+                  </button>
                   <button
                     className="option-chip"
                     onClick={() => {
@@ -1714,9 +1754,12 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
                       filteredMysteries.map((m) => {
                         const ev = evidenceLabels[m.evidenceType];
                         const copy = getMysteryCopy(m);
+                        const isThisPlaying = !isMusicPlayingNow && state.soundOn && state.mysteryId === m.id;
                         return (
-                          <button
+                          <div
                             key={m.id}
+                            role="button"
+                            tabIndex={0}
                             onClick={() =>
                               setState((prev) => ({
                                 ...prev,
@@ -1726,6 +1769,18 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
                                 chord: 'Single',
                               }))
                             }
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter' || e.key === ' ') {
+                                e.preventDefault();
+                                setState((prev) => ({
+                                  ...prev,
+                                  mysteryId: m.id,
+                                  freqHz: m.freqHz,
+                                  shape: m.recommendedShape,
+                                  chord: 'Single',
+                                }));
+                              }
+                            }}
                             style={{
                               textAlign: 'left',
                               background:
@@ -1747,7 +1802,34 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
                               }}
                             >
                               <span style={{ fontSize: 13, fontWeight: 500 }}>{copy.name}</span>
-                              <span style={{ fontSize: 11, color: ev.color }}>{ev.label}</span>
+                              <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
+                                <button
+                                  type="button"
+                                  className={`option-chip ${isThisPlaying ? 'active' : ''}`}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    if (isThisPlaying) {
+                                      setState((p) => ({ ...p, soundOn: false }));
+                                    } else {
+                                      onListenMysteryPreset(m);
+                                    }
+                                  }}
+                                  style={{
+                                    padding: '2px 7px',
+                                    fontSize: 10,
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    gap: 3,
+                                  }}
+                                  title={
+                                    isThisPlaying ? t.mysteriesSilencePreset : `${t.mysteriesListenPreset} (${m.freqHz} Hz)`
+                                  }
+                                >
+                                  {isThisPlaying ? <Pause size={9} /> : <Play size={9} />}
+                                  <span>{m.freqHz} Hz</span>
+                                </button>
+                                <span style={{ fontSize: 11, color: ev.color }}>{ev.label}</span>
+                              </div>
                             </div>
                             <div
                               style={{
@@ -1767,7 +1849,7 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
                             >
                               {copy.description}
                             </div>
-                          </button>
+                          </div>
                         );
                       })
                     )}
@@ -2279,6 +2361,55 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
           <Share2 size={16} />
         </button>
       </div>
+
+      {/* MINIMAL BAND ISOLATION BAR (only visible when in 4 Orbs mode and no bottom-right drawer is open) */}
+      {state.chordLayout === 'grid' &&
+        openDrawer !== 'shapes' &&
+        openDrawer !== 'color' && (
+          <div
+            className={`glass-panel ${uiVisibleClass}`}
+            style={{
+              position: 'fixed',
+              bottom: 66,
+              right: 24,
+              zIndex: 29,
+              padding: '5px 8px',
+              display: 'flex',
+              alignItems: 'center',
+              gap: 4,
+              flexWrap: 'wrap',
+              maxWidth: 'calc(100vw - 48px)',
+            }}
+          >
+            {(
+              isMusicPlayingNow || musicSource !== 'none'
+                ? [
+                    { id: 'all' as const, label: t.gridAllBands },
+                    { id: 0 as const, label: t.gridSubOnly },
+                    { id: 1 as const, label: t.gridMelOnly },
+                    { id: 2 as const, label: t.gridHarmOnly },
+                    { id: 3 as const, label: t.gridHighOnly },
+                  ]
+                : [
+                    { id: 'all' as const, label: t.gridAllBands },
+                    { id: 0 as const, label: `${t.gridNoteLabel} 1` },
+                    { id: 1 as const, label: `${t.gridNoteLabel} 2` },
+                    { id: 2 as const, label: `${t.gridNoteLabel} 3` },
+                    { id: 3 as const, label: `${t.gridNoteLabel} 4` },
+                  ]
+            ).map((band) => (
+              <button
+                key={String(band.id)}
+                type="button"
+                className={`option-chip ${state.gridFocusBand === band.id ? 'active' : ''}`}
+                onClick={() => setState((p) => ({ ...p, gridFocusBand: band.id }))}
+                style={{ fontSize: 10, padding: '3px 7px' }}
+              >
+                {band.label}
+              </button>
+            ))}
+          </div>
+        )}
 
       {/* BOTTOM-RIGHT COLOR PICKER POPOVER */}
       {openDrawer === 'color' && (

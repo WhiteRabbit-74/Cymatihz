@@ -4,6 +4,7 @@ import {
   MusicAnalysisMode,
   MusicFeatures,
   MusicSourceType,
+  TuningStandard,
 } from '../types/cymatics';
 
 interface ActiveVoice {
@@ -43,6 +44,7 @@ export class CymaticsAudioEngine {
   private demoPlaying = false;
   private demoStep = 0;
   private demoMasterGain: GainNode | null = null;
+  private tuningRatio = 1.0;
 
   private sourceType: MusicSourceType = 'none';
   private freqBins: Uint8Array<ArrayBuffer> = new Uint8Array(new ArrayBuffer(4096));
@@ -120,6 +122,20 @@ export class CymaticsAudioEngine {
     this.recordDest = recordDest;
 
     return ctx;
+  }
+
+  public setTuningHz(tuningHz: TuningStandard): void {
+    this.tuningRatio = tuningHz === 432 ? 432 / 440 : 1.0;
+    if (this.audioEl) {
+      const el = this.audioEl as HTMLAudioElement & {
+        webkitPreservesPitch?: boolean;
+        mozPreservesPitch?: boolean;
+      };
+      el.preservesPitch = false;
+      el.webkitPreservesPitch = false;
+      el.mozPreservesPitch = false;
+      el.playbackRate = this.tuningRatio;
+    }
   }
 
   public setMonumentAcoustics(shape: ContainerShape): void {
@@ -201,6 +217,40 @@ export class CymaticsAudioEngine {
         decay = 3.4;
         dampingAlpha = 0.42;
         break;
+      case 'chavin_huantar':
+        duration = 1.65;
+        decay = 2.6;
+        dampingAlpha = 0.24;
+        modalHz = 300;
+        break;
+      case 'epidaurus':
+        // Open-air limestone 55-stepped cavea (~500 Hz diffraction clarity, minimal mud)
+        duration = 0.58;
+        decay = 3.6;
+        dampingAlpha = 0.45;
+        modalHz = 500;
+        break;
+      case 'hagia_sophia':
+        // Stanford Icons of Sound measured RT60 ~10.5 s (capped nicely at 6.5 s buffer with long curve)
+        duration = 6.5;
+        decay = 1.55;
+        dampingAlpha = 0.19;
+        modalHz = 110;
+        break;
+      case 'pisa_baptistery':
+        // Pisa Baptistery extreme 12-14 s decay centered ~415 Hz
+        duration = 7.2;
+        decay = 1.45;
+        dampingAlpha = 0.16;
+        modalHz = 415;
+        break;
+      case 'gol_gumbaz':
+        // 37m whispering gallery 10-12 echoes (~130 ms spacing)
+        duration = 2.3;
+        decay = 2.15;
+        dampingAlpha = 0.25;
+        modalHz = 180;
+        break;
       default:
         duration = 0.85;
         decay = 2.9;
@@ -257,6 +307,19 @@ export class CymaticsAudioEngine {
         for (let k = 0; k < echoes.length; k++) {
           const idx = Math.floor((echoes[k] + (ch === 1 ? 0.0015 : 0)) * sr);
           if (idx < length) data[idx] += 0.32 * Math.pow(0.7, k);
+        }
+      } else if (shape === 'gol_gumbaz') {
+        // 11 discrete whispering-gallery creeping echoes spaced ~130 ms along the 37m drum
+        for (let k = 1; k <= 11; k++) {
+          const idx = Math.floor((k * 0.13 + (ch === 1 ? 0.003 : 0)) * sr);
+          if (idx < length) data[idx] += 0.38 * Math.pow(0.78, k - 1);
+        }
+      } else if (shape === 'chavin_huantar') {
+        // Tight intersecting gallery cross-duct reflections (~18-48 ms)
+        const taps = [0.018, 0.029, 0.044, 0.068];
+        for (let k = 0; k < taps.length; k++) {
+          const idx = Math.floor((taps[k] + (ch === 1 ? 0.0018 : 0)) * sr);
+          if (idx < length) data[idx] += 0.30 * Math.pow(0.72, k);
         }
       }
     }
@@ -586,6 +649,14 @@ export class CymaticsAudioEngine {
     }
 
     this.audioEl.src = this.objectUrl;
+    const tunedEl = this.audioEl as HTMLAudioElement & {
+      webkitPreservesPitch?: boolean;
+      mozPreservesPitch?: boolean;
+    };
+    tunedEl.preservesPitch = false;
+    tunedEl.webkitPreservesPitch = false;
+    tunedEl.mozPreservesPitch = false;
+    tunedEl.playbackRate = this.tuningRatio;
     this.sourceType = 'file';
     await this.audioEl.play();
     return this.audioEl;
@@ -623,12 +694,12 @@ export class CymaticsAudioEngine {
       const beatInBar = this.demoStep % 8;
 
       if (beatInBar % 2 === 0) {
-        this.playDemoTone(bassNotes[bar], now, 0.42, 'sine', 0.42, 95);
+        this.playDemoTone(bassNotes[bar] * this.tuningRatio, now, 0.42, 'sine', 0.42, 95);
         const kick = this.ctx.createOscillator();
         const kGain = this.ctx.createGain();
         kick.type = 'sine';
-        kick.frequency.setValueAtTime(110, now);
-        kick.frequency.exponentialRampToValueAtTime(38, now + 0.14);
+        kick.frequency.setValueAtTime(110 * this.tuningRatio, now);
+        kick.frequency.exponentialRampToValueAtTime(38 * this.tuningRatio, now + 0.14);
         kGain.gain.setValueAtTime(0.45, now);
         kGain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
         kick.connect(kGain);
@@ -639,11 +710,11 @@ export class CymaticsAudioEngine {
 
       if (beatInBar === 0) {
         for (const f of chords[bar]) {
-          this.playDemoTone(f, now, 1.95, 'triangle', 0.12, 1600);
+          this.playDemoTone(f * this.tuningRatio, now, 1.95, 'triangle', 0.12, 1600);
         }
       }
 
-      const melFreq = melodySeq[this.demoStep % melodySeq.length];
+      const melFreq = melodySeq[this.demoStep % melodySeq.length] * this.tuningRatio;
       this.playDemoTone(melFreq, now, 0.34, 'sine', 0.18, 3200);
 
       this.demoStep++;

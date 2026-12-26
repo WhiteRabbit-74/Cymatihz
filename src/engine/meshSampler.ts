@@ -37,6 +37,11 @@ export function isLevel2Structure(shape: ContainerShape): boolean {
     shape === 'step_pyramid' ||
     shape === 'dome_temple' ||
     shape === 'hypogeum' ||
+    shape === 'chavin_huantar' ||
+    shape === 'epidaurus' ||
+    shape === 'hagia_sophia' ||
+    shape === 'pisa_baptistery' ||
+    shape === 'gol_gumbaz' ||
     shape === 'merkaba' ||
     shape === 'megalith' ||
     shape === 'custom_glb'
@@ -75,6 +80,16 @@ export function getInnerOrbTransform(shape: ContainerShape): InnerOrbTransform {
       return { position: [0, -0.14, 0], scale: 0.38 };
     case 'hypogeum':
       return { position: [-0.22, -0.08, 0.04], scale: 0.22 };
+    case 'chavin_huantar':
+      return { position: [0, 0.04, 0], scale: 0.16 };
+    case 'epidaurus':
+      return { position: [0, -0.22, 0.0], scale: 0.24 };
+    case 'hagia_sophia':
+      return { position: [0, 0.24, 0], scale: 0.28 };
+    case 'pisa_baptistery':
+      return { position: [0, 0.02, 0], scale: 0.34 };
+    case 'gol_gumbaz':
+      return { position: [0, 0.22, 0], scale: 0.34 };
     case 'merkaba':
       return { position: [0, 0, 0], scale: 0.32 };
     case 'megalith':
@@ -185,6 +200,16 @@ export function buildContainerSamples(
       return buildDomeTempleData(count);
     case 'hypogeum':
       return buildHypogeumData(count);
+    case 'chavin_huantar':
+      return buildChavinHuantarData(count);
+    case 'epidaurus':
+      return buildEpidaurusData(count);
+    case 'hagia_sophia':
+      return buildHagiaSophiaData(count);
+    case 'pisa_baptistery':
+      return buildPisaBaptisteryData(count);
+    case 'gol_gumbaz':
+      return buildGolGumbazData(count);
     case 'merkaba':
       return buildMerkabaData(count);
     case 'megalith':
@@ -1051,8 +1076,407 @@ function buildHypogeumData(count: number): SampledGeometryData {
 }
 
 /**
- * Pantheon / Hypogeum Ribbed Dome Temple
+ * Chavín de Huántar (Peru): Subterranean Lanzón Cruciform Gallery, Stone Acoustic Ducts & Circular Plaza
  */
+function buildChavinHuantarData(count: number): SampledGeometryData {
+  const rand = mulberry32(7101 + count);
+  const positions = new Float32Array(count * 3);
+  const accentWeights = new Float32Array(count);
+
+  const floorY = -0.26;
+
+  for (let i = 0; i < count; i++) {
+    const roll = rand();
+    if (roll < 0.26) {
+      // Lanzón central cruciform chamber
+      positions[i * 3] = (rand() * 2 - 1) * 0.19;
+      positions[i * 3 + 1] = floorY + rand() * 0.62;
+      positions[i * 3 + 2] = (rand() * 2 - 1) * 0.19;
+      accentWeights[i] = 1.0;
+    } else if (roll < 0.63) {
+      // East-West granite gallery & side ducts
+      positions[i * 3] = (rand() * 2 - 1) * 0.84;
+      positions[i * 3 + 1] = floorY + rand() * 0.46;
+      positions[i * 3 + 2] = (rand() * 2 - 1) * 0.12;
+      accentWeights[i] = 0.55;
+    } else {
+      // North-South corridor toward Circular Plaza
+      positions[i * 3] = (rand() * 2 - 1) * 0.13;
+      positions[i * 3 + 1] = floorY + rand() * 0.46;
+      positions[i * 3 + 2] = (rand() * 2 - 1) * 0.72;
+      accentWeights[i] = 0.45;
+    }
+  }
+
+  const outer: number[] = [];
+  // Main stone corridors & stepped platform temple envelope
+  pushBoxLines(outer, 0, floorY + 0.25, 0, 1.76, 0.50, 0.28);
+  pushBoxLines(outer, 0, floorY + 0.25, 0, 0.30, 0.50, 1.48);
+  pushBoxLines(outer, 0, floorY + 0.33, 0, 0.44, 0.66, 0.44); // Lanzón higher vault
+  pushGroundGrid(outer, floorY, 1.65, 8);
+
+  const accent: number[] = [];
+  // Lanzón carved stela at center (0, floorY..+0.42, 0) & flanking acoustic vents + Circular Plaza arc
+  pushBoxLines(accent, 0, floorY + 0.31, 0, 0.06, 0.62, 0.06);
+  pushBoxLines(accent, -0.58, floorY + 0.24, 0, 0.08, 0.08, 0.52);
+  pushBoxLines(accent, 0.58, floorY + 0.24, 0, 0.08, 0.08, 0.52);
+  const segs = 36;
+  for (let i = 0; i < segs; i++) {
+    const a0 = (i / segs) * Math.PI * 2;
+    const a1 = ((i + 1) / segs) * Math.PI * 2;
+    outer.push(
+      Math.cos(a0) * 0.36, floorY + 0.01, 0.86 + Math.sin(a0) * 0.36,
+      Math.cos(a1) * 0.36, floorY + 0.01, 0.86 + Math.sin(a1) * 0.36
+    );
+  }
+
+  return {
+    positions,
+    wireframePositions: new Float32Array(outer),
+    accentWireframePositions: new Float32Array(accent),
+    accentWeights,
+  };
+}
+
+/**
+ * Ancient Theatre of Epidaurus (Greece, c. 340 BCE): Concentric 55-Tier Limestone Cavea & Orchestra
+ */
+function buildEpidaurusData(count: number): SampledGeometryData {
+  const rand = mulberry32(7202 + count);
+  const positions = new Float32Array(count * 3);
+  const accentWeights = new Float32Array(count);
+
+  const baseY = -0.46;
+
+  for (let i = 0; i < count; i++) {
+    if (rand() < 0.30) {
+      // Orchestra flat circle
+      const a = rand() * Math.PI * 2;
+      const r = Math.sqrt(rand()) * 0.33;
+      positions[i * 3] = Math.cos(a) * r;
+      positions[i * 3 + 1] = baseY + rand() * 0.32;
+      positions[i * 3 + 2] = Math.sin(a) * r;
+      accentWeights[i] = 0.9;
+    } else {
+      // Semicircular limestone cavea (-PI..0 in z <= 0)
+      const a = -Math.PI + rand() * Math.PI; // z = sin(a) <= 0
+      const u = Math.sqrt(rand());
+      const r = 0.34 + u * 0.58;
+      const stepFloor = baseY + ((r - 0.34) / 0.60) * 0.52;
+      positions[i * 3] = Math.cos(a) * r;
+      positions[i * 3 + 1] = stepFloor + rand() * 0.28;
+      positions[i * 3 + 2] = Math.sin(a) * r;
+      accentWeights[i] = 0.35;
+    }
+  }
+
+  const outer: number[] = [];
+  const tiers = 14;
+  const arcSegs = 28;
+  for (let t = 0; t <= tiers; t++) {
+    const f = t / tiers;
+    const r = 0.34 + f * 0.60;
+    const yy = baseY + f * 0.54;
+    for (let s = 0; s < arcSegs; s++) {
+      const a0 = -Math.PI - 0.14 + (s / arcSegs) * (Math.PI + 0.28);
+      const a1 = -Math.PI - 0.14 + ((s + 1) / arcSegs) * (Math.PI + 0.28);
+      outer.push(
+        Math.cos(a0) * r, yy, Math.sin(a0) * r,
+        Math.cos(a1) * r, yy, Math.sin(a1) * r
+      );
+    }
+  }
+  // Radial stair aisles (klimakes)
+  for (let k = 0; k <= 10; k++) {
+    const a = -Math.PI - 0.14 + (k / 10) * (Math.PI + 0.28);
+    outer.push(
+      Math.cos(a) * 0.34, baseY, Math.sin(a) * 0.34,
+      Math.cos(a) * 0.94, baseY + 0.54, Math.sin(a) * 0.94
+    );
+  }
+  pushGroundGrid(outer, baseY, 1.6, 8);
+
+  const accent: number[] = [];
+  const orchSegs = 48;
+  for (let i = 0; i < orchSegs; i++) {
+    const a0 = (i / orchSegs) * Math.PI * 2;
+    const a1 = ((i + 1) / orchSegs) * Math.PI * 2;
+    accent.push(
+      Math.cos(a0) * 0.34, baseY + 0.008, Math.sin(a0) * 0.34,
+      Math.cos(a1) * 0.34, baseY + 0.008, Math.sin(a1) * 0.34
+    );
+  }
+  pushBoxLines(accent, 0, baseY + 0.10, 0.44, 0.72, 0.20, 0.12); // Skene backdrop wall
+
+  return {
+    positions,
+    wireframePositions: new Float32Array(outer),
+    accentWireframePositions: new Float32Array(accent),
+    accentWeights,
+  };
+}
+
+/**
+ * Hagia Sophia (Istanbul, 537 CE): Central 31.8m Pendentive Dome + Flanking Axial Half-Domes
+ */
+function buildHagiaSophiaData(count: number): SampledGeometryData {
+  const rand = mulberry32(7303 + count);
+  const positions = new Float32Array(count * 3);
+  const accentWeights = new Float32Array(count);
+
+  const floorY = -0.56;
+  const springY = 0.18;
+  const domeR = 0.45;
+
+  for (let i = 0; i < count; i++) {
+    const zone = rand();
+    if (zone < 0.38) {
+      // Main hemispherical pendentive dome
+      const a = rand() * Math.PI * 2;
+      const yn = rand();
+      const rad = Math.cbrt(rand()) * domeR * Math.sqrt(Math.max(0, 1 - yn * yn));
+      positions[i * 3] = Math.cos(a) * rad;
+      positions[i * 3 + 1] = springY + yn * (domeR * 0.96);
+      positions[i * 3 + 2] = Math.sin(a) * rad;
+      accentWeights[i] = 0.9;
+    } else if (zone < 0.74) {
+      // Central tall square nave bay beneath dome
+      positions[i * 3] = (rand() * 2 - 1) * 0.43;
+      positions[i * 3 + 1] = floorY + rand() * (springY - floorY);
+      positions[i * 3 + 2] = (rand() * 2 - 1) * 0.43;
+      accentWeights[i] = 0.35;
+    } else {
+      // East & West axial semidome apses
+      const side = rand() < 0.5 ? -1 : 1;
+      const a = rand() * Math.PI * 2;
+      const yn = rand();
+      const rMax = 0.35 * (yn > 0.65 ? Math.sqrt(Math.max(0, 1 - Math.pow((yn - 0.65) / 0.35, 2))) : 1);
+      const rad = Math.sqrt(rand()) * rMax;
+      positions[i * 3] = side * 0.47 + Math.cos(a) * rad;
+      positions[i * 3 + 1] = floorY + yn * 0.74;
+      positions[i * 3 + 2] = Math.sin(a) * rad;
+      accentWeights[i] = 0.55;
+    }
+  }
+
+  const outer: number[] = [];
+  const ribs = 16;
+  const segs = 12;
+  for (let r = 0; r < ribs; r++) {
+    const a = (r / ribs) * Math.PI * 2;
+    for (let s = 0; s < segs; s++) {
+      const p0 = (s / segs) * Math.PI * 0.5;
+      const p1 = ((s + 1) / segs) * Math.PI * 0.5;
+      outer.push(
+        domeR * Math.cos(p0) * Math.cos(a), springY + domeR * Math.sin(p0), domeR * Math.cos(p0) * Math.sin(a),
+        domeR * Math.cos(p1) * Math.cos(a), springY + domeR * Math.sin(p1), domeR * Math.cos(p1) * Math.sin(a)
+      );
+    }
+  }
+  const ringSegs = 48;
+  for (let i = 0; i < ringSegs; i++) {
+    const a0 = (i / ringSegs) * Math.PI * 2;
+    const a1 = ((i + 1) / ringSegs) * Math.PI * 2;
+    outer.push(
+      domeR * Math.cos(a0), springY, domeR * Math.sin(a0),
+      domeR * Math.cos(a1), springY, domeR * Math.sin(a1)
+    );
+  }
+  pushBoxLines(outer, 0, (floorY + springY) * 0.5, 0, 0.90, springY - floorY, 0.90);
+  // Twin flanking axial half-domes
+  for (const side of [-1, 1]) {
+    const cx = side * 0.48;
+    const rAps = 0.37;
+    const yTop = floorY + 0.50;
+    for (let r = 0; r <= 6; r++) {
+      const a = (side > 0 ? -0.5 : 0.5) * Math.PI + (r / 6) * Math.PI;
+      outer.push(cx + rAps * Math.cos(a), floorY, rAps * Math.sin(a), cx + rAps * Math.cos(a), yTop, rAps * Math.sin(a));
+      for (let s = 0; s < 6; s++) {
+        const p0 = (s / 6) * Math.PI * 0.5;
+        const p1 = ((s + 1) / 6) * Math.PI * 0.5;
+        outer.push(
+          cx + rAps * Math.cos(p0) * Math.cos(a), yTop + rAps * 0.72 * Math.sin(p0), rAps * Math.cos(p0) * Math.sin(a),
+          cx + rAps * Math.cos(p1) * Math.cos(a), yTop + rAps * 0.72 * Math.sin(p1), rAps * Math.cos(p1) * Math.sin(a)
+        );
+      }
+    }
+  }
+  pushGroundGrid(outer, floorY, 1.65, 8);
+
+  const accent: number[] = [];
+  // 4 Great piers supporting pendentive square
+  for (const sx of [-0.45, 0.45]) {
+    for (const sz of [-0.45, 0.45]) {
+      pushBoxLines(accent, sx, (floorY + springY) * 0.5, sz, 0.08, springY - floorY, 0.08);
+    }
+  }
+
+  return {
+    positions,
+    wireframePositions: new Float32Array(outer),
+    accentWireframePositions: new Float32Array(accent),
+    accentWeights,
+  };
+}
+
+/**
+ * Pisa Baptistery (1152 CE): Cylindrical Marble Rotunda + Dual Inner Conical & Outer Hemispherical Vault
+ */
+function buildPisaBaptisteryData(count: number): SampledGeometryData {
+  const rand = mulberry32(7404 + count);
+  const positions = new Float32Array(count * 3);
+  const accentWeights = new Float32Array(count);
+
+  const floorY = -0.58;
+  const springY = 0.04;
+  const R = 0.70;
+  const domeH = 0.68;
+
+  for (let i = 0; i < count; i++) {
+    const a = rand() * Math.PI * 2;
+    if (rand() < 0.52) {
+      // Lower marble drum cylinder
+      const rad = Math.sqrt(rand()) * R;
+      positions[i * 3] = rad * Math.cos(a);
+      positions[i * 3 + 1] = floorY + rand() * (springY - floorY);
+      positions[i * 3 + 2] = rad * Math.sin(a);
+      accentWeights[i] = 0.35;
+    } else {
+      // Upper dual-vault dome
+      const yn = rand();
+      const shrink = Math.sqrt(Math.max(0, 1 - yn * yn));
+      const rad = Math.sqrt(rand()) * R * shrink;
+      positions[i * 3] = rad * Math.cos(a);
+      positions[i * 3 + 1] = springY + yn * domeH;
+      positions[i * 3 + 2] = rad * Math.sin(a);
+      accentWeights[i] = rad < 0.28 ? 0.9 : 0.45;
+    }
+  }
+
+  const outer: number[] = [];
+  const ribs = 16;
+  const segs = 14;
+  for (let r = 0; r < ribs; r++) {
+    const a = (r / ribs) * Math.PI * 2;
+    outer.push(R * Math.cos(a), floorY, R * Math.sin(a), R * Math.cos(a), springY, R * Math.sin(a));
+    for (let s = 0; s < segs; s++) {
+      const p0 = (s / segs) * Math.PI * 0.5;
+      const p1 = ((s + 1) / segs) * Math.PI * 0.5;
+      outer.push(
+        R * Math.cos(p0) * Math.cos(a), springY + domeH * Math.sin(p0), R * Math.cos(p0) * Math.sin(a),
+        R * Math.cos(p1) * Math.cos(a), springY + domeH * Math.sin(p1), R * Math.cos(p1) * Math.sin(a)
+      );
+    }
+  }
+  const ringSegs = 48;
+  for (const yy of [floorY, springY]) {
+    for (let i = 0; i < ringSegs; i++) {
+      const a0 = (i / ringSegs) * Math.PI * 2;
+      const a1 = ((i + 1) / ringSegs) * Math.PI * 2;
+      outer.push(R * Math.cos(a0), yy, R * Math.sin(a0), R * Math.cos(a1), yy, R * Math.sin(a1));
+    }
+  }
+  pushGroundGrid(outer, floorY, 1.5, 7);
+
+  // Inner truncated conical resonator vault characteristic of Pisa Baptistery
+  const accent: number[] = [];
+  const rConeBot = 0.34;
+  const rConeTop = 0.14;
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2;
+    accent.push(
+      rConeBot * Math.cos(a), floorY + 0.04, rConeBot * Math.sin(a),
+      rConeTop * Math.cos(a), springY + domeH * 0.96, rConeTop * Math.sin(a)
+    );
+  }
+  for (let i = 0; i < ringSegs; i++) {
+    const a0 = (i / ringSegs) * Math.PI * 2;
+    const a1 = ((i + 1) / ringSegs) * Math.PI * 2;
+    accent.push(
+      rConeTop * Math.cos(a0), springY + domeH * 0.96, rConeTop * Math.sin(a0),
+      rConeTop * Math.cos(a1), springY + domeH * 0.96, rConeTop * Math.sin(a1)
+    );
+  }
+
+  return {
+    positions,
+    wireframePositions: new Float32Array(outer),
+    accentWireframePositions: new Float32Array(accent),
+    accentWeights,
+  };
+}
+
+/**
+ * Gol Gumbaz (Bijapur, India, 1656 CE): Square Hall + Cross-Arch Squinches + 37m Circular Whispering Gallery Dome
+ */
+function buildGolGumbazData(count: number): SampledGeometryData {
+  const rand = mulberry32(7505 + count);
+  const positions = new Float32Array(count * 3);
+  const accentWeights = new Float32Array(count);
+
+  const floorY = -0.62;
+  const drumY = 0.16;
+  const domeR = 0.62;
+
+  for (let i = 0; i < count; i++) {
+    if (rand() < 0.50) {
+      // Lower massive square chamber
+      positions[i * 3] = (rand() * 2 - 1) * 0.65;
+      positions[i * 3 + 1] = floorY + rand() * (drumY - floorY);
+      positions[i * 3 + 2] = (rand() * 2 - 1) * 0.65;
+      accentWeights[i] = 0.25;
+    } else {
+      // Upper circular whispering gallery + hemispherical dome
+      const a = rand() * Math.PI * 2;
+      const yn = rand();
+      const shrink = Math.sqrt(Math.max(0, 1 - yn * yn));
+      const biasRim = rand() < 0.42 ? 0.86 + rand() * 0.12 : Math.sqrt(rand());
+      const rad = biasRim * domeR * shrink;
+      positions[i * 3] = rad * Math.cos(a);
+      positions[i * 3 + 1] = drumY + yn * (domeR * 0.98);
+      positions[i * 3 + 2] = rad * Math.sin(a);
+      accentWeights[i] = biasRim > 0.8 ? 0.95 : 0.45;
+    }
+  }
+
+  const outer: number[] = [];
+  pushBoxLines(outer, 0, (floorY + drumY) * 0.5, 0, 1.36, drumY - floorY, 1.36);
+  const ribs = 16;
+  const segs = 14;
+  for (let r = 0; r < ribs; r++) {
+    const a = (r / ribs) * Math.PI * 2;
+    for (let s = 0; s < segs; s++) {
+      const p0 = (s / segs) * Math.PI * 0.5;
+      const p1 = ((s + 1) / segs) * Math.PI * 0.5;
+      outer.push(
+        domeR * Math.cos(p0) * Math.cos(a), drumY + domeR * Math.sin(p0), domeR * Math.cos(p0) * Math.sin(a),
+        domeR * Math.cos(p1) * Math.cos(a), drumY + domeR * Math.sin(p1), domeR * Math.cos(p1) * Math.sin(a)
+      );
+    }
+  }
+  pushGroundGrid(outer, floorY, 1.6, 8);
+
+  // Whispering gallery ring & octagonal corner turrets silhouette
+  const accent: number[] = [];
+  const ringSegs = 64;
+  for (const yy of [drumY, drumY + 0.08]) {
+    for (let i = 0; i < ringSegs; i++) {
+      const a0 = (i / ringSegs) * Math.PI * 2;
+      const a1 = ((i + 1) / ringSegs) * Math.PI * 2;
+      accent.push(
+        domeR * Math.cos(a0), yy, domeR * Math.sin(a0),
+        domeR * Math.cos(a1), yy, domeR * Math.sin(a1)
+      );
+    }
+  }
+
+  return {
+    positions,
+    wireframePositions: new Float32Array(outer),
+    accentWireframePositions: new Float32Array(accent),
+    accentWeights,
+  };
+}
 function buildDomeTempleData(count: number): SampledGeometryData {
   const rand = mulberry32(6611 + count);
   const positions = new Float32Array(count * 3);

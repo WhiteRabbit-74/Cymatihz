@@ -529,4 +529,69 @@ export const MYSTERY_SOURCES: Record<string, MysterySourceEntry> = {
     appNoteEn:
       'Real EEG oscillation frequency (40.0 Hz), near the lowest audible bass pitch.',
   },
+  'chavin-huantar': {
+    citation: 'Dr. Miriam Kolar & John Rick — Stanford CCRMA Chavín Acoustic Project (2010–2017)',
+    titleIt: 'Risonanza di labirinto (272–340 Hz, +10–20 dB) a Chavín de Huántar',
+    titleEn: 'Pututu Shell Resonance (272–340 Hz, +10–20 dB) inside Chavín Labyrinth',
+    findingIt:
+      'Analisi acustiche nelle gallerie sotterranee della Galleria del Lanzón e dei condotti in pietra hanno dimostrato un’amplificazione selettiva di +10–20 dB esattamente sulle frequenze delle trombe di conchiglia pututu (272–340 Hz).',
+    findingEn:
+      'In-situ impulse response surveys inside the subterranean Lanzón Gallery and stone ventilation ducts proved +10–20 dB acoustic gain precisely matching ancient Strombus galeatus shell trumpets (272–340 Hz).',
+    appNoteIt:
+      'Modella i corridoi sotterranei incrociati, la Galleria del Lanzón, i condotti laterali e la Piazza Circolare a 300 Hz con solver FDTD dedicato.',
+    appNoteEn:
+      'Simulates the subterranean cross galleries, Lanzón chamber, acoustic ducts, and Circular Plaza at 300 Hz with dedicated FDTD reflection walls.',
+  },
+  epidaurus: {
+    citation: 'N. F. Declercq & C. S. A. Dekeyser — J. Acoust. Soc. Am. 121 (2007)',
+    titleIt: 'Filtro acustico dei 55 gradoni in calcare (~500 Hz) al Teatro di Epidauro',
+    titleEn: '500 Hz Acoustic Diffraction Filter at Ancient Epidaurus Theatre',
+    findingIt:
+      'Simulazioni numeriche pubblicate su JASA hanno dimostrato che le 55 file periodiche di sedili in calcare attenuano vento e brusio di fondo sotto ~500 Hz, lasciando passare con chiarezza le frequenze vocali oltre 500 Hz fino a 60 metri.',
+    findingEn:
+      'Peer-reviewed JASA numerical modeling proved the periodic stepped limestone seating rows attenuate background noise below ~500 Hz while passing clear speech harmonics above 500 Hz across the cavea.',
+    appNoteIt:
+      'Modella la cavea semicircolare a gradoni concentrici e l’orchestra centrale a 500 Hz con riflessione a pettine in FDTD e Web Audio.',
+    appNoteEn:
+      'Models the semicircular stepped cavea and central orchestra at 500 Hz with stepped-tier comb reflections in FDTD and Web Audio.',
+  },
+  'hagia-sophia': {
+    citation: 'Prof. B. V. Pentcheva & J. S. Abel — Stanford "Icons of Sound" Project',
+    titleIt: 'Grande Cupola e riverbero ~10–11 s a Santa Sofia (Istanbul)',
+    titleEn: 'Icons of Sound: 10–11 s Reverberation under Hagia Sophia Dome',
+    findingIt:
+      'Misure con risposte all’impulso dentro Santa Sofia hanno registrato una coda di riverbero eccezionale (RT60 ~10–11 secondi) generata dalla cupola centrale da 31.8 m su quattro pennacchi e semicupole assiali.',
+    findingEn:
+      'Acoustic impulse tests inside Hagia Sophia captured an extraordinary ~10–11 s reverberation time sustained across the 31.8 m pendentive dome and flanking half-domes.',
+    appNoteIt:
+      'Modella la cupola centrale su 4 pennacchi e le due semicupole assiali con riverbero lungo da ~10.5 s in Web Audio e modi in FDTD.',
+    appNoteEn:
+      'Simulates the central pendentive dome flanked by twin half-domes, paired with ~10.5 s Web Audio convolution decay and 3D FDTD modes.',
+  },
+  'pisa-baptistery': {
+    citation: 'Misure acustiche in-situ sul Battistero di San Giovanni (Pisa) — RT60 12–14 s',
+    titleIt: 'Auto-accompagnamento polifonico e picco 400–430 Hz al Battistero di Pisa',
+    titleEn: 'Extreme 12–14 s Decay & ~415 Hz Resonance in Pisa Baptistery',
+    findingIt:
+      'Le misurazioni nella doppia calotta conico-emisferica hanno documentato un riverbero tra i più lunghi d’Europa (RT60 ~12–14 s a vuoto) con energia sostenuta attorno a ~400–430 Hz.',
+    findingEn:
+      'Field acoustic measurements inside the double conical-hemispherical dome recorded 12–14 s RT60 decay concentrating sustained harmonic energy around ~400–430 Hz.',
+    appNoteIt:
+      'Modella il cilindro circolare e la doppia volta interna conica/emisferica a 415 Hz con riverbero prolungato.',
+    appNoteEn:
+      'Models the cylindrical rotunda and inner conical/outer hemispherical vault at 415 Hz with long harmonic decay.',
+  },
+  'gol-gumbaz': {
+    citation: 'Rilievi architettonici ed acustici sulla Galleria dei Sussurri — Gol Gumbaz (Bijapur)',
+    titleIt: 'Galleria dei Sussurri da 37 m e 10–12 echi distinti (~130 ms)',
+    titleEn: '37 m Whispering Gallery & 10–12 Echo Train (~130 ms)',
+    findingIt:
+      'Lungo il tamburo circolare rigido della grande cupola da 37 m le onde acustiche scorrono radenti alla parete generando 10–12 echi nitidi separati da ~130 ms.',
+    findingEn:
+      'Acoustic measurements inside the 37 m smooth plaster dome drum documented acoustic creeping waves producing 10–12 discrete audible echoes at ~130 ms intervals.',
+    appNoteIt:
+      'Modella la grande sala cubica, i pennacchi ad archi incrociati, la galleria superiore dei sussurri e la cupola con treno discreto d’echi in Web Audio.',
+    appNoteEn:
+      'Simulates the monumental cube chamber, intersecting arches, upper whispering drum, and dome with discrete 130 ms echo trains in Web Audio.',
+  },
 };
