@@ -2,7 +2,7 @@
 
 # PSYMATIC ORBS
 
-### Real-Time 3D GPU Cymatics, Acoustic Soundscapes & Music-Reactive Sculptures
+### Interactive 3D Cymatics, Sound Synthesis & Music-Reactive Geometries
 
 **English** · [Italiano](README.it.md)
 
@@ -15,17 +15,17 @@
 
 ![Psymatic Orbs Live Morph Preview](docs/images/preview-morph.gif)
 
-*Up to 120,000 GPU particles solving 3D standing-wave & Chladni nodal fields at 60 FPS — driven by pure frequencies, meditative instruments, uploaded songs, or ancient architectural containers.*
+*Real-time WebGL particle simulator (15k to 110k particles) solving 3D standing waves and Chladni plates from pure tones, instruments, full songs, or ancient 3D structures.*
 
 </div>
 
 ---
 
-## Overview
+## What it does
 
-**Psymatic Orbs** is an open-source, pure-black (`#000`) interactive 3D cymatics playground built with **React**, **TypeScript**, **Three.js (custom GLSL shaders)**, and the **Web Audio API**.
+**Psymatic Orbs** is a browser-based 3D cymatics playground built with **React**, **TypeScript**, **Three.js (custom GLSL shaders)**, and the **Web Audio API**.
 
-Unlike static audio visualizers, every particle migrates along the negative gradient $-\nabla |W(p)|$ toward the quiet nodal surfaces ($W(p) \approx 0$) of 3D standing waves, and is strictly clamped inside the mathematical walls of the chosen container.
+Instead of a decorative audio visualizer, particles migrate on the GPU along the nodal surfaces ($W(p) \approx 0$) of 3D standing waves and stay physically inside the geometry or monument you select.
 
 ---
 
@@ -35,11 +35,11 @@ Unlike static audio visualizers, every particle migrates along the negative grad
   <tr>
     <td width="50%" align="center">
       <img src="docs/images/hero-orb.png" alt="Sphere Orb" />
-      <br /><sub><b>Sphere (Orb)</b> · 3D Standing-Wave Sand Cloud</sub>
+      <br /><sub><b>Sphere (Orb)</b> · 3D standing-wave sand cloud</sub>
     </td>
     <td width="50%" align="center">
       <img src="docs/images/cymatics-plate.png" alt="Top-Down Cymatics Plate" />
-      <br /><sub><b>Top-Down Chladni Plate</b> · Music-Reactive Mandala</sub>
+      <br /><sub><b>Top-Down Chladni Plate</b> · Music-reactive pattern</sub>
     </td>
   </tr>
   <tr>
@@ -49,7 +49,7 @@ Unlike static audio visualizers, every particle migrates along the negative grad
     </td>
     <td width="50%" align="center">
       <img src="docs/images/giza-plateau.png" alt="Giza Plateau" />
-      <br /><sub><b>Giza Plateau</b> · All 3 Pyramids + Scroll Zoom Out</sub>
+      <br /><sub><b>Giza Plateau</b> · All 3 Pyramids + Scroll zoom out</sub>
     </td>
   </tr>
   <tr>
@@ -59,7 +59,7 @@ Unlike static audio visualizers, every particle migrates along the negative grad
     </td>
     <td width="50%" align="center">
       <img src="docs/images/tasti-morph.png" alt="Tasti & Morph Dock" />
-      <br /><sub><b>Tasti & Morph Dock</b> · Tanpura / Bowl Keys + Auto-Sweep</sub>
+      <br /><sub><b>Keys & Morph</b> · Playable scale keys + Auto-Sweep</sub>
     </td>
   </tr>
   <tr>
@@ -70,52 +70,50 @@ Unlike static audio visualizers, every particle migrates along the negative grad
   </tr>
 </table>
 
-> A full `.mp4` clip of the frequency morph is also available at [`docs/images/preview-morph.mp4`](docs/images/preview-morph.mp4).
+> Full `.mp4` preview clip: [`docs/images/preview-morph.mp4`](docs/images/preview-morph.mp4).
 
 ---
 
-## Core Features
+## Features
 
-### 1. Music → Orbs & Chladni Plates (Smart Multi-Band Analysis)
-Feeding a raw FFT spectrum straight into a cymatics formula turns complex music into noisy static. Instead, the **Music Engine** (`src/audio/audioEngine.ts`) separates:
-- **Dominant Melody Pitch** (parabolic peak interpolation + exponential smoothing)
-- **Secondary Harmonic Peak** (chords / counterpoint)
-- **Sub-Bass & Kick Onset Detector** (`28–125 Hz`)
-- **High-Frequency Shimmer** (`1.8–9 kHz`)
+### 1. Music -> Orbs & Chladni Plates (`Music Mode`)
+Sending a raw song spectrum straight into a cymatics formula turns everything into noise. To keep patterns readable, `src/audio/audioEngine.ts` separates four bands in real time:
+- **Dominant Melody Pitch** (parabolic peak interpolation + smoothing)
+- **Secondary Harmonic Peak** (harmony / accompaniment)
+- **Sub-Bass & Kick Detector** (`28-125 Hz`)
+- **High-Frequency Energy** (`1.8-9 kHz`)
 
-Switch seamlessly between **1 Unified Orb** (`Layers` — melody + harmony merged) and **4 Split Orbs** (`2×2 Grid`), or snap to **Top Cimatica** on a **Circular / Square Chladni Plate**. Supports **MP3/WAV/OGG/FLAC upload**, drag-and-drop, **Microphone live input**, and a built-in **Ambient Demo Track**.
+You can merge them into **1 Unified Orb** (`Layers`), split them across **4 Orbs** (`2x2 Grid`), or view a flat **Top-Down Chladni Plate** (circle or square). Supports **MP3/WAV/OGG/FLAC upload**, drag-and-drop, **live microphone**, and a built-in demo track.
 
-### 2. Acoustic & Meditative Synthesizer + Playable Keys (`Keys & Morph`)
-- **Timbre Shapes the Visuals**: Switching instruments does not just change audio—each instrument's real harmonic/inharmonic partial spectrum (`bowl` `1×, 2.756×, 5.404×`, `tanpura` `1×, 1.5×, 2×, 3×`, `pluck` odd harmonics, `pure` single fundamental, etc.) drives the 3D standing-wave field, morphing the Orb/Chladni pattern physically.
-- **9 Synthesized Instruments**: `bowl` (Tibetan Singing Bowl), `tanpura` (Indian drone), `handpan`, `bansuri` (flute), `piano`, `pure` (sine), `koto`, `synth`, `pluck`.
-- **10 Scales, Tuning & Bilingual UI**: Instant **IT / EN** switch, **A4 = 440 Hz / 432 Hz** toggle, plus `Hirajoshi`, `Raga Bhairav`, `Raga Yaman`, `Pentatonic`, `Major`, `Minor`, `Dorian`, and `Solfeggio`.
-- **Live Morph Slider & Auto-Sweep**: Scrub `20–1200 Hz` continuously or toggle `Auto Sweep` to watch nodal shells and Chladni patterns evolve organically.
-- **Playable Scale Keys (`[A]`–`[K]`)**: Trigger expressive acoustic notes directly from your keyboard.
+### 2. Instruments, Scales & Playable Keys (`Keys & Morph`)
+- **Timbre changes geometry**: each instrument drives the shader with its actual partial ratios (`pure` single sine by default, `bowl` `1x, 2.756x, 5.404x`, `tanpura` `1x, 1.5x, 2x, 3x`, `pluck` odd harmonics, etc.), changing how the orb and plate form.
+- **9 Synthesized Instruments**: `pure`, `bowl`, `tanpura`, `handpan`, `bansuri`, `piano`, `koto`, `synth`, `pluck`.
+- **Tunings, Scales & IT/EN Language**: switch **IT / EN** and **A4 = 440 Hz / 432 Hz** in one click, with scales including `Hirajoshi`, `Raga Bhairav`, `Raga Yaman`, `Pentatonic`, `Major`, `Minor`, `Dorian`, and `Solfeggio`.
+- **Continuous Slider + `Auto Sweep`**: scrub `20-1200 Hz` smoothly or let `Auto Sweep` scan through frequencies.
+- **Playable Keys (`A`-`K`)**: trigger notes directly from your keyboard or mouse.
 
-### 3. Level 1 & Level 2 3D Geometries (With Strict Particle Containment)
-- **Level 1 (Parametric & Chladni)**: `Sphere (Orb)`, `Cube`, `Cylinder`, `Pyramid`, `Torus`, `Circular Chladni Plate`, `Square Chladni Plate`.
-- **Level 2 (Egyptian Pyramids, Ancient Sites & `.glb`)**:
+### 3. 3D Shapes, Egyptian Pyramids & Ancient Sites
+- **Level 1**: `Sphere (Orb)`, `Cube`, `Cylinder`, `Pyramid`, `Torus`, `Circular Chladni Plate`, `Square Chladni Plate`.
+- **Level 2**:
   - **Great Pyramid of Cheops** (King's & Queen's Chambers, Grand Gallery, Subterranean Shaft)
+  - **Khafre · Malanga SAR Study** (8 underground vertical spirals + lower cubic chambers)
   - **Giza Plateau** (Khufu, Khafre, Menkaure, Causeways, Sphinx)
-  - **Bent Pyramid of Sneferu** (Dahshur `54°27′ → 43°22′` double slope & twin chambers)
-  - **Red Pyramid of Sneferu** (Dahshur `43°22′` & 3 corbelled chambers)
-  - **Step Pyramid of Djoser** (Saqqara 6 mastaba tiers & 28 m shaft)
-  - **Göbekli Tepe (Enclosure D)** (12 perimeter T-pillars + twin 5.5 m monoliths)
-  - **Newgrange** (kerbed mound, passage & cruciform chamber)
-  - **Kukulcán (Chichén Itzá)**, **Pantheon Dome**, **Merkaba (Star Tetrahedron)**, **Stonehenge**, plus **custom `.glb/.gltf` 3D model upload**.
-- **Resonant Inner Orb**: Nest a live cymatic Sphere Orb directly inside any Level 2 structure's chamber.
+  - **Bent Pyramid** (`54°27' -> 43°22'`) & **Red Pyramid** (Dahshur)
+  - **Step Pyramid of Djoser** (Saqqara)
+  - **Göbekli Tepe (Enclosure D)**, **Newgrange**, **Kukulcán (Chichén Itzá)**, **Pantheon Dome**, **Merkaba**, **Stonehenge**, plus **custom `.glb/.gltf` upload**.
+- **Inner Orb**: keeps a spherical cymatic orb inside the chambers of Level 2 structures.
 
-### 4. `Mysteries` Catalog + Local `Admin` Studio
-- **38 Built-in Presets** across `Monuments & Egypt`, `Molecules & Neurochemistry`, `Cosmos & Nature`, and `Brainwaves`, each tagged transparently with its evidence basis (`Measured Acoustics`, `Physics / Nature`, or `Symbolic Mapping`).
-- **Admin Command Center**: Add custom frequencies, monuments, or molecules in the browser (`localStorage`), and **Export / Import JSON** libraries.
+### 4. `Mysteries` Catalog + Local `Admin`
+- **40 Built-in Presets** grouped into Monuments & Egypt, Substances & Molecules, Cosmos & Nature, and Brainwaves, each tagged with its source basis (`Measured Acoustics`, `Physics / Nature`, or `Symbolic Mapping`).
+- **Local `Admin` Panel**: add your own presets (saved in browser `localStorage`) and **Export / Import JSON** libraries.
 
 ---
 
-## Practical Applications
+## Use Cases
 
-1. **Mindfulness, Breathwork & Visual Anchoring**: Watching slow symmetric geometries (`6 Hz` Theta / `10 Hz` Alpha) paired with Singing Bowl / Tanpura drones or gentle binaural detuning provides a calm visual anchor for stress reduction and focus.
-2. **Physics, Music & Acoustics Exploration**: Makes standing-wave nodes, Chladni plates, harmonic overtones, melody vs. harmony separation, and `440 Hz` vs `432 Hz` tuning directly visible.
-3. **Creative Audio-Visuals & VJing**: Generate clean monochrome reactive visuals for music tracks and export `.webm` recordings directly from the browser.
+1. **Audio & Acoustics Exploration**: visualize standing waves, Chladni nodal patterns, harmonic overtones, melody vs harmony separation, and `440 Hz` vs `432 Hz` tuning.
+2. **Focus & Visual Soundscapes**: pair slow frequency sweeps or acoustic drones (`pure`, `tanpura`, `bowl`) with symmetric 3D nodal forms.
+3. **Visuals & Recording**: capture `.webm` video clips with live audio straight from the top bar (`Record`).
 
 ---
 
@@ -128,16 +126,16 @@ npm install
 npm run dev
 ```
 
-Open `http://localhost:5173/` in any modern WebGL2-capable browser.
+Open `http://localhost:5173/` in a modern WebGL2 browser.
 
-### Controls Cheat Sheet
+### Controls
 | Action | Control |
 | :--- | :--- |
-| Rotate 3D view | Click & drag anywhere |
-| Zoom in / far out | Mouse wheel / trackpad scroll |
+| Rotate 3D view | Click & drag |
+| Zoom in / out | Mouse wheel / trackpad scroll |
 | Shift-bend frequency | `Shift` + horizontal drag (in `Freqs` mode) |
-| Load song or 3D model | Drag & drop `.mp3 / .wav / .glb` onto the window |
-| Play scale notes | Open `Tasti & Morph` and press `A`–`K` |
+| Load song or 3D model | Drag & drop `.mp3 / .wav / .glb` onto the page |
+| Play scale notes | Open `Keys & Morph` and press `A`-`K` |
 
 ---
 
@@ -146,15 +144,15 @@ Open `http://localhost:5173/` in any modern WebGL2-capable browser.
 ```text
 src/
 ├── audio/
-│   ├── audioEngine.ts       # Web Audio multi-partial synth, demo track, FFT harmonic extractor
-│   └── musicTheory.ts       # 440/432 Hz tuning, Raga/Solfeggio scales, Mysteries catalog
+│   ├── audioEngine.ts       # Web Audio synth, demo track, FFT harmonic extractor
+│   └── musicTheory.ts       # 440/432 Hz tuning, scales, Mysteries catalog
 ├── components/
-│   └── PlaygroundUI.tsx     # Minimalist auto-fading UI, Tasti & Morph dock, Admin Studio
+│   └── PlaygroundUI.tsx     # Controls, Keys & Morph dock, Mysteries, Admin panel
 ├── engine/
 │   ├── CymaticsCanvas.tsx   # Three.js renderer, 2x2 grid viewports, zoom, Inner Orb, WebM record
-│   ├── cymaticsShaders.ts   # GLSL standing-wave nodal projection & strict boundary containment
-│   └── meshSampler.ts       # Parametric volumes, Chladni plates, ancient monuments, GLB sampler
-└── types/cymatics.ts        # State & preset TypeScript definitions
+│   ├── cymaticsShaders.ts   # GLSL standing-wave nodal projection & shape containment
+│   └── meshSampler.ts       # Parametric volumes, Chladni plates, monuments, GLB loader
+└── types/cymatics.ts        # App state & preset types
 ```
 
 ---
@@ -163,5 +161,5 @@ src/
 
 Released under the **[PolyForm Noncommercial License 1.0.0](LICENSE)** (`Copyright (c) 2026 WhiteRabbit-74`).
 
-- **Permitted for free (with attribution)**: Personal study, experimentation, research, education, non-profit use, and hobby projects — you must keep the `Required Notice` credit to **WhiteRabbit-74**.
-- **Commercial use prohibited without permission**: Any commercial product, monetization, or business deployment requires prior written permission from the author via [GitHub (`WhiteRabbit-74/Cymatihz`)](https://github.com/WhiteRabbit-74/Cymatihz).
+- **Free for non-commercial use (with attribution)**: personal study, experiments, teaching, and hobby projects must keep the attribution notice to **WhiteRabbit-74**.
+- **No commercial use without permission**: any commercial product or monetization requires prior written consent from the author via [GitHub (`WhiteRabbit-74/Cymatihz`)](https://github.com/WhiteRabbit-74/Cymatihz).

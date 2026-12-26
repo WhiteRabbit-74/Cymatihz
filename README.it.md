@@ -2,7 +2,7 @@
 
 # PSYMATIC ORBS
 
-### Cimatica 3D GPU in Tempo Reale, Paesaggi Sonori & Sculture Reattive alla Musica
+### Cimatica 3D GPU in Tempo Reale, Sintesi Sonora & Sculture Reattive alla Musica
 
 [English](README.md) · **Italiano**
 
@@ -15,7 +15,7 @@
 
 ![Preview Animata Psymatic Orbs](docs/images/preview-morph.gif)
 
-*Fino a 120.000 particelle GPU che calcolano onde stazionarie 3D e piastre di Chladni a 60 FPS — guidate da frequenze pure, strumenti meditativi, canzoni MP3/WAV o antiche architetture 3D.*
+*Simulatore WebGL da 15.000 a 110.000 particelle che risolve onde stazionarie 3D e piastre di Chladni in tempo reale da frequenze pure, strumenti acustici, canzoni intere o architetture antiche.*
 
 </div>
 
@@ -23,9 +23,9 @@
 
 ## Cos'è
 
-**Psymatic Orbs** è un playground open-source di cimatica 3D su sfondo nero puro (`#000`), costruito con **React**, **TypeScript**, **Three.js (shader GLSL custom)** e **Web Audio API**.
+**Psymatic Orbs** è un playground open-source di cimatica 3D nel browser, costruito con **React**, **TypeScript**, **Three.js (shader GLSL custom)** e **Web Audio API**.
 
-Ogni particella si muove lungo il gradiente $-\nabla |W(p)|$ verso le superfici nodali ($W(p) \approx 0$) delle onde stazionarie 3D e viene contenuta analiticamente all'interno delle pareti della forma o del monumento scelto.
+Le particelle si spostano sulla GPU verso le zone nodali ($W(p) \approx 0$) delle onde stazionarie 3D e restano contenute all'interno delle pareti reali della forma o del monumento scelto.
 
 ---
 
@@ -39,7 +39,7 @@ Ogni particella si muove lungo il gradiente $-\nabla |W(p)|$ verso le superfici 
     </td>
     <td width="50%" align="center">
       <img src="docs/images/cymatics-plate.png" alt="Piastra Cimatica dall'Alto" />
-      <br /><sub><b>Piastra Cimatica dall'Alto</b> · Mandala reattivo alla musica</sub>
+      <br /><sub><b>Piastra Cimatica dall'Alto</b> · Pattern reattivo alla musica</sub>
     </td>
   </tr>
   <tr>
@@ -59,7 +59,7 @@ Ogni particella si muove lungo il gradiente $-\nabla |W(p)|$ verso le superfici 
     </td>
     <td width="50%" align="center">
       <img src="docs/images/tasti-morph.png" alt="Tasti & Morph Dock" />
-      <br /><sub><b>Tasti & Morph</b> · Tanpura / Campana Tibetana + Auto-Sweep</sub>
+      <br /><sub><b>Tasti & Morph</b> · Tastiera suonabile + Auto-Sweep</sub>
     </td>
   </tr>
   <tr>
@@ -70,44 +70,44 @@ Ogni particella si muove lungo il gradiente $-\nabla |W(p)|$ verso le superfici 
   </tr>
 </table>
 
-> È disponibile anche la clip `.mp4` completa del morphing in [`docs/images/preview-morph.mp4`](docs/images/preview-morph.mp4).
+> Video `.mp4` della trasformazione tra frequenze: [`docs/images/preview-morph.mp4`](docs/images/preview-morph.mp4).
 
 ---
 
-## Funzionalità Principali
+## Funzionalità
 
-### 1. Canzone → Orbs & Piastre Cimatiche (`Music Mode`)
-Inviare lo spettro grezzo di una canzone dentro una formula cimatica genera solo rumore caotico. Per questo il motore audio (`src/audio/audioEngine.ts`) estrae separatamente:
-- **Melodia / Pitch dominante** (interpolazione parabolica + smoothing temporale)
+### 1. Canzone -> Orbs & Piastre Cimatiche (`Music Mode`)
+Mandare lo spettro grezzo di una canzone dentro una formula cimatica produce solo confusione visiva. Per questo `src/audio/audioEngine.ts` estrae separatamente:
+- **Melodia / Pitch dominante** (interpolazione parabolica + smoothing)
 - **Armonia / Picco secondario**
-- **Sub-Bass & Beat / Kick detector** (`28–125 Hz`)
-- **Alti / Brillio** (`1.8–9 kHz`)
+- **Sub-Bass & Kick detector** (`28-125 Hz`)
+- **Alti / Brillio** (`1.8-9 kHz`)
 
-Puoi scegliere tra **1 Orb Unito** (melodia + armonia insieme) e **4 Orbs Divisi** (Griglia 2×2), oppure passare alla **Piastra Cimatica dall'Alto** (cerchio o quadrato). Supporta upload/drag-and-drop **MP3/WAV/OGG/FLAC**, **Microfono live** e **Demo Track** integrata.
+Puoi unire tutto in **1 Orb Unito**, dividere le bande in **4 Orbs Divisi** (Griglia 2x2), oppure passare alla **Piastra Cimatica dall'Alto** (cerchio o quadrato). Supporta drag-and-drop / caricamento **MP3/WAV/OGG/FLAC**, **Microfono live** e **Demo Track**.
 
-### 2. Strumenti Reali/Meditativi + Tasti & Morph Slider
-- **Il Timbro modella la Geometria**: cambiare strumento non cambia solo l'audio, ma invia i reali parziali armonici/inarmonici dello strumento nello shader (`bowl` `1×, 2.756×, 5.404×`, `tanpura` `1×, 1.5×, 2×, 3×`, `pluck` armoniche dispari, `pure` onda pura, ecc.), trasformando visivamente l'Orb e la Piastra!
-- **9 Strumenti sintetizzati**: `bowl` (Campana Tibetana), `tanpura` (bordone indiano stile meditativo/Bhagavad Gita con corde simpatiche), `handpan`, `bansuri` (flauto), `piano`, `pure`, `koto`, `synth`, `pluck`.
-- **Scale, Accordatura & Switch IT/EN**: switch istantaneo **IT / EN** in alto a destra, **A4 = 440 Hz / 432 Hz**, scale `Hirajoshi`, `Raga Bhairav`, `Raga Yaman`, `Pentatonic`, `Major`, `Minor`, `Dorian`, `Solfeggio`.
-- **Slider continuo + `Auto Sweep`**: guarda le figure trasformarsi lentamente frequenza dopo frequenza.
-- **Tasti suonabili (`[A]`–`[K]`)**: suona le note della scala direttamente da tastiera o mouse.
+### 2. Strumenti, Scale & Tasti (`Tasti & Morph`)
+- **Il timbro cambia la geometria**: ogni strumento invia i propri rapporti armonici nello shader (`pure` onda pura di default, `bowl` `1x, 2.756x, 5.404x`, `tanpura` `1x, 1.5x, 2x, 3x`, `pluck` armoniche dispari, ecc.), modificando la forma di Orb e Piastra.
+- **9 Strumenti sintetizzati**: `pure`, `bowl`, `tanpura`, `handpan`, `bansuri`, `piano`, `koto`, `synth`, `pluck`.
+- **Accordatura, Scale & IT/EN**: switch istantaneo **IT / EN**, **A4 = 440 Hz / 432 Hz**, scale `Hirajoshi`, `Raga Bhairav`, `Raga Yaman`, `Pentatonic`, `Major`, `Minor`, `Dorian`, `Solfeggio`.
+- **Slider continuo + `Auto Sweep`**: scorri da `20` a `1200 Hz` o lascia avanzare le frequenze in automatico.
+- **Tasti suonabili (`A`-`K`)**: suona le note direttamente da tastiera o mouse.
 
-### 3. Geometrie Base + Piramidi d'Egitto & Monumenti Antichi
+### 3. Geometrie Base, Piramidi d'Egitto & Monumenti Antichi
 - **Livello 1**: `Sphere (Orb)`, `Cube`, `Cylinder`, `Pyramid`, `Torus`, `Piastra Cimatica (Cerchio)`, `Piastra Cimatica (Quadrata)`.
-- **Livello 2**: `Piramide di Cheope`, `Piana di Giza (3 Piramidi)`, `Piramide Romboidale (Dahshur 54°27′→43°22′)`, `Piramide Rossa (Dahshur)`, `Piramide di Djoser (Saqqara)`, `Göbekli Tepe (Recinto D)`, `Newgrange`, `Kukulcán`, `Cupola / Pantheon`, `Merkaba`, `Stonehenge` + **upload `.glb / .gltf`**.
-- **Orb Interno**: puoi mantenere l'Orb sferico risonante *dentro* le camere della struttura scelta.
+- **Livello 2**: `Piramide di Cheope`, `Chefren · Studio di Malanga (SAR)`, `Piana di Giza (3 Piramidi)`, `Piramide Romboidale (Dahshur)`, `Piramide Rossa (Dahshur)`, `Piramide di Djoser (Saqqara)`, `Göbekli Tepe (Recinto D)`, `Newgrange`, `Kukulcán`, `Cupola / Pantheon`, `Merkaba`, `Stonehenge` + **caricamento `.glb / .gltf`**.
+- **Orb Interno**: mantiene un Orb sferico risonante dentro le camere della struttura scelta.
 
-### 4. Catalogo `Mysteries` + Centro Comando `Admin`
-- **38 Preset inclusi** divisi in *Monumenti & Egitto*, *Sostanze & Molecole*, *Cosmo & Natura* e *Onde Cerebrali*, ciascuno etichettato onestamente come **`Acustica Misurata`**, **`Fisica / Natura`** o **`Mappatura Simbolica`**.
-- **Centro Comando `Admin`** in alto a destra: aggiungi preset personalizzati salvati nel browser (`localStorage`) con **Esporta / Importa JSON**.
+### 4. Catalogo `Mysteries` + Pannello `Admin`
+- **40 Preset inclusi** divisi tra *Monumenti & Egitto*, *Sostanze & Molecole*, *Cosmo & Natura* e *Onde Cerebrali*, con indicazione trasparente tra **`Acustica Misurata`**, **`Fisica / Natura`** e **`Mappatura Simbolica`**.
+- **Pannello `Admin`**: crea i tuoi preset salvati nel browser (`localStorage`) con **Esporta / Importa JSON**.
 
 ---
 
-## Ambiti d'Uso
+## Cosa ci puoi fare
 
-1. **Meditazione, Respiro & Visual Anchoring**: fissare geometrie simmetriche lente (`6 Hz` Theta / `10 Hz` Alpha) accompagnate da Campana Tibetana o Tanpura offre un'ancora visiva immersiva per rilassamento e concentrazione.
-2. **Esplorazione di Musica, Fisica & Acustica**: rende visibili nodi stazionari, piastre di Chladni, armoniche, separazione tra melodia e armonia e confronto `440 Hz` vs `432 Hz`.
-3. **Visuals & Creatività**: registrazione diretta `.webm` con audio per musicisti e visual artist.
+1. **Esplorazione di Audio, Fisica & Acustica**: vedere dal vivo nodi stazionari, piastre di Chladni, armoniche, separazione tra melodia e armonia e confronto `440 Hz` vs `432 Hz`.
+2. **Ascolto & Paesaggi Sonori**: seguire frequenze lente o bordoni (`pure`, `tanpura`, `bowl`) abbinati a figure simmetriche in 3D.
+3. **Visuals & Registrazione**: registrare clip `.webm` con audio direttamente dalla barra in alto (`Record`).
 
 ---
 
@@ -128,5 +128,5 @@ Apri `http://localhost:5173/` nel browser.
 
 Distribuito sotto **[PolyForm Noncommercial License 1.0.0](LICENSE)** (`Copyright (c) 2026 WhiteRabbit-74`).
 
-- **Uso gratuito consentito (con attribuzione)**: studio personale, sperimentazione, ricerca, didattica e progetti hobbistici non commerciali, mantenendo obbligatoriamente la dicitura di attribuzione a **WhiteRabbit-74**.
-- **Uso commerciale vietato senza consenso**: per qualsiasi utilizzo commerciale o integrazione a scopo di lucro è obbligatorio contattare prima l'autore su [GitHub (`WhiteRabbit-74/Cymatihz`)](https://github.com/WhiteRabbit-74/Cymatihz) per ottenere una licenza commerciale separata.
+- **Uso gratuito consentito (con attribuzione)**: studio personale, sperimentazione, didattica e progetti hobbistici non commerciali, mantenendo l'attribuzione a **WhiteRabbit-74**.
+- **Uso commerciale vietato senza consenso**: qualsiasi uso commerciale o a scopo di lucro richiede autorizzazione scritta dell'autore tramite [GitHub (`WhiteRabbit-74/Cymatihz`)](https://github.com/WhiteRabbit-74/Cymatihz).
