@@ -65,9 +65,13 @@
     </td>
   </tr>
   <tr>
-    <td colspan="2" align="center">
-      <img src="docs/images/music-grid.png" alt="4-Orb Music Grid" width="75%" />
+    <td width="50%" align="center">
+      <img src="docs/images/music-grid.png" alt="4-Orb Music Grid" />
       <br /><sub><b>2×2 Music Grid (4 Orbs)</b> · Sub/Kick · Melody · Harmony · Highs</sub>
+    </td>
+    <td width="50%" align="center">
+      <img src="docs/images/fonti-sources.png" alt="Sources & Studies Modal" />
+      <br /><sub><b>Sources &amp; Studies Modal</b> · Research basis for all 40 presets</sub>
     </td>
   </tr>
 </table>

@@ -65,9 +65,13 @@
     </td>
   </tr>
   <tr>
-    <td colspan="2" align="center">
-      <img src="docs/images/music-grid.png" alt="Griglia 4 Orbs Musica" width="75%" />
+    <td width="50%" align="center">
+      <img src="docs/images/music-grid.png" alt="Griglia 4 Orbs Musica" />
       <br /><sub><b>Griglia 2×2 (4 Orbs)</b> · Sub/Kick · Melodia · Armonia · Alti</sub>
+    </td>
+    <td width="50%" align="center">
+      <img src="docs/images/fonti-sources.png" alt="Modal Fonti & Studi" />
+      <br /><sub><b>Modal Fonti &amp; Studi</b> · Tutte le 40 ricerche e note fisiche</sub>
     </td>
   </tr>
 </table>
