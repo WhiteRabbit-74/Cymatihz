@@ -735,7 +735,9 @@ export class CymaticsAudioEngine {
   }
 
   public sampleMusicFeatures(mode: MusicAnalysisMode, sensitivity: number): MusicFeatures {
-    if (!this.ctx || !this.analyser || this.sourceType === 'none') {
+    const isFilePaused = this.sourceType === 'file' && (!this.audioEl || this.audioEl.paused);
+    const isDemoStopped = this.sourceType === 'demo' && !this.demoPlaying;
+    if (!this.ctx || !this.analyser || this.sourceType === 'none' || isFilePaused || isDemoStopped) {
       return {
         active: false,
         dominantFreq: 117,

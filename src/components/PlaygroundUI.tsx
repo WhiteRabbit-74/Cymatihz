@@ -298,7 +298,7 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
   }, [showKeyboardDock, playableKeys, onTriggerKeyNote]);
 
   const activeFreqDisplay =
-    state.mode === 'music' && musicFeatures.active
+    musicFeatures.active
       ? `${formatNoteAndFreq(musicFeatures.dominantFreq, state.tuningHz)} · Harm ${Math.round(
           musicFeatures.harmonicFreq
         )} Hz`
@@ -505,15 +505,15 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
               : activeFreqDisplay}
           </span>
           <span style={{ fontSize: 12, color: 'rgba(255,255,255,0.5)' }}>
-            {state.mode === 'mysteries'
+            {musicFeatures.active
+              ? `♪ ${activeFreqDisplay} · ${shapeLabels[state.shape]}`
+              : state.mode === 'mysteries'
               ? `${activeMysteryCopy.subtitle} · ${shapeLabels[state.shape]}`
-              : state.mode === 'music' && musicFeatures.active
-              ? `${activeFreqDisplay} · ${shapeLabels[state.shape]}`
               : `${shapeLabels[state.shape]} · ${state.instrument} · A4 = ${state.tuningHz} Hz`}
           </span>
         </button>
 
-        {state.mode === 'music' && musicFeatures.active && (
+        {musicFeatures.active && (
           <div style={{ display: 'flex', gap: 8, marginTop: 8, alignItems: 'center' }}>
             {[
               { label: 'SUB', val: musicFeatures.subEnergy },
