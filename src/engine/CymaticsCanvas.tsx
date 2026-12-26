@@ -48,6 +48,7 @@ const SHAPE_TO_INDEX: Record<ContainerShape, number> = {
   step_pyramid: 16,
   merkaba: 17,
   megalith: 18,
+  khafre_malanga: 19,
 };
 
 const MIRROR_TO_INDEX: Record<MirrorMode, number> = {

@@ -17,6 +17,7 @@ export interface InnerOrbTransform {
 export function isLevel2Structure(shape: ContainerShape): boolean {
   return (
     shape === 'cheops' ||
+    shape === 'khafre_malanga' ||
     shape === 'giza_plateau' ||
     shape === 'bent_pyramid' ||
     shape === 'red_pyramid' ||
@@ -43,6 +44,8 @@ export function getInnerOrbTransform(shape: ContainerShape): InnerOrbTransform {
   switch (shape) {
     case 'cheops':
       return { position: [0, -0.08, 0.02], scale: 0.25 };
+    case 'khafre_malanga':
+      return { position: [0, -0.04, 0], scale: 0.22 };
     case 'giza_plateau':
       return { position: [0, -0.26, 0], scale: 0.17 };
     case 'bent_pyramid':
@@ -149,6 +152,8 @@ export function buildContainerSamples(
       return buildChladniPlateData('square', count);
     case 'cheops':
       return buildCheopsPyramidData(count);
+    case 'khafre_malanga':
+      return buildKhafreMalangaData(count);
     case 'giza_plateau':
       return buildGizaPlateauData(count);
     case 'bent_pyramid':
@@ -400,6 +405,100 @@ export function buildCheopsPyramidData(count: number): SampledGeometryData {
 }
 
 /**
+ * Khafre Pyramid & Subterranean Spiral Shafts / Chambers (Biondi & Malanga SAR Doppler Study)
+ */
+function buildKhafreMalangaData(count: number): SampledGeometryData {
+  const rand = mulberry32(4399 + count);
+  const positions = new Float32Array(count * 3);
+  const accentWeights = new Float32Array(count);
+
+  const baseY = -0.35;
+  const apexY = 0.78;
+  const baseHalf = 0.84;
+  const totalH = apexY - baseY;
+
+  const shafts: [number, number][] = [
+    [-0.28, -0.28],
+    [0.28, -0.28],
+    [-0.28, 0.28],
+    [0.28, 0.28],
+    [0.0, 0.0],
+  ];
+
+  for (let i = 0; i < count; i++) {
+    const roll = rand();
+    if (roll < 0.34) {
+      // Subterranean vertical spiral shafts below Khafre (y in [-1.05, -0.35])
+      const s = shafts[Math.floor(rand() * shafts.length)];
+      const t = rand();
+      const angle = t * Math.PI * 10.0 + (rand() * 2 - 1) * 0.35;
+      const rad = 0.04 + rand() * 0.05;
+      positions[i * 3] = s[0] + rad * Math.cos(angle);
+      positions[i * 3 + 1] = baseY - t * 0.68;
+      positions[i * 3 + 2] = s[1] + rad * Math.sin(angle);
+      accentWeights[i] = 0.95;
+    } else if (roll < 0.48) {
+      // Deep cubic subterranean chambers at the base of the shafts (y in [-1.15, -0.92])
+      positions[i * 3] = (rand() * 2 - 1) * 0.40;
+      positions[i * 3 + 1] = -1.14 + rand() * 0.22;
+      positions[i * 3 + 2] = (rand() * 2 - 1) * 0.40;
+      accentWeights[i] = 0.85;
+    } else {
+      // Khafre pyramid upper volume (53°10' slope)
+      const h = rand();
+      const y = apexY - Math.cbrt(h) * totalH;
+      const hs = ((apexY - y) / totalH) * baseHalf;
+      positions[i * 3] = (rand() * 2 - 1) * hs;
+      positions[i * 3 + 1] = y;
+      positions[i * 3 + 2] = (rand() * 2 - 1) * hs;
+      accentWeights[i] = y > 0.46 ? 0.65 : 0.2;
+    }
+  }
+
+  const outer: number[] = [];
+  pushPyramidWireframe(outer, 0, baseY, 0, baseHalf, totalH);
+  // Khafre smooth limestone cap ring near top
+  const capFrac = 0.74;
+  const capY = baseY + capFrac * totalH;
+  const capS = (1 - capFrac) * baseHalf;
+  outer.push(
+    -capS, capY, -capS, capS, capY, -capS,
+    capS, capY, -capS, capS, capY, capS,
+    capS, capY, capS, -capS, capY, capS,
+    -capS, capY, capS, -capS, capY, -capS
+  );
+  pushGroundGrid(outer, baseY, 1.75, 9);
+
+  const accent: number[] = [];
+  // Spiral coil wireframe inside each vertical subterranean shaft
+  for (const [sx, sz] of shafts) {
+    const segs = 44;
+    const r = 0.075;
+    for (let k = 0; k < segs; k++) {
+      const t0 = k / segs;
+      const t1 = (k + 1) / segs;
+      const a0 = t0 * Math.PI * 10.0;
+      const a1 = t1 * Math.PI * 10.0;
+      accent.push(
+        sx + r * Math.cos(a0), baseY - t0 * 0.68, sz + r * Math.sin(a0),
+        sx + r * Math.cos(a1), baseY - t1 * 0.68, sz + r * Math.sin(a1)
+      );
+    }
+    pushBoxLines(accent, sx, baseY - 0.34, sz, 0.14, 0.68, 0.14);
+  }
+  // Subterranean cubic chambers at the bottom
+  pushBoxLines(accent, 0, -1.03, 0, 0.84, 0.22, 0.84);
+  pushBoxLines(accent, 0, -0.18, 0, 0.22, 0.14, 0.22); // Belzoni chamber
+
+  return {
+    positions,
+    wireframePositions: new Float32Array(outer),
+    accentWireframePositions: new Float32Array(accent),
+    accentWeights,
+  };
+}
+
+/**
  * Full Giza Plateau: Khufu (Cheops), Khafre, Menkaure + Causeways + Sphinx
  */
 function buildGizaPlateauData(count: number): SampledGeometryData {
@@ -595,7 +694,7 @@ function buildDjoserSaqqaraData(count: number): SampledGeometryData {
       const span = 0.96 - tIdx * 0.13;
       positions[i * 3] = (rand() * 2 - 1) * span;
       positions[i * 3 + 1] = baseY + tIdx * tierH + rand() * tierH;
-      positions[i * 3 + 2] = (rand() * 2 - 1) * span;
+      positions[i * 3 + 2] = (rand() * 2 - 1) * (span * 0.91);
       accentWeights[i] = 0.25;
     }
   }
@@ -653,11 +752,11 @@ function buildGobekliTepeData(count: number): SampledGeometryData {
       positions[i * 3 + 2] = R * Math.sin(a) + (rand() * 2 - 1) * 0.08;
       accentWeights[i] = 0.65;
     } else {
-      // Acoustic cavity inside Enclosure D
+      // Acoustic cavity inside Enclosure D (bounded to perimeter stone wall height 0.56)
       const a = rand() * Math.PI * 2;
-      const r = Math.sqrt(rand()) * (R * 0.95);
+      const r = Math.sqrt(rand()) * (R * 0.92);
       positions[i * 3] = r * Math.cos(a);
-      positions[i * 3 + 1] = floorY + rand() * 0.86;
+      positions[i * 3 + 1] = floorY + rand() * 0.54;
       positions[i * 3 + 2] = r * Math.sin(a);
       accentWeights[i] = 0.2;
     }

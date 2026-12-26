@@ -98,9 +98,15 @@ export function App() {
     }, 2800);
   }, []);
 
-  // Smooth continuous frequency Auto-Sweep for watching cymatics patterns morph organically
+  // Smooth continuous frequency Auto-Sweep (only active in Freqs mode)
   useEffect(() => {
-    if (!isSweeping || state.mode === 'music') return;
+    if (state.mode !== 'freqs' && isSweeping) {
+      setIsSweeping(false);
+    }
+  }, [state.mode, isSweeping]);
+
+  useEffect(() => {
+    if (!isSweeping || state.mode !== 'freqs') return;
     let rafId = 0;
     let dir = 1;
     let lastTs = performance.now();
@@ -433,6 +439,7 @@ export function App() {
       'chladni_circle',
       'chladni_square',
       'cheops',
+      'khafre_malanga',
       'giza_plateau',
       'bent_pyramid',
       'red_pyramid',

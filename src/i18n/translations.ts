@@ -17,6 +17,7 @@ export const SHAPE_LABELS_I18N: Record<Language, Record<ContainerShape, string>>
     chladni_circle: 'Piastra Cimatica (Cerchio)',
     chladni_square: 'Piastra Cimatica (Quadrata)',
     cheops: 'Cheope (Khufu, Giza)',
+    khafre_malanga: 'Chefren · Studio di Malanga (SAR)',
     giza_plateau: 'Piana di Giza (3 Piramidi)',
     bent_pyramid: 'Piramide Romboidale (Dahshur)',
     red_pyramid: 'Piramide Rossa (Dahshur)',
@@ -38,6 +39,7 @@ export const SHAPE_LABELS_I18N: Record<Language, Record<ContainerShape, string>>
     chladni_circle: 'Chladni Plate (Circle)',
     chladni_square: 'Chladni Plate (Square)',
     cheops: 'Great Pyramid of Cheops',
+    khafre_malanga: 'Khafre · Malanga SAR Study',
     giza_plateau: 'Giza Plateau (3 Pyramids)',
     bent_pyramid: 'Bent Pyramid (Dahshur)',
     red_pyramid: 'Red Pyramid (Dahshur)',
@@ -116,6 +118,24 @@ export const MYSTERY_TEXT_EN: Record<
     subtitle: '117 Hz · Great Pyramid of Giza',
     description:
       'Acoustic standing-wave resonance inside the granite King’s Chamber (~117–121 Hz). The Inner Orb resonates directly inside the chamber.',
+  },
+  'studio-malanga-khafre': {
+    name: 'Malanga Study (Khafre SAR)',
+    subtitle: '117 Hz · Biondi & Malanga Doppler Tomography',
+    description:
+      '3D visualization of the Khafre Project (Corrado Malanga & Filippo Biondi) showing Khafre above and the 8 vertical spiral shafts & cubic chambers below.',
+  },
+  'malanga-spirals': {
+    name: 'Khafre · Subterranean Spirals (Malanga)',
+    subtitle: '7.83 Hz · Micro-vibration & Deep Chambers',
+    description:
+      'Low-frequency micro-vibration mode modeled across the spiral columns and subterranean chambers beneath Khafre.',
+  },
+  'laser-vibrometry-sphere': {
+    name: 'Laser Sphere / Acoustic Vibrometry',
+    subtitle: '110 Hz · Laser-Membrane Interference',
+    description:
+      'Standing-wave geometry corresponding to laser vibrometry and oscillating membrane light-projection experiments.',
   },
   'giza-complex': {
     name: 'Giza Plateau (3 Pyramids)',

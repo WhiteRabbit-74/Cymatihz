@@ -111,14 +111,11 @@ Switch seamlessly between **1 Unified Orb** (`Layers` — melody + harmony merge
 
 ---
 
-## Scientific Honesty & Real-World Applications
+## Practical Applications
 
-We deliberately avoid pseudoscientific claims:
-- **What this is NOT**: Speakers playing `528 Hz` or `188.27 Hz` (molar mass of DMT mapped symbolically to Hz) do **not** cure medical conditions, alter DNA, or induce pharmacological effects. Likewise, the 3D wave equations inside pyramids are **real-time artistic/mathematical standing-wave approximations**, not finite-element engineering solvers (FEM/FDTD).
-- **Where it genuinely helps**:
-  1. **Mindfulness, Breathwork & Focus**: Watching slow symmetric geometries (`6 Hz` Theta / `10 Hz` Alpha) paired with Singing Bowl / Tanpura drones or gentle binaural detuning serves as a calming visual anchor for stress reduction and meditation.
-  2. **Physics, Music & Acoustics Education**: Makes abstract concepts immediately visible — standing-wave nodes, Chladni plates, harmonic overtones, melody vs. harmony separation, and `440 Hz` vs `432 Hz` tuning.
-  3. **Creative Audio-Visuals & VJing**: Generate clean monochrome reactive visuals for music tracks and export `.webm` recordings directly from the browser.
+1. **Mindfulness, Breathwork & Visual Anchoring**: Watching slow symmetric geometries (`6 Hz` Theta / `10 Hz` Alpha) paired with Singing Bowl / Tanpura drones or gentle binaural detuning provides a calm visual anchor for stress reduction and focus.
+2. **Physics, Music & Acoustics Exploration**: Makes standing-wave nodes, Chladni plates, harmonic overtones, melody vs. harmony separation, and `440 Hz` vs `432 Hz` tuning directly visible.
+3. **Creative Audio-Visuals & VJing**: Generate clean monochrome reactive visuals for music tracks and export `.webm` recordings directly from the browser.
 
 ---
 

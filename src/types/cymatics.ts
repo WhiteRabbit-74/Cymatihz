@@ -9,6 +9,7 @@ export type ContainerShape =
   | 'chladni_circle'
   | 'chladni_square'
   | 'cheops'
+  | 'khafre_malanga'
   | 'giza_plateau'
   | 'bent_pyramid'
   | 'red_pyramid'
@@ -153,6 +154,7 @@ export const SHAPE_LABELS: Record<ContainerShape, string> = {
   chladni_circle: 'Piastra Cimatica (Cerchio)',
   chladni_square: 'Piastra Cimatica (Quadrata)',
   cheops: 'Cheope (Khufu, Giza)',
+  khafre_malanga: 'Chefren · Studio di Malanga (SAR)',
   giza_plateau: 'Piana di Giza (3 Piramidi)',
   bent_pyramid: 'Piramide Romboidale (Dahshur)',
   red_pyramid: 'Piramide Rossa (Dahshur)',

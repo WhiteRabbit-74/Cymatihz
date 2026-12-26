@@ -118,7 +118,8 @@ export const CYMATICS_VERTEX_SHADER = /* glsl */ `
       p.y = clamp(p.y, baseY, baseY + 6.0 * tierH);
       float tierIdx = clamp(floor((p.y - baseY) / tierH), 0.0, 5.0);
       float hs = 0.96 - tierIdx * 0.13;
-      p.xz = clamp(p.xz, vec2(-hs), vec2(hs));
+      p.x = clamp(p.x, -hs, hs);
+      p.z = clamp(p.z, -hs * 0.91, hs * 0.91);
       return p;
     }
     if (shapeType == 11) {
@@ -138,10 +139,11 @@ export const CYMATICS_VERTEX_SHADER = /* glsl */ `
       return p;
     }
     if (shapeType == 12) {
-      // Gobekli Tepe Enclosure D (floorY=-0.56, maxH=0.32, R=0.94)
-      p.y = clamp(p.y, -0.56, 0.32);
+      // Gobekli Tepe Enclosure D (outer wall up to y=0.0, central twin monoliths up to y=0.28)
       float r = length(p.xz);
       if (r > 0.94) p.xz *= (0.94 / r);
+      float maxH = (r < 0.36) ? 0.28 : 0.0;
+      p.y = clamp(p.y, -0.56, maxH);
       return p;
     }
     if (shapeType == 13) {
@@ -178,12 +180,12 @@ export const CYMATICS_VERTEX_SHADER = /* glsl */ `
       return p;
     }
     if (shapeType == 15) {
-      // Newgrange Mound & Passage (floorY=-0.48, R=0.94, moundH=0.58)
+      // Newgrange Mound & Passage (floorY=-0.48, R=0.94, moundH=0.66)
       float floorY = -0.48;
-      p.y = clamp(p.y, floorY, 0.22);
+      p.y = clamp(p.y, floorY, 0.18);
       float r = length(p.xz);
       if (r > 0.94) p.xz *= (0.94 / r);
-      float maxY = floorY + 0.68 * sqrt(max(0.0, 1.0 - min(1.0, (r * r) / (0.96 * 0.96))));
+      float maxY = floorY + 0.66 * sqrt(max(0.0, 1.0 - min(1.0, (r * r) / (0.96 * 0.96))));
       p.y = min(p.y, maxY);
       return p;
     }
@@ -198,9 +200,36 @@ export const CYMATICS_VERTEX_SHADER = /* glsl */ `
       return p;
     }
     if (shapeType == 17) {
-      // Merkaba: keep inside bounding sphere of the star tetrahedron
-      float r = length(p);
-      if (r > 0.96) p *= (0.96 / r);
+      // Merkaba: exact half-space projection onto union of TetA and TetB (s = 0.68)
+      float s = 0.68;
+      float invS3 = 0.57735027;
+      vec3 n0 = vec3(1.0, 1.0, -1.0) * invS3;
+      vec3 n1 = vec3(1.0, -1.0, 1.0) * invS3;
+      vec3 n2 = vec3(-1.0, 1.0, 1.0) * invS3;
+      vec3 n3 = vec3(-1.0, -1.0, -1.0) * invS3;
+      float off = s * invS3;
+
+      float maxA = max(max(dot(p, n0) - off, dot(p, n1) - off), max(dot(p, n2) - off, dot(p, n3) - off));
+      float maxB = max(max(dot(-p, n0) - off, dot(-p, n1) - off), max(dot(-p, n2) - off, dot(-p, n3) - off));
+      if (maxA <= 0.0 || maxB <= 0.0) return p;
+
+      if (maxA <= maxB) {
+        for (int k = 0; k < 2; k++) {
+          float d0 = dot(p, n0) - off; if (d0 > 0.0) p -= n0 * d0;
+          float d1 = dot(p, n1) - off; if (d1 > 0.0) p -= n1 * d1;
+          float d2 = dot(p, n2) - off; if (d2 > 0.0) p -= n2 * d2;
+          float d3 = dot(p, n3) - off; if (d3 > 0.0) p -= n3 * d3;
+        }
+      } else {
+        vec3 q = -p;
+        for (int k = 0; k < 2; k++) {
+          float d0 = dot(q, n0) - off; if (d0 > 0.0) q -= n0 * d0;
+          float d1 = dot(q, n1) - off; if (d1 > 0.0) q -= n1 * d1;
+          float d2 = dot(q, n2) - off; if (d2 > 0.0) q -= n2 * d2;
+          float d3 = dot(q, n3) - off; if (d3 > 0.0) q -= n3 * d3;
+        }
+        p = -q;
+      }
       return p;
     }
     if (shapeType == 18) {
@@ -208,6 +237,20 @@ export const CYMATICS_VERTEX_SHADER = /* glsl */ `
       p.y = clamp(p.y, -0.56, 0.36);
       float r = length(p.xz);
       if (r > 0.94) p.xz *= (0.94 / r);
+      return p;
+    }
+    if (shapeType == 19) {
+      // Khafre (Malanga SAR Study): pyramid above baseY=-0.35, spiral shafts & chambers below
+      float baseY = -0.35;
+      float apexY = 0.78;
+      if (p.y < baseY) {
+        p.y = clamp(p.y, -1.14, baseY);
+        p.xz = clamp(p.xz, vec2(-0.42), vec2(0.42));
+        return p;
+      }
+      p.y = clamp(p.y, baseY, apexY);
+      float hs = max(0.005, ((apexY - p.y) / (apexY - baseY)) * 0.84);
+      p.xz = clamp(p.xz, vec2(-hs), vec2(hs));
       return p;
     }
     // Custom GLB (6)

@@ -108,6 +108,7 @@ const LEVEL1_SHAPES: ContainerShape[] = [
 
 const LEVEL2_EGYPT_SHAPES: ContainerShape[] = [
   'cheops',
+  'khafre_malanga',
   'giza_plateau',
   'bent_pyramid',
   'red_pyramid',
@@ -1851,6 +1852,7 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
             <Circle size={17} />
           ) : state.shape.includes('pyramid') ||
             state.shape === 'cheops' ||
+            state.shape === 'khafre_malanga' ||
             state.shape === 'giza_plateau' ||
             state.shape === 'djoser_saqqara' ? (
             <Pyramid size={17} />

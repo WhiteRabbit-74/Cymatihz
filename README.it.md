@@ -103,13 +103,11 @@ Puoi scegliere tra **1 Orb Unito** (melodia + armonia insieme) e **4 Orbs Divisi
 
 ---
 
-## Onestà Scientifica & Utilità Reale
+## Ambiti d'Uso
 
-* **Cosa NON fa**: nessun suono da altoparlante "cura" malattie o riprogramma il DNA, e frequenze come `188.27 Hz` (massa molare della DMT) o `323.44 Hz` (LSD) sono **mappature simboliche/artistiche**, non effetti farmacologici. Le onde dentro le piramidi sono **visualizzazioni matematiche in tempo reale**, non simulazioni ingegneristiche FEM.
-* **Dove aiuta davvero le persone**:
-  1. **Meditazione, respiro e gestione dello stress**: fissare una geometria simmetrica lenta (`6 Hz` Theta / `10 Hz` Alpha) con suoni di Campana Tibetana o Tanpura è un ottimo supporto visivo (*visual anchor* / mindfulness).
-  2. **Didattica su Musica, Fisica e Acustica**: rende visibili nodi, armoniche, differenza tra melodia e armonia e standard `440 Hz` vs `432 Hz`.
-  3. **Visuals & Creatività**: registrazione diretta `.webm` con audio per musicisti e visual artist.
+1. **Meditazione, Respiro & Visual Anchoring**: fissare geometrie simmetriche lente (`6 Hz` Theta / `10 Hz` Alpha) accompagnate da Campana Tibetana o Tanpura offre un'ancora visiva immersiva per rilassamento e concentrazione.
+2. **Esplorazione di Musica, Fisica & Acustica**: rende visibili nodi stazionari, piastre di Chladni, armoniche, separazione tra melodia e armonia e confronto `440 Hz` vs `432 Hz`.
+3. **Visuals & Creatività**: registrazione diretta `.webm` con audio per musicisti e visual artist.
 
 ---
 

@@ -50,6 +50,39 @@ export const MYSTERY_PRESETS: MysteryPreset[] = [
       'Risonanza acustica nella Camera del Re (~117–121 Hz dovuta alle dimensioni della stanza in granito). L’Orb interno risuona dentro la camera.',
   },
   {
+    id: 'studio-malanga-khafre',
+    category: 'monuments',
+    evidenceType: 'symbolic',
+    name: 'Studio di Malanga (Khafre SAR)',
+    subtitle: '117 Hz · Tomografia Doppler Biondi & Malanga',
+    freqHz: 117,
+    recommendedShape: 'khafre_malanga',
+    description:
+      'Modello 3D del Khafre Project (Corrado Malanga & Filippo Biondi): Piramide di Chefren con gli 8 pozzi verticali a spirale e le camere cubiche sotterranee.',
+  },
+  {
+    id: 'malanga-spirals',
+    category: 'monuments',
+    evidenceType: 'symbolic',
+    name: 'Khafre · Spirali & Camere Cubiche (Malanga)',
+    subtitle: '7.83 Hz · Micro-vibrazioni & Pozzi Sotterranei',
+    freqHz: 7.83,
+    recommendedShape: 'khafre_malanga',
+    description:
+      'Modo a bassa frequenza sulle micro-vibrazioni sismiche/Doppler lungo le colonne a spirale e le camere sotterranee sotto Chefren.',
+  },
+  {
+    id: 'laser-vibrometry-sphere',
+    category: 'cosmos',
+    evidenceType: 'physics',
+    name: 'Sfera Laser / Vibrometria Acustica',
+    subtitle: '110 Hz · Interferenza Laser su Membrana',
+    freqHz: 110,
+    recommendedShape: 'sphere',
+    description:
+      'Figure nodali corrispondenti agli esperimenti di vibrometria laser e proiezione su membrana oscillante.',
+  },
+  {
     id: 'giza-complex',
     category: 'monuments',
     evidenceType: 'measured',
@@ -619,6 +652,7 @@ const VALID_SHAPES = new Set([
   'chladni_circle',
   'chladni_square',
   'cheops',
+  'khafre_malanga',
   'giza_plateau',
   'bent_pyramid',
   'red_pyramid',
