@@ -148,9 +148,9 @@ export const MYSTERY_SOURCES: Record<string, MysterySourceEntry> = {
     findingEn:
       'Acoustic testing inside the subterranean limestone Oracle Room identified strong double resonances at ~70 Hz and ~110–114 Hz with sustained low-frequency decay.',
     appNoteIt:
-      'Frequenza fedele (114 Hz); nota onesta: al momento usa la geometria a cupola (Pantheon) non essendoci ancora una mesh dedicata per l’Ipogeo.',
+      'Frequenza fedele (114 Hz) su geometria dedicata alle tre camere ovoidali ipogee (Sala Principale, Camera dell’Oracolo con nicchia curva e Sancta Sanctorum) accoppiata a FDTD e riverbero calcareo.',
     appNoteEn:
-      'Accurate measured frequency (114 Hz); note: currently uses the Dome template as Ħal Saflieni does not yet have its own 3D mesh.',
+      'Accurate 114 Hz frequency mapped inside dedicated subterranean chambers (Main Hall, vaulted Oracle Room with curved niche resonator, and Holy of Holies) coupled to 3D FDTD & limestone reverb.',
   },
   'hypogeum-low': {
     citation: 'Ħal Saflieni Archaeoacoustics Surveys — Low Sub Peak (~70 Hz)',
@@ -161,9 +161,9 @@ export const MYSTERY_SOURCES: Record<string, MysterySourceEntry> = {
     findingEn:
       'Secondary grave acoustic resonance peak measured near ~70 Hz when excited by low male vocalizations or frame drums.',
     appNoteIt:
-      'Frequenza fedele (70 Hz) sulla stessa geometria a cupola.',
+      'Frequenza fedele (70 Hz) dentro le stesse camere rupestri dell’Ipogeo con calcolo d’onda stazionaria FDTD dedicata.',
     appNoteEn:
-      'Accurate 70 Hz measured peak mapped on the dome cavity.',
+      'Accurate 70 Hz measured peak simulated inside the dedicated Hypogeum chambers with 3D FDTD cavity reflection.',
   },
   stonehenge: {
     citation: 'Prof. Trevor Cox, University of Salford (2020) — Applied Acoustics',

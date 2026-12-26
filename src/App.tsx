@@ -12,7 +12,12 @@ import {
 } from './audio/musicTheory';
 import { PlaygroundUI } from './components/PlaygroundUI';
 import { CymaticsCanvas } from './engine/CymaticsCanvas';
-import { SampledGeometryData, loadAndSampleGLB } from './engine/meshSampler';
+import {
+  ParsedGlbMesh,
+  SampledGeometryData,
+  parseAndVoxelizeGLB,
+  sampleParsedGlbPoints,
+} from './engine/meshSampler';
 import {
   ChordName,
   ContainerShape,
@@ -46,7 +51,9 @@ export function App() {
   const [state, setState] = useState<CymaticsState>(() => {
     let savedLang: 'it' | 'en' = 'it';
     try {
-      const stored = window.localStorage.getItem('psymatic_orbs_lang_v1');
+      const stored =
+        window.localStorage.getItem('cymatihz_lang_v1') ??
+        window.localStorage.getItem('psymatic_orbs_lang_v1');
       if (stored === 'en' || stored === 'it') savedLang = stored;
     } catch {
       // ignore
@@ -60,7 +67,7 @@ export function App() {
 
   useEffect(() => {
     try {
-      window.localStorage.setItem('psymatic_orbs_lang_v1', state.language);
+      window.localStorage.setItem('cymatihz_lang_v1', state.language);
     } catch {
       // ignore
     }
@@ -84,8 +91,11 @@ export function App() {
   const [isTrackPlaying, setIsTrackPlaying] = useState(false);
   const [trackProgress, setTrackProgress] = useState({ current: 0, duration: 0 });
 
-  const [customGlbFile, setCustomGlbFile] = useState<File | null>(null);
-  const [customGlbData, setCustomGlbData] = useState<SampledGeometryData | null>(null);
+  const [customGlbParsed, setCustomGlbParsed] = useState<ParsedGlbMesh | null>(null);
+  const customGlbData: SampledGeometryData | null = useMemo(
+    () => (customGlbParsed ? sampleParsedGlbPoints(customGlbParsed, GRAINS_COUNT_MAP[state.grains]) : null),
+    [customGlbParsed, state.grains]
+  );
   const [loadedGlbName, setLoadedGlbName] = useState<string | null>(null);
 
   const [isRecording, setIsRecording] = useState(false);
@@ -149,11 +159,7 @@ export function App() {
   );
 
   useEffect(() => {
-    const isMusicPlaybackRunning =
-      musicSource === 'demo' ||
-      musicSource === 'mic' ||
-      (musicSource === 'file' && isTrackPlaying);
-    const shouldPlaySynth = state.soundOn && state.mode !== 'music' && !isMusicPlaybackRunning;
+    const shouldPlaySynth = state.soundOn && state.mode !== 'music' && musicSource === 'none';
     const freqs =
       state.mode === 'mysteries'
         ? [state.freqHz]
@@ -193,21 +199,6 @@ export function App() {
       window.history.replaceState(null, '', hash);
     }
   }, [state]);
-
-  useEffect(() => {
-    if (!customGlbFile || state.shape !== 'custom_glb') return;
-    let cancelled = false;
-    loadAndSampleGLB(customGlbFile, GRAINS_COUNT_MAP[state.grains])
-      .then((data) => {
-        if (!cancelled) setCustomGlbData(data);
-      })
-      .catch((err) => {
-        if (!cancelled) showToast(`Errore modello 3D: ${String(err)}`);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [customGlbFile, state.grains, state.shape, showToast]);
 
   useEffect(() => {
     if (musicSource !== 'file') return;
@@ -335,6 +326,7 @@ export function App() {
     if (audioEngine.isDemoPlaying()) {
       audioEngine.stopDemo();
       setMusicSource('none');
+      setMusicFeatures(INITIAL_MUSIC_FEATURES);
       showToast('Demo fermata');
     } else {
       audioEngine.startDemoTrack();
@@ -349,6 +341,7 @@ export function App() {
     if (musicSource === 'mic') {
       audioEngine.stopMic();
       setMusicSource('none');
+      setMusicFeatures(INITIAL_MUSIC_FEATURES);
       showToast('Microfono disattivato');
       return;
     }
@@ -397,18 +390,17 @@ export function App() {
   const handleUploadGlb = useCallback(
     async (file: File) => {
       try {
-        showToast(`Caricamento ${file.name}…`);
-        const sampled = await loadAndSampleGLB(file, GRAINS_COUNT_MAP[state.grains]);
-        setCustomGlbFile(file);
-        setCustomGlbData(sampled);
+        showToast(`Caricamento e voxelizzazione 3D: ${file.name}…`);
+        const parsed = await parseAndVoxelizeGLB(file);
+        setCustomGlbParsed(parsed);
         setLoadedGlbName(file.name);
         setState((p) => ({ ...p, shape: 'custom_glb', showWireframe: true }));
-        showToast(`Modello 3D pronto: ${file.name}`);
+        showToast(`Modello 3D pronto (FDTD & SDF attivi): ${file.name}`);
       } catch (err) {
         showToast(`Errore caricamento .glb: ${String(err)}`);
       }
     },
-    [state.grains, showToast]
+    [showToast]
   );
 
   const handleToggleRecord = useCallback(() => {
@@ -474,6 +466,7 @@ export function App() {
       'newgrange',
       'step_pyramid',
       'dome_temple',
+      'hypogeum',
       'merkaba',
       'megalith',
     ];

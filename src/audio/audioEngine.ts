@@ -152,6 +152,12 @@ export class CymaticsAudioEngine {
         dampingAlpha = 0.22; // marble/concrete rotunda, open oculus HF air absorption
         modalHz = 64;
         break;
+      case 'hypogeum':
+        duration = 2.6;
+        decay = 2.0;
+        dampingAlpha = 0.17; // carved coralline limestone chambers + resonant Oracle Niche
+        modalHz = 114;
+        break;
       case 'newgrange':
         duration = 1.6;
         decay = 2.4;

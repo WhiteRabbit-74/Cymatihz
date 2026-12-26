@@ -6,6 +6,17 @@ export interface SampledGeometryData {
   wireframePositions: Float32Array;
   accentWireframePositions: Float32Array;
   accentWeights: Float32Array;
+  customVoxelWalls32?: Uint8Array;
+  customSdfAtlas32?: Uint8Array;
+}
+
+export interface ParsedGlbMesh {
+  wireframePositions: Float32Array;
+  triangles: { a: THREE.Vector3; b: THREE.Vector3; c: THREE.Vector3; normal: THREE.Vector3; area: number }[];
+  cdf: Float32Array;
+  customVoxelWalls32: Uint8Array;
+  customSdfAtlas32: Uint8Array;
+  interiorCoords: Float32Array;
 }
 
 export interface InnerOrbTransform {
@@ -25,6 +36,7 @@ export function isLevel2Structure(shape: ContainerShape): boolean {
     shape === 'newgrange' ||
     shape === 'step_pyramid' ||
     shape === 'dome_temple' ||
+    shape === 'hypogeum' ||
     shape === 'merkaba' ||
     shape === 'megalith' ||
     shape === 'custom_glb'
@@ -61,6 +73,8 @@ export function getInnerOrbTransform(shape: ContainerShape): InnerOrbTransform {
       return { position: [0, -0.22, 0], scale: 0.26 };
     case 'dome_temple':
       return { position: [0, -0.14, 0], scale: 0.38 };
+    case 'hypogeum':
+      return { position: [-0.22, -0.08, 0.04], scale: 0.22 };
     case 'merkaba':
       return { position: [0, 0, 0], scale: 0.32 };
     case 'megalith':
@@ -169,6 +183,8 @@ export function buildContainerSamples(
       return buildStepPyramidData(count);
     case 'dome_temple':
       return buildDomeTempleData(count);
+    case 'hypogeum':
+      return buildHypogeumData(count);
     case 'merkaba':
       return buildMerkabaData(count);
     case 'megalith':
@@ -531,10 +547,12 @@ function buildGizaPlateauData(count: number): SampledGeometryData {
   pushGroundGrid(outer, baseY, 2.2, 11);
 
   const accent: number[] = [];
-  // Causeways & Sphinx outline east of Khafre
+  // Causeways + Sphinx silhouette (outstretched forepaws, crouching body, chest & royal nemes headdress) east of Khafre
   accent.push(0.0, baseY + 0.01, 0.52, 0.0, baseY + 0.01, 1.35);
   accent.push(-0.72, baseY + 0.01, -0.14, -0.25, baseY + 0.01, 0.95);
-  pushBoxLines(accent, -0.22, baseY + 0.06, 1.02, 0.14, 0.12, 0.32); // Sphinx monument box
+  pushBoxLines(accent, -0.22, baseY + 0.045, 0.98, 0.12, 0.09, 0.24); // crouching lion body
+  pushBoxLines(accent, -0.22, baseY + 0.02, 1.15, 0.11, 0.035, 0.12); // outstretched forepaws
+  pushBoxLines(accent, -0.22, baseY + 0.11, 1.07, 0.085, 0.085, 0.08); // royal head & nemes
   pushBoxLines(accent, 0, baseY + 0.22, 0, 0.13, 0.09, 0.18); // King's chamber inside Khufu
 
   return {
@@ -874,29 +892,29 @@ function buildNewgrangeData(count: number): SampledGeometryData {
 }
 
 /**
- * Mesoamerican Step Pyramid (Chichen Itza / Kukulcan)
+ * Mesoamerican Step Pyramid (Chichén Itzá / Kukulcán): 9 stepped limestone terraces + top sanctuary + 4 axial staircases
  */
 function buildStepPyramidData(count: number): SampledGeometryData {
   const rand = mulberry32(5511 + count);
   const positions = new Float32Array(count * 3);
   const accentWeights = new Float32Array(count);
 
-  const tiers = 5;
-  const baseY = -0.60;
-  const tierH = 0.20;
+  const tiers = 9;
+  const baseY = -0.64;
+  const tierH = 0.12; // total height = 1.08 (apex +0.44)
 
   for (let i = 0; i < count; i++) {
     const tIdx = Math.floor(rand() * tiers);
-    const span = 0.95 - tIdx * 0.145;
+    const span = 0.94 - tIdx * 0.092;
     positions[i * 3] = (rand() * 2 - 1) * span;
     positions[i * 3 + 1] = baseY + tIdx * tierH + rand() * tierH;
     positions[i * 3 + 2] = (rand() * 2 - 1) * span;
-    accentWeights[i] = tIdx >= 3 ? 0.65 : 0.15;
+    accentWeights[i] = tIdx >= 6 ? 0.65 : 0.18;
   }
 
   const outer: number[] = [];
   for (let t = 0; t < tiers; t++) {
-    const s = (0.96 - t * 0.145) * 2.0;
+    const s = (0.95 - t * 0.092) * 2.0;
     const cy = baseY + (t + 0.5) * tierH;
     pushBoxLines(outer, 0, cy, 0, s, tierH, s);
   }
@@ -904,9 +922,125 @@ function buildStepPyramidData(count: number): SampledGeometryData {
 
   const accent: number[] = [];
   const topY = baseY + tiers * tierH;
-  pushBoxLines(accent, 0, topY + 0.11, 0, 0.40, 0.22, 0.40);
-  accent.push(0, baseY, 1.0, 0, topY, 0.20, 0, baseY, -1.0, 0, topY, -0.20);
-  accent.push(1.0, baseY, 0, 0.20, topY, 0, -1.0, baseY, 0, -0.20, topY, 0);
+  pushBoxLines(accent, 0, topY + 0.09, 0, 0.30, 0.18, 0.30);
+  // Four 91-step staircases with side alfardas/balustrades producing Bragg chirp
+  for (const [dx, dz] of [[0, 1], [0, -1], [1, 0], [-1, 0]] as const) {
+    const px = dz * 0.075;
+    const pz = dx * 0.075;
+    accent.push(
+      dx * 0.98 + px, baseY, dz * 0.98 + pz, dx * 0.16 + px, topY, dz * 0.16 + pz,
+      dx * 0.98 - px, baseY, dz * 0.98 - pz, dx * 0.16 - px, topY, dz * 0.16 - pz
+    );
+  }
+
+  return {
+    positions,
+    wireframePositions: new Float32Array(outer),
+    accentWireframePositions: new Float32Array(accent),
+    accentWeights,
+  };
+}
+
+/**
+ * Ħal Saflieni Hypogeum (Malta, c. 3600–2500 BCE):
+ * Subterranean carved limestone vaults — Main Hall, resonant Oracle Room + curved niche, Holy of Holies
+ */
+function buildHypogeumData(count: number): SampledGeometryData {
+  const rand = mulberry32(6811 + count);
+  const positions = new Float32Array(count * 3);
+  const accentWeights = new Float32Array(count);
+
+  const floorY = -0.36;
+
+  for (let i = 0; i < count; i++) {
+    const zone = rand();
+    if (zone < 0.42) {
+      // Main Oval Limestone Hall centered around (0.28, y, 0.0)
+      const a = rand() * Math.PI * 2;
+      const r = Math.cbrt(rand());
+      const yNorm = rand();
+      const domeShrink = Math.sqrt(Math.max(0.08, 1 - yNorm * yNorm * 0.72));
+      positions[i * 3] = 0.28 + Math.cos(a) * r * 0.46 * domeShrink;
+      positions[i * 3 + 1] = floorY + yNorm * 0.56;
+      positions[i * 3 + 2] = Math.sin(a) * r * 0.36 * domeShrink;
+      accentWeights[i] = 0.35;
+    } else if (zone < 0.80) {
+      // Oracle Room & acoustic ceiling vault around (-0.28, y, 0.04)
+      const a = rand() * Math.PI * 2;
+      const r = Math.cbrt(rand());
+      const yNorm = rand();
+      const domeShrink = Math.sqrt(Math.max(0.1, 1 - yNorm * yNorm * 0.68));
+      positions[i * 3] = -0.28 + Math.cos(a) * r * 0.38 * domeShrink;
+      positions[i * 3 + 1] = floorY + 0.03 + yNorm * 0.48;
+      positions[i * 3 + 2] = 0.04 + Math.sin(a) * r * 0.30 * domeShrink;
+      accentWeights[i] = 0.85;
+    } else {
+      // Connecting Holy of Holies passage & Oracle curved resonator niche (-0.72)
+      positions[i * 3] = -0.74 + rand() * 0.56;
+      positions[i * 3 + 1] = floorY + 0.06 + rand() * 0.28;
+      positions[i * 3 + 2] = (rand() * 2 - 1) * 0.14;
+      accentWeights[i] = 1.0;
+    }
+  }
+
+  const pushEllipsoidChamber = (
+    arr: number[],
+    cx: number,
+    baseY: number,
+    cz: number,
+    rx: number,
+    ry: number,
+    rz: number
+  ) => {
+    const ribs = 12;
+    const segs = 10;
+    for (let r = 0; r < ribs; r++) {
+      const a = (r / ribs) * Math.PI * 2;
+      for (let s = 0; s < segs; s++) {
+        const p0 = (s / segs) * (Math.PI * 0.5);
+        const p1 = ((s + 1) / segs) * (Math.PI * 0.5);
+        arr.push(
+          cx + Math.cos(a) * Math.cos(p0) * rx, baseY + Math.sin(p0) * ry, cz + Math.sin(a) * Math.cos(p0) * rz,
+          cx + Math.cos(a) * Math.cos(p1) * rx, baseY + Math.sin(p1) * ry, cz + Math.sin(a) * Math.cos(p1) * rz
+        );
+      }
+    }
+    const ringSegs = 40;
+    for (const frac of [0, 0.42]) {
+      const scale = Math.cos(frac * Math.PI * 0.5);
+      const yy = baseY + Math.sin(frac * Math.PI * 0.5) * ry;
+      for (let i = 0; i < ringSegs; i++) {
+        const a0 = (i / ringSegs) * Math.PI * 2;
+        const a1 = ((i + 1) / ringSegs) * Math.PI * 2;
+        arr.push(
+          cx + Math.cos(a0) * rx * scale, yy, cz + Math.sin(a0) * rz * scale,
+          cx + Math.cos(a1) * rx * scale, yy, cz + Math.sin(a1) * rz * scale
+        );
+      }
+    }
+  };
+
+  const outer: number[] = [];
+  pushEllipsoidChamber(outer, 0.28, floorY, 0.0, 0.48, 0.58, 0.38); // Main Hall
+  pushEllipsoidChamber(outer, -0.28, floorY + 0.02, 0.04, 0.40, 0.50, 0.32); // Oracle Room
+  pushGroundGrid(outer, floorY, 1.55, 7);
+
+  const accent: number[] = [];
+  // Oracle curved resonator niche (-0.68) + Holy of Holies trilithon doorway + Red Ochre ceiling spiral cue
+  pushBoxLines(accent, -0.68, floorY + 0.19, 0.04, 0.24, 0.28, 0.22);
+  pushBoxLines(accent, 0.0, floorY + 0.18, 0.02, 0.12, 0.32, 0.22); // Connecting corridor threshold
+  for (let s = 0; s < 28; s++) {
+    const t0 = s / 28;
+    const t1 = (s + 1) / 28;
+    const r0 = 0.03 + t0 * 0.16;
+    const r1 = 0.03 + t1 * 0.16;
+    const a0 = t0 * Math.PI * 6;
+    const a1 = t1 * Math.PI * 6;
+    accent.push(
+      -0.28 + r0 * Math.cos(a0), floorY + 0.46, 0.04 + r0 * Math.sin(a0),
+      -0.28 + r1 * Math.cos(a1), floorY + 0.46, 0.04 + r1 * Math.sin(a1)
+    );
+  }
 
   return {
     positions,
@@ -1111,13 +1245,286 @@ function buildMegalithData(count: number): SampledGeometryData {
   };
 }
 
+function pointToTriangleDistSq(
+  px: number,
+  py: number,
+  pz: number,
+  a: THREE.Vector3,
+  b: THREE.Vector3,
+  c: THREE.Vector3
+): number {
+  const abx = b.x - a.x, aby = b.y - a.y, abz = b.z - a.z;
+  const acx = c.x - a.x, acy = c.y - a.y, acz = c.z - a.z;
+  const apx = px - a.x, apy = py - a.y, apz = pz - a.z;
+
+  const d1 = abx * apx + aby * apy + abz * apz;
+  const d2 = acx * apx + acy * apy + acz * apz;
+  if (d1 <= 0 && d2 <= 0) return apx * apx + apy * apy + apz * apz;
+
+  const bpx = px - b.x, bpy = py - b.y, bpz = pz - b.z;
+  const d3 = abx * bpx + aby * bpy + abz * bpz;
+  const d4 = acx * bpx + acy * bpy + acz * bpz;
+  if (d3 >= 0 && d4 <= d3) return bpx * bpx + bpy * bpy + bpz * bpz;
+
+  const vc = d1 * d4 - d3 * d2;
+  if (vc <= 0 && d1 >= 0 && d3 <= 0) {
+    const v = d1 / (d1 - d3);
+    const dx = a.x + abx * v - px, dy = a.y + aby * v - py, dz = a.z + abz * v - pz;
+    return dx * dx + dy * dy + dz * dz;
+  }
+
+  const cpx = px - c.x, cpy = py - c.y, cpz = pz - c.z;
+  const d5 = abx * cpx + aby * cpy + abz * cpz;
+  const d6 = acx * cpx + acy * cpy + acz * cpz;
+  if (d6 >= 0 && d5 <= d6) return cpx * cpx + cpy * cpy + cpz * cpz;
+
+  const vb = d5 * d2 - d1 * d6;
+  if (vb <= 0 && d2 >= 0 && d6 <= 0) {
+    const w = d2 / (d2 - d6);
+    const dx = a.x + acx * w - px, dy = a.y + acy * w - py, dz = a.z + acz * w - pz;
+    return dx * dx + dy * dy + dz * dz;
+  }
+
+  const va = d3 * d6 - d5 * d4;
+  if (va <= 0 && d4 - d3 >= 0 && d5 - d6 >= 0) {
+    const w = (d4 - d3) / (d4 - d3 + (d5 - d6));
+    const dx = b.x + (c.x - b.x) * w - px, dy = b.y + (c.y - b.y) * w - py, dz = b.z + (c.z - b.z) * w - pz;
+    return dx * dx + dy * dy + dz * dz;
+  }
+
+  const denom = 1.0 / (va + vb + vc);
+  const v = vb * denom;
+  const w = vc * denom;
+  const dx = a.x + abx * v + acx * w - px;
+  const dy = a.y + aby * v + acy * w - py;
+  const dz = a.z + abz * v + acz * w - pz;
+  return dx * dx + dy * dy + dz * dz;
+}
+
 /**
- * Custom .glb / .gltf Loader
+ * Voxelize arbitrary .glb triangles on a 32³ domain ([-1.2, 1.2]³) + 6-neighbor exterior flood fill
+ * + 3D Chamfer distance transform so FDTD walls and GLSL clamping stay faithfully inside the loaded mesh.
  */
-export async function loadAndSampleGLB(
-  file: File,
-  count: number
-): Promise<SampledGeometryData> {
+function buildGlbVoxelField(
+  triangles: { a: THREE.Vector3; b: THREE.Vector3; c: THREE.Vector3; normal: THREE.Vector3; area: number }[]
+): { customVoxelWalls32: Uint8Array; customSdfAtlas32: Uint8Array; interiorCoords: Float32Array } {
+  const N = 32;
+  const total = N * N * N;
+  const voxelStep = 2.4 / (N - 1);
+  const minDistSq = new Float32Array(total).fill(1e6);
+
+  // Coarse 8x8x8 spatial index over triangles for fast voxelization
+  const C = 8;
+  const buckets: number[][] = Array.from({ length: C * C * C }, () => []);
+  const stride = Math.max(1, Math.floor(triangles.length / 4500));
+  const worldToCoarse = (v: number) => Math.max(0, Math.min(C - 1, Math.floor(((v + 1.2) / 2.4) * C)));
+
+  for (let ti = 0; ti < triangles.length; ti += stride) {
+    const tri = triangles[ti];
+    const minX = Math.min(tri.a.x, tri.b.x, tri.c.x) - voxelStep * 2;
+    const maxX = Math.max(tri.a.x, tri.b.x, tri.c.x) + voxelStep * 2;
+    const minY = Math.min(tri.a.y, tri.b.y, tri.c.y) - voxelStep * 2;
+    const maxY = Math.max(tri.a.y, tri.b.y, tri.c.y) + voxelStep * 2;
+    const minZ = Math.min(tri.a.z, tri.b.z, tri.c.z) - voxelStep * 2;
+    const maxZ = Math.max(tri.a.z, tri.b.z, tri.c.z) + voxelStep * 2;
+    const cx0 = worldToCoarse(minX), cx1 = worldToCoarse(maxX);
+    const cy0 = worldToCoarse(minY), cy1 = worldToCoarse(maxY);
+    const cz0 = worldToCoarse(minZ), cz1 = worldToCoarse(maxZ);
+    for (let cz = cz0; cz <= cz1; cz++) {
+      for (let cy = cy0; cy <= cy1; cy++) {
+        for (let cx = cx0; cx <= cx1; cx++) {
+          buckets[(cz * C + cy) * C + cx].push(ti);
+        }
+      }
+    }
+  }
+
+  for (let iz = 0; iz < N; iz++) {
+    const wz = (iz / (N - 1)) * 2.4 - 1.2;
+    const cz = Math.min(C - 1, Math.floor((iz / N) * C));
+    for (let iy = 0; iy < N; iy++) {
+      const wy = (iy / (N - 1)) * 2.4 - 1.2;
+      const cy = Math.min(C - 1, Math.floor((iy / N) * C));
+      for (let ix = 0; ix < N; ix++) {
+        const wx = (ix / (N - 1)) * 2.4 - 1.2;
+        const cx = Math.min(C - 1, Math.floor((ix / N) * C));
+        const list = buckets[(cz * C + cy) * C + cx];
+        if (list.length === 0) continue;
+        let best = 1e6;
+        for (let k = 0; k < list.length; k++) {
+          const tri = triangles[list[k]];
+          const d2 = pointToTriangleDistSq(wx, wy, wz, tri.a, tri.b, tri.c);
+          if (d2 < best) best = d2;
+        }
+        minDistSq[(iz * N + iy) * N + ix] = best;
+      }
+    }
+  }
+
+  const shellThreshSq = (voxelStep * 1.15) * (voxelStep * 1.15);
+  const shell = new Uint8Array(total);
+  for (let i = 0; i < total; i++) {
+    if (minDistSq[i] <= shellThreshSq) shell[i] = 1;
+  }
+
+  // BFS exterior flood fill from the 6 cube faces
+  const outside = new Uint8Array(total);
+  const queue = new Int32Array(total);
+  let qHead = 0;
+  let qTail = 0;
+  const tryPush = (idx: number) => {
+    if (!shell[idx] && !outside[idx]) {
+      outside[idx] = 1;
+      queue[qTail++] = idx;
+    }
+  };
+  for (let iz = 0; iz < N; iz++) {
+    for (let iy = 0; iy < N; iy++) {
+      for (let ix = 0; ix < N; ix++) {
+        if (ix === 0 || ix === N - 1 || iy === 0 || iy === N - 1 || iz === 0 || iz === N - 1) {
+          tryPush((iz * N + iy) * N + ix);
+        }
+      }
+    }
+  }
+  while (qHead < qTail) {
+    const idx = queue[qHead++];
+    const iz = Math.floor(idx / (N * N));
+    const rem = idx - iz * N * N;
+    const iy = Math.floor(rem / N);
+    const ix = rem - iy * N;
+    if (ix + 1 < N) tryPush(idx + 1);
+    if (ix - 1 >= 0) tryPush(idx - 1);
+    if (iy + 1 < N) tryPush(idx + N);
+    if (iy - 1 >= 0) tryPush(idx - N);
+    if (iz + 1 < N) tryPush(idx + N * N);
+    if (iz - 1 >= 0) tryPush(idx - N * N);
+  }
+
+  let closedInteriorCount = 0;
+  for (let i = 0; i < total; i++) {
+    if (!outside[i] && !shell[i]) closedInteriorCount++;
+  }
+
+  // If mesh is closed/mostly enclosed use its true interior; if open scan, keep a thick 2-voxel acoustic band around triangles
+  const inside = new Uint8Array(total);
+  const openShellThreshSq = (voxelStep * 1.95) * (voxelStep * 1.95);
+  const useClosedInterior = closedInteriorCount >= 320;
+  for (let i = 0; i < total; i++) {
+    inside[i] = useClosedInterior ? (!outside[i] ? 1 : 0) : minDistSq[i] <= openShellThreshSq ? 1 : 0;
+  }
+
+  // FDTD boundary walls: 1 = exterior solid/reflective outside the mesh cavity, 0 = air inside cavity
+  const customVoxelWalls32 = new Uint8Array(total);
+  const interiorList: number[] = [];
+  for (let iz = 0; iz < N; iz++) {
+    for (let iy = 0; iy < N; iy++) {
+      for (let ix = 0; ix < N; ix++) {
+        const idx = (iz * N + iy) * N + ix;
+        if (inside[idx]) {
+          customVoxelWalls32[idx] = 0;
+          interiorList.push(
+            (ix / (N - 1)) * 2.4 - 1.2,
+            (iy / (N - 1)) * 2.4 - 1.2,
+            (iz / (N - 1)) * 2.4 - 1.2
+          );
+        } else {
+          customVoxelWalls32[idx] = 1;
+        }
+      }
+    }
+  }
+
+  // Two-pass 3D Chamfer distance transform for fast SDF outside & inside distances
+  const distOut = new Float32Array(total);
+  const distIn = new Float32Array(total);
+  for (let i = 0; i < total; i++) {
+    distOut[i] = inside[i] ? 0 : 12;
+    distIn[i] = inside[i] ? 12 : 0;
+  }
+  const sweepDist = (arr: Float32Array) => {
+    const d1 = voxelStep;
+    const d2 = voxelStep * 1.4142;
+    for (let pass = 0; pass < 2; pass++) {
+      const zStart = pass === 0 ? 0 : N - 1, zEnd = pass === 0 ? N : -1, dzStep = pass === 0 ? 1 : -1;
+      const yStart = pass === 0 ? 0 : N - 1, yEnd = pass === 0 ? N : -1, dyStep = pass === 0 ? 1 : -1;
+      const xStart = pass === 0 ? 0 : N - 1, xEnd = pass === 0 ? N : -1, dxStep = pass === 0 ? 1 : -1;
+      for (let iz = zStart; iz !== zEnd; iz += dzStep) {
+        for (let iy = yStart; iy !== yEnd; iy += dyStep) {
+          for (let ix = xStart; ix !== xEnd; ix += dxStep) {
+            const idx = (iz * N + iy) * N + ix;
+            let best = arr[idx];
+            if (best === 0) continue;
+            if (ix - dxStep >= 0 && ix - dxStep < N) best = Math.min(best, arr[idx - dxStep] + d1);
+            if (iy - dyStep >= 0 && iy - dyStep < N) best = Math.min(best, arr[idx - dyStep * N] + d1);
+            if (iz - dzStep >= 0 && iz - dzStep < N) best = Math.min(best, arr[idx - dzStep * N * N] + d1);
+            if (ix - dxStep >= 0 && ix - dxStep < N && iy - dyStep >= 0 && iy - dyStep < N) {
+              best = Math.min(best, arr[idx - dxStep - dyStep * N] + d2);
+            }
+            if (ix - dxStep >= 0 && ix - dxStep < N && iz - dzStep >= 0 && iz - dzStep < N) {
+              best = Math.min(best, arr[idx - dxStep - dzStep * N * N] + d2);
+            }
+            if (iy - dyStep >= 0 && iy - dyStep < N && iz - dzStep >= 0 && iz - dzStep < N) {
+              best = Math.min(best, arr[idx - dyStep * N - dzStep * N * N] + d2);
+            }
+            arr[idx] = best;
+          }
+        }
+      }
+    }
+  };
+  sweepDist(distOut);
+  sweepDist(distIn);
+
+  const phi = new Float32Array(total);
+  for (let i = 0; i < total; i++) {
+    phi[i] = inside[i] ? -distIn[i] : distOut[i];
+  }
+
+  // Pack 32³ SDF gradient + signed distance into 8x4 Z-tile atlas (256x128 RGBA)
+  const tilesX = 8;
+  const atlasW = tilesX * N;
+  const atlasH = 4 * N;
+  const customSdfAtlas32 = new Uint8Array(atlasW * atlasH * 4);
+  const samplePhi = (ix: number, iy: number, iz: number) =>
+    phi[Math.max(0, Math.min(N - 1, iz)) * N * N + Math.max(0, Math.min(N - 1, iy)) * N + Math.max(0, Math.min(N - 1, ix))];
+
+  for (let iz = 0; iz < N; iz++) {
+    const tileX = iz % tilesX;
+    const tileY = Math.floor(iz / tilesX);
+    for (let iy = 0; iy < N; iy++) {
+      const py = tileY * N + iy;
+      for (let ix = 0; ix < N; ix++) {
+        const px = tileX * N + ix;
+        const idx = (iz * N + iy) * N + ix;
+        const outIdx = (py * atlasW + px) * 4;
+        let gx = samplePhi(ix + 1, iy, iz) - samplePhi(ix - 1, iy, iz);
+        let gy = samplePhi(ix, iy + 1, iz) - samplePhi(ix, iy - 1, iz);
+        let gz = samplePhi(ix, iy, iz + 1) - samplePhi(ix, iy, iz - 1);
+        const glen = Math.hypot(gx, gy, gz) || 1;
+        gx /= glen;
+        gy /= glen;
+        gz /= glen;
+        const normDist = Math.max(-1, Math.min(1, phi[idx] / 1.2));
+        customSdfAtlas32[outIdx] = Math.round((gx * 0.5 + 0.5) * 255);
+        customSdfAtlas32[outIdx + 1] = Math.round((gy * 0.5 + 0.5) * 255);
+        customSdfAtlas32[outIdx + 2] = Math.round((gz * 0.5 + 0.5) * 255);
+        customSdfAtlas32[outIdx + 3] = Math.round((normDist * 0.5 + 0.5) * 255);
+      }
+    }
+  }
+
+  return {
+    customVoxelWalls32,
+    customSdfAtlas32,
+    interiorCoords: new Float32Array(interiorList),
+  };
+}
+
+/**
+ * Parses and voxelizes a .glb / .gltf file ONCE (cached for instant Grain-count resamples)
+ */
+export async function parseAndVoxelizeGLB(file: File): Promise<ParsedGlbMesh> {
   const url = URL.createObjectURL(file);
   try {
     const { GLTFLoader } = await import('three/examples/jsm/loaders/GLTFLoader.js');
@@ -1142,9 +1549,9 @@ export async function loadAndSampleGLB(
     box.getCenter(center);
     box.getSize(size);
     const maxDim = Math.max(size.x, size.y, size.z, 0.0001);
-    const normScale = 1.70 / maxDim;
+    const normScale = 1.66 / maxDim;
 
-    const triangles: { a: THREE.Vector3; b: THREE.Vector3; c: THREE.Vector3; area: number }[] = [];
+    const triangles: ParsedGlbMesh['triangles'] = [];
     const wireLines: number[] = [];
     let totalArea = 0;
 
@@ -1179,9 +1586,11 @@ export async function loadAndSampleGLB(
         const c = getV(i2);
         const ab = new THREE.Vector3().subVectors(b, a);
         const ac = new THREE.Vector3().subVectors(c, a);
-        const area = ab.cross(ac).length() * 0.5;
+        const cross = ab.cross(ac);
+        const len = cross.length();
+        const area = len * 0.5;
         if (area > 1e-8) {
-          triangles.push({ a, b, c, area });
+          triangles.push({ a, b, c, normal: cross.divideScalar(len), area });
           totalArea += area;
         }
       }
@@ -1198,11 +1607,38 @@ export async function loadAndSampleGLB(
       cdf[i] = acc;
     }
 
-    const rand = mulberry32(9001 + count);
-    const positions = new Float32Array(count * 3);
-    const accentWeights = new Float32Array(count);
+    const { customVoxelWalls32, customSdfAtlas32, interiorCoords } = buildGlbVoxelField(triangles);
 
-    for (let i = 0; i < count; i++) {
+    return {
+      wireframePositions: new Float32Array(wireLines),
+      triangles,
+      cdf,
+      customVoxelWalls32,
+      customSdfAtlas32,
+      interiorCoords,
+    };
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+export function sampleParsedGlbPoints(parsed: ParsedGlbMesh, count: number): SampledGeometryData {
+  const rand = mulberry32(9001 + count);
+  const positions = new Float32Array(count * 3);
+  const accentWeights = new Float32Array(count);
+  const voxCount = parsed.interiorCoords.length / 3;
+  const { triangles, cdf } = parsed;
+  const halfStep = (2.4 / 31) * 0.45;
+
+  for (let i = 0; i < count; i++) {
+    if (voxCount > 0 && rand() < 0.65) {
+      // Sample strictly inside valid voxelized interior/cavity volume
+      const vIdx = Math.floor(rand() * voxCount) * 3;
+      positions[i * 3] = parsed.interiorCoords[vIdx] + (rand() * 2 - 1) * halfStep;
+      positions[i * 3 + 1] = parsed.interiorCoords[vIdx + 1] + (rand() * 2 - 1) * halfStep;
+      positions[i * 3 + 2] = parsed.interiorCoords[vIdx + 2] + (rand() * 2 - 1) * halfStep;
+      accentWeights[i] = 0.72;
+    } else {
       const target = rand();
       let lo = 0;
       let hi = triangles.length - 1;
@@ -1222,21 +1658,32 @@ export async function loadAndSampleGLB(
       const sx = tri.a.x * r0 + tri.b.x * r1 + tri.c.x * r2;
       const sy = tri.a.y * r0 + tri.b.y * r1 + tri.c.y * r2;
       const sz = tri.a.z * r0 + tri.b.z * r1 + tri.c.z * r2;
-
-      const depth = rand() < 0.35 ? 0.96 : 0.20 + 0.76 * Math.cbrt(rand());
-      positions[i * 3] = sx * depth;
-      positions[i * 3 + 1] = sy * depth;
-      positions[i * 3 + 2] = sz * depth;
-      accentWeights[i] = depth < 0.65 ? 0.8 : 0.1;
+      // Offset gently inward along triangle normal instead of pulling blindly toward origin
+      const inset = rand() * 0.025;
+      positions[i * 3] = sx - tri.normal.x * inset;
+      positions[i * 3 + 1] = sy - tri.normal.y * inset;
+      positions[i * 3 + 2] = sz - tri.normal.z * inset;
+      accentWeights[i] = 0.18;
     }
-
-    return {
-      positions,
-      wireframePositions: new Float32Array(wireLines),
-      accentWireframePositions: new Float32Array(0),
-      accentWeights,
-    };
-  } finally {
-    URL.revokeObjectURL(url);
   }
+
+  return {
+    positions,
+    wireframePositions: parsed.wireframePositions,
+    accentWireframePositions: new Float32Array(0),
+    accentWeights,
+    customVoxelWalls32: parsed.customVoxelWalls32,
+    customSdfAtlas32: parsed.customSdfAtlas32,
+  };
+}
+
+/**
+ * Custom .glb / .gltf Loader
+ */
+export async function loadAndSampleGLB(
+  file: File,
+  count: number
+): Promise<SampledGeometryData> {
+  const parsed = await parseAndVoxelizeGLB(file);
+  return sampleParsedGlbPoints(parsed, count);
 }

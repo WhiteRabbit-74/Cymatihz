@@ -139,6 +139,27 @@ const ALL_INSTRUMENTS: InstrumentType[] = [
 ];
 const ALL_DETUNES = [0, 3, 6, 10, 18, 40];
 const KEY_BINDINGS = ['a', 's', 'd', 'f', 'g', 'h', 'j', 'k'];
+const PRESET_PARTICLE_COLORS = [
+  '#ffffff',
+  '#d8e6ff',
+  '#7cb8ff',
+  '#4ee6d4',
+  '#74f29e',
+  '#f7df7a',
+  '#ff9d5c',
+  '#ff6b7a',
+  '#b68cff',
+];
+
+function normalizeHexInput(raw: string): string | null {
+  const cleaned = raw.trim().replace(/^#/, '');
+  if (/^[0-9a-fA-F]{6}$/.test(cleaned)) return `#${cleaned.toLowerCase()}`;
+  if (/^[0-9a-fA-F]{3}$/.test(cleaned)) {
+    const [r, g, b] = cleaned.split('');
+    return `#${r}${r}${g}${g}${b}${b}`.toLowerCase();
+  }
+  return null;
+}
 
 function formatTime(sec: number): string {
   if (!Number.isFinite(sec) || sec <= 0) return '0:00';
@@ -196,7 +217,7 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
   const [idleHidden, setIdleHidden] = useState(false);
   const [showKeyboardDock, setShowKeyboardDock] = useState(false);
   const [openDrawer, setOpenDrawer] = useState<
-    'none' | 'options' | 'mode' | 'shapes' | 'freqInput' | 'admin' | 'sources'
+    'none' | 'options' | 'mode' | 'shapes' | 'color' | 'freqInput' | 'admin' | 'sources'
   >('none');
   const [mysteryCat, setMysteryCat] = useState<MysteryCategory>('all');
   const [mysteriesTab, setMysteriesTab] = useState<'catalog' | 'visuals'>('catalog');
@@ -206,6 +227,11 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
   const [showAllSources, setShowAllSources] = useState(false);
   const [cameFromMusic, setCameFromMusic] = useState(false);
   const [freqInputValue, setFreqInputValue] = useState(String(Math.round(state.freqHz)));
+  const [colorHexInput, setColorHexInput] = useState(state.particleColor || '#ffffff');
+
+  useEffect(() => {
+    setColorHexInput(state.particleColor || '#ffffff');
+  }, [state.particleColor]);
 
   useEffect(() => {
     if (
@@ -226,6 +252,7 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
   const audioInputRef = useRef<HTMLInputElement | null>(null);
   const glbInputRef = useRef<HTMLInputElement | null>(null);
   const jsonImportRef = useRef<HTMLInputElement | null>(null);
+  const colorPickerRef = useRef<HTMLInputElement | null>(null);
   const idleTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -468,7 +495,10 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
       >
         <button
           onClick={() => {
-            if (state.mode === 'freqs') {
+            if (musicSource !== 'none' || musicFeatures.active) {
+              setState((p) => ({ ...p, mode: 'music' }));
+              setOpenDrawer((d) => (d === 'options' ? 'none' : 'options'));
+            } else if (state.mode === 'freqs') {
               setFreqInputValue(
                 state.freqHz >= 10 ? String(Math.round(state.freqHz)) : state.freqHz.toFixed(2)
               );
@@ -1760,7 +1790,7 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
                 </>
               )}
 
-              {mysteriesTab === 'visuals' && (
+              {mysteriesTab === 'visuals' && musicSource === 'none' && !musicFeatures.active && (
                 <OptionRow
                   label={t.instrument}
                   options={ALL_INSTRUMENTS}
@@ -1806,23 +1836,27 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
                 value={state.chord}
                 onChange={(chord) => setState((p) => ({ ...p, chord }))}
               />
-              <OptionRow
-                label={t.instrument}
-                options={ALL_INSTRUMENTS}
-                value={state.instrument}
-                onChange={(instrument) => setState((p) => ({ ...p, instrument }))}
-              />
-              <OptionRow
-                label={t.detune}
-                options={ALL_DETUNES.map((d) => (d === 0 ? 'Off' : `${d} Hz`))}
-                value={state.detuneHz === 0 ? 'Off' : `${state.detuneHz} Hz`}
-                onChange={(v) =>
-                  setState((p) => ({
-                    ...p,
-                    detuneHz: v === 'Off' ? 0 : Number(v.replace(' Hz', '')),
-                  }))
-                }
-              />
+              {musicSource === 'none' && !musicFeatures.active && (
+                <>
+                  <OptionRow
+                    label={t.instrument}
+                    options={ALL_INSTRUMENTS}
+                    value={state.instrument}
+                    onChange={(instrument) => setState((p) => ({ ...p, instrument }))}
+                  />
+                  <OptionRow
+                    label={t.detune}
+                    options={ALL_DETUNES.map((d) => (d === 0 ? 'Off' : `${d} Hz`))}
+                    value={state.detuneHz === 0 ? 'Off' : `${state.detuneHz} Hz`}
+                    onChange={(v) =>
+                      setState((p) => ({
+                        ...p,
+                        detuneHz: v === 'Off' ? 0 : Number(v.replace(' Hz', '')),
+                      }))
+                    }
+                  />
+                </>
+              )}
             </>
           )}
 
@@ -1873,7 +1907,7 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
                   ))}
                 </div>
               </div>
-              {state.mode !== 'music' && (
+              {state.mode !== 'music' && musicSource === 'none' && !musicFeatures.active && (
                 <>
                   <div style={{ height: 8 }} />
                   <div style={{ display: 'flex', gap: 8 }}>
@@ -1952,6 +1986,9 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
             <button
               className="option-chip"
               onClick={() => {
+                if (state.mode === 'music' || musicSource !== 'none' || musicFeatures.active) {
+                  setCameFromMusic(true);
+                }
                 setMysteriesTab('catalog');
                 setState((p) => ({ ...p, mode: 'mysteries' }));
                 setOpenDrawer('options');
@@ -2228,10 +2265,177 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
           {state.locked ? <Lock size={16} /> : <Unlock size={16} />}
         </button>
 
+        <button
+          className={`pill-btn ${openDrawer === 'color' ? 'active' : ''}`}
+          onClick={() => setOpenDrawer((d) => (d === 'color' ? 'none' : 'color'))}
+          title={t.particleColorTooltip}
+          aria-label={t.particleColorTooltip}
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: '5px',
+          }}
+        >
+          <span
+            style={{
+              width: 14,
+              height: 14,
+              borderRadius: '50%',
+              background: state.particleColor || '#ffffff',
+              border: '1.5px solid rgba(255,255,255,0.6)',
+              boxShadow:
+                openDrawer === 'color' ? '0 0 0 2px rgba(255,255,255,0.35)' : 'none',
+            }}
+          />
+        </button>
+
         <button className="pill-btn" onClick={onShare} title="Share URL">
           <Share2 size={16} />
         </button>
       </div>
+
+      {/* BOTTOM-RIGHT COLOR PICKER POPOVER */}
+      {openDrawer === 'color' && (
+        <div
+          className="glass-panel"
+          style={{
+            position: 'fixed',
+            bottom: 68,
+            right: 24,
+            zIndex: 40,
+            padding: '12px 14px',
+            width: 'min(312px, calc(100vw - 48px))',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 10,
+          }}
+        >
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <span style={{ fontSize: 10, color: 'rgba(255,255,255,0.5)', letterSpacing: '0.08em' }}>
+              {t.particleColorTitle}
+            </span>
+            <span style={{ fontSize: 11, fontFamily: 'monospace', color: 'rgba(255,255,255,0.82)' }}>
+              {(state.particleColor || '#ffffff').toUpperCase()}
+            </span>
+          </div>
+
+          <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 7 }}>
+            {PRESET_PARTICLE_COLORS.map((hex) => {
+              const active = (state.particleColor || '#ffffff').toLowerCase() === hex;
+              return (
+                <button
+                  key={hex}
+                  type="button"
+                  onClick={() => {
+                    setState((p) => ({ ...p, particleColor: hex }));
+                    setColorHexInput(hex);
+                  }}
+                  title={hex.toUpperCase()}
+                  aria-label={`Color ${hex}`}
+                  style={{
+                    width: 20,
+                    height: 20,
+                    borderRadius: '50%',
+                    background: hex,
+                    border: active ? '2px solid #ffffff' : '1px solid rgba(255,255,255,0.28)',
+                    boxShadow: active ? '0 0 0 2px rgba(255,255,255,0.35)' : 'none',
+                    cursor: 'pointer',
+                    padding: 0,
+                  }}
+                />
+              );
+            })}
+
+            {/* Last dot: custom color wheel picker */}
+            <button
+              type="button"
+              onClick={() => colorPickerRef.current?.click()}
+              title={t.customColorBtnTooltip}
+              aria-label={t.customColorBtnTooltip}
+              style={{
+                width: 20,
+                height: 20,
+                borderRadius: '50%',
+                background:
+                  'conic-gradient(from 0deg, #ff4d6d, #ffb703, #4ee6d4, #6c7cff, #c77dff, #ff4d6d)',
+                border: '1.5px solid rgba(255,255,255,0.75)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                color: '#000000',
+                fontWeight: 700,
+                fontSize: 12,
+                cursor: 'pointer',
+                padding: 0,
+                position: 'relative',
+              }}
+            >
+              <Plus size={11} strokeWidth={2.75} />
+              <input
+                ref={colorPickerRef}
+                type="color"
+                value={state.particleColor || '#ffffff'}
+                onChange={(e) => {
+                  const next = e.target.value.toLowerCase();
+                  setState((p) => ({ ...p, particleColor: next }));
+                  setColorHexInput(next);
+                }}
+                style={{
+                  position: 'absolute',
+                  inset: 0,
+                  opacity: 0,
+                  width: '100%',
+                  height: '100%',
+                  cursor: 'pointer',
+                }}
+              />
+            </button>
+          </div>
+
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              const norm = normalizeHexInput(colorHexInput);
+              if (norm) {
+                setState((p) => ({ ...p, particleColor: norm }));
+                setColorHexInput(norm);
+              }
+            }}
+            style={{ display: 'flex', alignItems: 'center', gap: 6 }}
+          >
+            <input
+              type="text"
+              placeholder="#FFFFFF"
+              value={colorHexInput}
+              onChange={(e) => {
+                const v = e.target.value;
+                setColorHexInput(v);
+                const norm = normalizeHexInput(v);
+                if (norm) {
+                  setState((p) => ({ ...p, particleColor: norm }));
+                }
+              }}
+              maxLength={7}
+              aria-label="Hex color code"
+              style={{
+                flex: 1,
+                background: 'rgba(255,255,255,0.06)',
+                border: '1px solid rgba(255,255,255,0.18)',
+                borderRadius: 6,
+                padding: '5px 8px',
+                fontSize: 12,
+                fontFamily: 'monospace',
+                color: '#ffffff',
+                outline: 'none',
+              }}
+            />
+            <button type="submit" className="option-chip" style={{ fontSize: 11, padding: '4px 9px' }}>
+              {t.apply}
+            </button>
+          </form>
+        </div>
+      )}
 
       {/* TOAST NOTIFICATION */}
       {statusToast && (

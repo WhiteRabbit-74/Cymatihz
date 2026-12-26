@@ -153,9 +153,9 @@ export const MYSTERY_PRESETS: MysteryPreset[] = [
     category: 'monuments',
     evidenceType: 'measured',
     name: 'Hypogeum di Malta (Oracolo)',
-    subtitle: '114 Hz · Tempio sotterraneo',
+    subtitle: '114 Hz · Camera dell’Oracolo & Nicchia',
     freqHz: 114,
-    recommendedShape: 'dome_temple',
+    recommendedShape: 'hypogeum',
     description:
       'Nella Camera dell’Oracolo di Ħal Saflieni le misurazioni acustiche hanno rilevato una doppia risonanza attorno a 70 Hz e 114 Hz.',
   },
@@ -164,9 +164,9 @@ export const MYSTERY_PRESETS: MysteryPreset[] = [
     category: 'monuments',
     evidenceType: 'measured',
     name: 'Hypogeum di Malta (Sub)',
-    subtitle: '70 Hz · Risonanza grave',
+    subtitle: '70 Hz · Risonanza grave ipogea',
     freqHz: 70,
-    recommendedShape: 'dome_temple',
+    recommendedShape: 'hypogeum',
     description:
       'Secondo picco risonante grave misurato nella camera sotterranea dell’Ipogeo di Malta.',
   },
@@ -664,6 +664,7 @@ const VALID_SHAPES = new Set([
   'newgrange',
   'step_pyramid',
   'dome_temple',
+  'hypogeum',
   'merkaba',
   'megalith',
   'custom_glb',
@@ -752,6 +753,9 @@ export function parseHashState(): Partial<CymaticsState> {
   const q = params.get('q');
   if (q === 'auto' || q === 'low' || q === 'medium' || q === 'high') out.quality = q;
 
+  const col = params.get('color');
+  if (col && /^[0-9a-fA-F]{6}$/.test(col)) out.particleColor = `#${col.toLowerCase()}`;
+
   return out;
 }
 
@@ -772,5 +776,8 @@ export function serializeStateToHash(state: CymaticsState): string {
   params.set('orbit', state.orbit);
   params.set('grains', state.grains);
   if (state.chordLayout !== DEFAULT_STATE.chordLayout) params.set('layout', state.chordLayout);
+  if (state.particleColor && state.particleColor.toLowerCase() !== '#ffffff') {
+    params.set('color', state.particleColor.replace(/^#/, '').toLowerCase());
+  }
   return `#${params.toString()}`;
 }

@@ -303,18 +303,56 @@ function sampleMonumentVoxel(
       return { wall: inChamber || inPassage ? 0 : 1, sponge: 0 };
     }
     case 'step_pyramid': {
-      const apex = 0.84;
-      const base = -0.78;
+      const base = -0.64;
+      const apex = 0.44;
       if (y < base) return { wall: 1, sponge };
       const normY = (y - base) / (apex - base);
-      const stepTier = Math.floor(Math.max(0, normY) * 9.0) / 9.0;
-      const hs = (1.0 - stepTier) * 0.9;
-      // Stepped solid core reflecting waves outdoors (Bragg staircase reflection)
+      const tierIdx = Math.floor(Math.max(0, normY) * 9.0);
+      const hs = Math.max(0.14, 0.94 - tierIdx * 0.092);
+      // Stepped solid limestone pyramid core reflecting waves outdoors (Bragg staircase reflection)
       const isSolidStep = y < apex && Math.abs(x) < hs && Math.abs(z) < hs;
       return { wall: isSolidStep ? 1 : 0, sponge };
     }
+    case 'giza_plateau': {
+      const baseY = -0.52;
+      if (y < baseY) return { wall: 1, sponge: 0 };
+      const pyramids = [
+        { cx: 0.0, cz: 0.0, hs: 0.52, h: 0.66 },
+        { cx: -0.72, cz: -0.62, hs: 0.48, h: 0.64 },
+        { cx: 0.68, cz: 0.64, hs: 0.28, h: 0.34 },
+      ];
+      for (const p of pyramids) {
+        if (y <= baseY + p.h) {
+          const hs = ((baseY + p.h - y) / p.h) * p.hs;
+          if (Math.abs(x - p.cx) <= hs && Math.abs(z - p.cz) <= hs) {
+            return { wall: 0, sponge: 0 };
+          }
+        }
+      }
+      return { wall: 1, sponge: 0 };
+    }
+    case 'hypogeum': {
+      const floorY = -0.36;
+      if (y < floorY || y > 0.24) return { wall: 1, sponge: 0 };
+      // Main Oval Hall around (0.28, y, 0.0)
+      const yn1 = Math.max(0, (y - floorY) / 0.58);
+      const s1 = Math.sqrt(Math.max(0.06, 1 - yn1 * yn1 * 0.72));
+      const inMain =
+        yn1 <= 1 && Math.hypot((x - 0.28) / (0.48 * s1), z / (0.38 * s1)) <= 1.0;
+      // Oracle Room around (-0.28, y, 0.04)
+      const yn2 = Math.max(0, (y - (floorY + 0.02)) / 0.50);
+      const s2 = Math.sqrt(Math.max(0.08, 1 - yn2 * yn2 * 0.68));
+      const inOracle =
+        y >= floorY + 0.02 &&
+        yn2 <= 1 &&
+        Math.hypot((x + 0.28) / (0.40 * s2), (z - 0.04) / (0.32 * s2)) <= 1.0;
+      // Resonator Niche & connecting corridor
+      const inNicheOrCorridor =
+        x >= -0.80 && x <= 0.05 && Math.abs(z - 0.04) <= 0.14 && y >= floorY + 0.03 && y <= floorY + 0.34;
+      return { wall: inMain || inOracle || inNicheOrCorridor ? 0 : 1, sponge: 0 };
+    }
     default: {
-      // Bent, Red, Djoser, Giza Plateau, custom_glb
+      // Fallback for custom_glb when no voxel mask is available
       const apex = 0.85;
       const base = -0.78;
       if (y < base || y > apex) return { wall: 1, sponge: 0 };
@@ -336,6 +374,10 @@ function getSourceOrigin(shape: ContainerShape): THREE.Vector3 {
       return new THREE.Vector3(0, -0.45, 0.96); // Base of staircase (Bragg reflection test)
     case 'gobekli_tepe':
       return new THREE.Vector3(0, 0.05, 0);
+    case 'hypogeum':
+      return new THREE.Vector3(-0.30, -0.08, 0.04); // Oracle Room resonator focal cavity
+    case 'giza_plateau':
+      return new THREE.Vector3(0, -0.24, 0);
     default:
       return new THREE.Vector3(0, 0, 0);
   }
@@ -355,6 +397,7 @@ export class WaveFieldFdtd {
   private quadMesh: THREE.Mesh;
   private simMat: THREE.ShaderMaterial;
   private currentShape: ContainerShape = 'sphere';
+  private customWalls32: Uint8Array | null = null;
 
   constructor(renderer: THREE.WebGLRenderer, initialResolution: FdtdResolution = 32) {
     this.renderer = renderer;
@@ -450,20 +493,31 @@ export class WaveFieldFdtd {
     this.simMat.uniforms.uTilesX.value = layout.tilesX;
     this.simMat.uniforms.uTilesY.value = layout.tilesY;
 
-    this.rebuildWallMask(this.currentShape);
+    this.rebuildWallMask(this.currentShape, this.customWalls32);
   }
 
   public getLayout(): AtlasLayout {
     return ATLAS_LAYOUTS[this.resolution];
   }
 
-  public rebuildWallMask(shape: ContainerShape): void {
+  public setCustomVoxelMask(walls32: Uint8Array | null): void {
+    this.customWalls32 = walls32;
+    if (this.currentShape === 'custom_glb') {
+      this.rebuildWallMask('custom_glb', walls32);
+    }
+  }
+
+  public rebuildWallMask(shape: ContainerShape, customWallsOverride?: Uint8Array | null): void {
     this.currentShape = shape;
+    if (customWallsOverride !== undefined) {
+      this.customWalls32 = customWallsOverride;
+    }
     if (!this.supported) return;
 
     const layout = ATLAS_LAYOUTS[this.resolution];
     const { gridN, tilesX, width, height } = layout;
     const buf = new Uint8Array(width * height * 4);
+    const walls32 = shape === 'custom_glb' ? this.customWalls32 : null;
 
     for (let iz = 0; iz < gridN; iz++) {
       const tileX = iz % tilesX;
@@ -479,7 +533,18 @@ export class WaveFieldFdtd {
           const px = tileX * gridN + ix;
           const idx = (py * width + px) * 4;
 
-          const { wall, sponge } = sampleMonumentVoxel(shape, wx, wy, wz);
+          let wall = 0;
+          let sponge = 0;
+          if (walls32 && walls32.length === 32 * 32 * 32) {
+            const sx = Math.max(0, Math.min(31, Math.round((ix / (gridN - 1)) * 31)));
+            const sy = Math.max(0, Math.min(31, Math.round((iy / (gridN - 1)) * 31)));
+            const sz = Math.max(0, Math.min(31, Math.round((iz / (gridN - 1)) * 31)));
+            wall = walls32[(sz * 32 + sy) * 32 + sx];
+          } else {
+            const res = sampleMonumentVoxel(shape, wx, wy, wz);
+            wall = res.wall;
+            sponge = res.sponge;
+          }
           buf[idx] = wall > 0.5 ? 255 : 0;
           buf[idx + 1] = Math.round(sponge * 255);
           buf[idx + 2] = 0;

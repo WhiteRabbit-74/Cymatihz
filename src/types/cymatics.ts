@@ -18,6 +18,7 @@ export type ContainerShape =
   | 'newgrange'
   | 'step_pyramid'
   | 'dome_temple'
+  | 'hypogeum'
   | 'merkaba'
   | 'megalith'
   | 'custom_glb';
@@ -125,6 +126,7 @@ export interface CymaticsState {
   mysteryId: string;
   musicAnalysisMode: MusicAnalysisMode;
   musicSensitivity: number;
+  particleColor: string;
 }
 
 export interface MusicFeatures {
@@ -166,6 +168,7 @@ export const SHAPE_LABELS: Record<ContainerShape, string> = {
   newgrange: 'Newgrange (Tomba a Corridoio)',
   step_pyramid: 'Kukulcán (Chichén Itzá)',
   dome_temple: 'Cupola / Pantheon',
+  hypogeum: 'Hypogeum di Malta (Ħal Saflieni)',
   merkaba: 'Merkaba (Stella 3D)',
   megalith: 'Stonehenge (Cerchio)',
   custom_glb: 'Modello 3D (.glb)',
@@ -206,4 +209,5 @@ export const DEFAULT_STATE: CymaticsState = {
   mysteryId: 'kings-chamber',
   musicAnalysisMode: 'clean',
   musicSensitivity: 1.0,
+  particleColor: '#ffffff',
 };

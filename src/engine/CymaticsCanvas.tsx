@@ -51,6 +51,10 @@ function getMonumentMetricScale(shape: ContainerShape): [number, number, number]
       return [0.85, 1.48, 0.85]; // 20 m wide enclosure x ~5.5 m monolith height
     case 'megalith':
       return [0.82, 1.42, 0.82]; // 30 m Stonehenge circle
+    case 'dome_temple':
+      return [1.0, 1.0, 1.0];
+    case 'hypogeum':
+      return [1.26, 0.85, 1.05]; // Elongated rock-cut Oracle Room + Main Hall
     case 'step_pyramid':
       return [0.95, 1.25, 0.95]; // El Castillo 55 m base x 30 m height
     default:
@@ -71,6 +75,7 @@ const SHAPE_TO_INDEX: Record<ContainerShape, number> = {
   bent_pyramid: 9,
   djoser_saqqara: 10,
   dome_temple: 11,
+  hypogeum: 20,
   gobekli_tepe: 12,
   red_pyramid: 13,
   giza_plateau: 14,
@@ -166,6 +171,9 @@ export const CymaticsCanvas: React.FC<CymaticsCanvasProps> = ({
     const fdtd = new WaveFieldFdtd(renderer, 32);
     const dummyWaveTex = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1, THREE.RGBAFormat);
     dummyWaveTex.needsUpdate = true;
+    const dummySdfTex = new THREE.DataTexture(new Uint8Array([128, 128, 128, 0]), 1, 1, THREE.RGBAFormat);
+    dummySdfTex.needsUpdate = true;
+    let activeCustomSdfTex: THREE.DataTexture | null = null;
 
     const getDprCap = (tier: Exclude<QualityPreset, 'auto'>) => {
       const native = window.devicePixelRatio || 1;
@@ -217,6 +225,9 @@ export const CymaticsCanvas: React.FC<CymaticsCanvasProps> = ({
       uTilesX: { value: 8.0 },
       uTilesY: { value: 4.0 },
       uAudioActive: { value: 0.0 },
+      uCustomSdfTex: { value: dummySdfTex as THREE.Texture },
+      uHasCustomSdf: { value: 0.0 },
+      uColor: { value: new THREE.Color(stateRef.current.particleColor || '#ffffff') },
     };
 
     const innerOrbUniforms = {
@@ -238,6 +249,9 @@ export const CymaticsCanvas: React.FC<CymaticsCanvasProps> = ({
       uTilesX: { value: 8.0 },
       uTilesY: { value: 4.0 },
       uAudioActive: { value: 0.0 },
+      uCustomSdfTex: { value: dummySdfTex as THREE.Texture },
+      uHasCustomSdf: { value: 0.0 },
+      uColor: { value: new THREE.Color(stateRef.current.particleColor || '#ffffff') },
     };
 
     const particleMat = new THREE.ShaderMaterial({
@@ -294,6 +308,28 @@ export const CymaticsCanvas: React.FC<CymaticsCanvasProps> = ({
         shape === 'custom_glb' && glbData
           ? glbData
           : buildContainerSamples(shape === 'custom_glb' ? 'sphere' : shape, count);
+
+      if (shape === 'custom_glb' && sampled.customSdfAtlas32) {
+        if (activeCustomSdfTex) activeCustomSdfTex.dispose();
+        activeCustomSdfTex = new THREE.DataTexture(
+          sampled.customSdfAtlas32,
+          256,
+          128,
+          THREE.RGBAFormat
+        );
+        activeCustomSdfTex.minFilter = THREE.NearestFilter;
+        activeCustomSdfTex.magFilter = THREE.NearestFilter;
+        activeCustomSdfTex.wrapS = THREE.ClampToEdgeWrapping;
+        activeCustomSdfTex.wrapT = THREE.ClampToEdgeWrapping;
+        activeCustomSdfTex.needsUpdate = true;
+        uniforms.uCustomSdfTex.value = activeCustomSdfTex;
+        uniforms.uHasCustomSdf.value = 1.0;
+        fdtd.setCustomVoxelMask(sampled.customVoxelWalls32 ?? null);
+      } else {
+        uniforms.uCustomSdfTex.value = dummySdfTex;
+        uniforms.uHasCustomSdf.value = 0.0;
+        if (!glbData) fdtd.setCustomVoxelMask(null);
+      }
 
       const geom = new THREE.BufferGeometry();
       geom.setAttribute('position', new THREE.BufferAttribute(sampled.positions, 3));
@@ -455,6 +491,7 @@ export const CymaticsCanvas: React.FC<CymaticsCanvasProps> = ({
       innerOrbUniforms.uMidEnergy.value = uniforms.uMidEnergy.value;
       innerOrbUniforms.uHighEnergy.value = uniforms.uHighEnergy.value;
       innerOrbUniforms.uAudioActive.value = uniforms.uAudioActive.value;
+      innerOrbUniforms.uColor.value.copy(uniforms.uColor.value);
     };
 
     const animate = () => {
@@ -497,6 +534,11 @@ export const CymaticsCanvas: React.FC<CymaticsCanvasProps> = ({
       uniforms.uTime.value = t;
       uniforms.uMirror.value = MIRROR_TO_INDEX[s.mirror];
       uniforms.uShapeType.value = SHAPE_TO_INDEX[s.shape];
+      try {
+        uniforms.uColor.value.set(s.particleColor || '#ffffff');
+      } catch {
+        uniforms.uColor.value.set('#ffffff');
+      }
 
       const level2 = isLevel2Structure(s.shape);
       const plate = isChladniPlate(s.shape);
@@ -708,6 +750,8 @@ export const CymaticsCanvas: React.FC<CymaticsCanvasProps> = ({
       accentWireMat.dispose();
       fdtd.dispose();
       dummyWaveTex.dispose();
+      dummySdfTex.dispose();
+      if (activeCustomSdfTex) activeCustomSdfTex.dispose();
       renderer.dispose();
     };
   }, [audioEngine, canvasRefOut]);

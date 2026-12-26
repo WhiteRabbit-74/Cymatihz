@@ -19,6 +19,8 @@ export const CYMATICS_VERTEX_SHADER = /* glsl */ `
   uniform float uTilesX;
   uniform float uTilesY;
   uniform float uAudioActive;
+  uniform sampler2D uCustomSdfTex;
+  uniform float uHasCustomSdf;
 
   varying float vIntensity;
   varying float vDepth;
@@ -76,6 +78,35 @@ export const CYMATICS_VERTEX_SHADER = /* glsl */ `
     vec2 s0 = fetchSliceBilinear(g.x, g.y, z0);
     vec2 s1 = fetchSliceBilinear(g.x, g.y, z1);
     return mix(s0, s1, tz);
+  }
+
+  vec4 fetchCustomSdfSlice(float fx, float fy, float iz) {
+    float x0 = floor(fx);
+    float y0 = floor(fy);
+    float x1 = min(31.0, x0 + 1.0);
+    float y1 = min(31.0, y0 + 1.0);
+    float tx = fx - x0;
+    float ty = fy - y0;
+    float tileX = mod(iz, 8.0);
+    float tileY = floor(iz / 8.0);
+    vec2 atlasSize = vec2(256.0, 128.0);
+    vec2 base = vec2(tileX * 32.0, tileY * 32.0);
+    vec4 c00 = texture2D(uCustomSdfTex, (base + vec2(x0, y0) + 0.5) / atlasSize);
+    vec4 c10 = texture2D(uCustomSdfTex, (base + vec2(x1, y0) + 0.5) / atlasSize);
+    vec4 c01 = texture2D(uCustomSdfTex, (base + vec2(x0, y1) + 0.5) / atlasSize);
+    vec4 c11 = texture2D(uCustomSdfTex, (base + vec2(x1, y1) + 0.5) / atlasSize);
+    return mix(mix(c00, c10, tx), mix(c01, c11, tx), ty);
+  }
+
+  vec4 sampleCustomSdf(vec3 p) {
+    vec3 g = clamp((p + 1.2) / 2.4, 0.0, 1.0) * 31.0;
+    float z0 = floor(g.z);
+    float z1 = min(31.0, z0 + 1.0);
+    float tz = g.z - z0;
+    vec4 raw = mix(fetchCustomSdfSlice(g.x, g.y, z0), fetchCustomSdfSlice(g.x, g.y, z1), tz);
+    vec3 grad = raw.xyz * 2.0 - 1.0;
+    float dist = (raw.w * 2.0 - 1.0) * 1.2;
+    return vec4(grad, dist);
   }
 
   float freqToK(float f) {
@@ -253,12 +284,12 @@ export const CYMATICS_VERTEX_SHADER = /* glsl */ `
       return p;
     }
     if (shapeType == 16) {
-      // Step Pyramid (Kukulcan): 5 tiers
-      float baseY = -0.60;
-      float tierH = 0.20;
-      p.y = clamp(p.y, baseY, baseY + 5.0 * tierH - 0.01);
-      float tierIdx = clamp(floor((p.y - baseY) / tierH), 0.0, 4.0);
-      float hs = (0.96 - tierIdx * 0.145) * 0.965;
+      // Step Pyramid (Kukulcan): 9 authentic Maya terraces matching wireframe & FDTD mask
+      float baseY = -0.64;
+      float tierH = 0.12;
+      p.y = clamp(p.y, baseY, baseY + 9.0 * tierH - 0.01);
+      float tierIdx = clamp(floor((p.y - baseY) / tierH), 0.0, 8.0);
+      float hs = (0.94 - tierIdx * 0.092) * 0.965;
       p.xz = clamp(p.xz, vec2(-hs), vec2(hs));
       return p;
     }
@@ -335,7 +366,47 @@ export const CYMATICS_VERTEX_SHADER = /* glsl */ `
       p.xz = clamp(p.xz, vec2(-hs), vec2(hs));
       return p;
     }
-    // Custom GLB (6)
+    if (shapeType == 20) {
+      // Ħal Saflieni Hypogeum (Malta): Main Oval Hall + Oracle Room + Resonator Niche corridor
+      float floorY = -0.36;
+      if (p.x < -0.50) {
+        p.x = clamp(p.x, -0.80, -0.50);
+        p.y = clamp(p.y, floorY + 0.05, floorY + 0.33);
+        p.z = clamp(p.z, -0.07, 0.15);
+        return p;
+      }
+      bool isMain = p.x >= 0.0;
+      float cx = isMain ? 0.28 : -0.28;
+      float cz = isMain ? 0.0 : 0.04;
+      float rx = isMain ? 0.45 : 0.37;
+      float ry = isMain ? 0.54 : 0.46;
+      float rz = isMain ? 0.35 : 0.29;
+      float minY = isMain ? floorY : floorY + 0.02;
+      p.y = clamp(p.y, minY, minY + ry);
+      float yn = clamp((p.y - minY) / ry, 0.0, 1.0);
+      float shrink = sqrt(max(0.08, 1.0 - yn * yn * 0.72));
+      vec2 rel = vec2((p.x - cx) / (rx * shrink), (p.z - cz) / (rz * shrink));
+      float relLen = length(rel);
+      if (relLen > 1.0) {
+        rel /= relLen;
+        p.x = cx + rel.x * rx * shrink;
+        p.z = cz + rel.y * rz * shrink;
+      }
+      return p;
+    }
+    // Custom GLB (6): true 3D SDF projection back inside the voxelized mesh volume
+    if (shapeType == 6 && uHasCustomSdf > 0.5) {
+      p = clamp(p, vec3(-1.12), vec3(1.12));
+      for (int sIter = 0; sIter < 3; sIter++) {
+        vec4 sdf = sampleCustomSdf(p);
+        if (sdf.w <= 0.002) break;
+        float gLen = length(sdf.xyz);
+        if (gLen > 0.01) {
+          p -= (sdf.xyz / gLen) * min(sdf.w + 0.018, 0.28);
+        }
+      }
+      return p;
+    }
     float r = length(p);
     if (r > 0.96) p *= (0.96 / r);
     return p;
@@ -451,6 +522,14 @@ export const CYMATICS_VERTEX_SHADER = /* glsl */ `
       return mix(box * 0.8 + sin(k * 1.6 * r) * 0.3, shaftWave, step(p.y, -0.34) * 0.72);
     }
 
+    if (uShapeType == 20) {
+      // HAL SAFLIENI HYPOGEUM: dual ovoid cavity coupling (Main Hall <-> Oracle Room resonator niche at ~70 & 114 Hz)
+      float oracleDist = length(p - vec3(-0.28, -0.10, 0.04));
+      float nicheWave = sin(k * 2.4 * (p.x + 0.74) + uTime * 0.35 * uAudioActive);
+      float vaultHarm = cos(k * 1.9 * oracleDist) * cos(k * 1.2 * q.y);
+      return vaultHarm * 0.7 + nicheWave * 0.42;
+    }
+
     // ALL OTHER 3D VOLUMES & MONUMENTS WITH METRIC CAVITY RATIOS (Lx : Ly : Lz)
     float a = k * 0.95 * uMetricScale.x;
     float b = (k * 0.62 + 1.1) * uMetricScale.y;
@@ -550,6 +629,8 @@ export const CYMATICS_VERTEX_SHADER = /* glsl */ `
 `;
 
 export const CYMATICS_FRAGMENT_SHADER = /* glsl */ `
+  uniform vec3 uColor;
+
   varying float vIntensity;
   varying float vDepth;
   varying float vAccent;
@@ -561,9 +642,11 @@ export const CYMATICS_FRAGMENT_SHADER = /* glsl */ `
 
     float alpha = exp(-r2 * 2.8) * vIntensity * mix(1.0, 0.52, vDepth);
 
-    vec3 col = mix(vec3(0.88, 0.90, 0.95), vec3(1.0, 1.0, 1.0), clamp(vIntensity, 0.0, 1.0));
+    vec3 baseCol = uColor * vec3(0.88, 0.90, 0.95);
+    vec3 peakCol = mix(uColor, vec3(1.0, 1.0, 1.0), 0.38);
+    vec3 col = mix(baseCol, peakCol, clamp(vIntensity, 0.0, 1.0));
     if (vAccent > 0.6) {
-      col = mix(col, vec3(0.92, 0.96, 1.0), 0.35);
+      col = mix(col, mix(uColor, vec3(0.92, 0.96, 1.0), 0.45), 0.35);
     }
 
     gl_FragColor = vec4(col, clamp(alpha * 0.75, 0.0, 1.0));
