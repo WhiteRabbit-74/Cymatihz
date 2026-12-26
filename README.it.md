@@ -1,6 +1,6 @@
 <div align="center">
 
-# PSYMATIC ORBS
+# CYMATIHZ ORBS
 
 ### Cimatica 3D GPU in Tempo Reale, Sintesi Sonora & Sculture Reattive alla Musica
 
@@ -13,7 +13,7 @@
 
 <br />
 
-![Preview Animata Psymatic Orbs](docs/images/preview-morph.gif)
+![Preview Animata Cymatihz Orbs](docs/images/preview-morph.gif)
 
 *Simulatore WebGL da 15.000 a 110.000 particelle che risolve onde stazionarie 3D e piastre di Chladni in tempo reale da frequenze pure, strumenti acustici, canzoni intere o architetture antiche.*
 
@@ -23,7 +23,7 @@
 
 ## Cos'è
 
-**Psymatic Orbs** è un playground open-source di cimatica 3D nel browser, costruito con **React**, **TypeScript**, **Three.js (shader GLSL custom)** e **Web Audio API**.
+**Cymatihz Orbs** è un playground open-source di cimatica 3D nel browser, costruito con **React**, **TypeScript**, **Three.js (shader GLSL custom)** e **Web Audio API**.
 
 Le particelle si spostano sulla GPU verso le zone nodali ($W(p) \approx 0$) delle onde stazionarie 3D e restano contenute all'interno delle pareti reali della forma o del monumento scelto.
 

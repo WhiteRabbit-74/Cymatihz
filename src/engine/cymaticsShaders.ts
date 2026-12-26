@@ -390,7 +390,10 @@ export const CYMATICS_VERTEX_SHADER = /* glsl */ `
     }
 
     if (uShapeType == 5) {
-      // CHEOPS PYRAMID: King's Chamber metric eigenmodes (10.47 x 5.81 x 5.23 m) + 117 Hz coffer resonance
+      // CHEOPS PYRAMID: King's Chamber metric eigenmodes + 117 Hz node above, vertical standing waves in lower shaft
+      if (p.y < -0.60) {
+        return sin(k * 2.85 * (p.y + 0.62) + uTime * 0.9) * 0.82 + cos(k * 1.8 * length(q.xz)) * 0.28;
+      }
       float k1 = k * 0.92 * uMetricScale.x;
       float k2 = k * 1.15 * uMetricScale.y;
       float k3 = k * 0.92 * uMetricScale.z;
@@ -398,7 +401,7 @@ export const CYMATICS_VERTEX_SHADER = /* glsl */ `
         cos(k1 * q.x * 2.0) * cos(k2 * (q.y + 0.05) * 1.8) * cos(k3 * q.z * 2.0);
       float radial = sin(k * 1.8 * r);
       float dist117 = abs(f - 117.0) / 28.0;
-      float res117 = exp(-dist117 * dist117);
+      float res117 = exp(-dist117 * dist117) * smoothstep(-0.62, -0.45, p.y);
       float axisBeam = smoothstep(0.08, 0.0, length(p.xz)) * smoothstep(0.55, 0.0, abs(p.y + 0.02));
       float crossBar = smoothstep(0.06, 0.0, abs(p.y - 0.02)) * smoothstep(0.28, 0.0, length(p.xz));
       float crucifix = (axisBeam + crossBar * 0.85) * res117;
@@ -465,14 +468,19 @@ export const CYMATICS_VERTEX_SHADER = /* glsl */ `
     bool isFlatPlate = (uShapeType == 7 || uShapeType == 8);
     bool isMeshModel = (uShapeType == 6 || uShapeType == 14 || uShapeType == 17);
 
-    // Subtle internal wave animation (keep scale anchored inside structure)
-    float slowPhase = uTime * 0.45;
+    // Subtle internal wave animation scaled smoothly with active frequency (slow for Delta/Theta, faster higher)
+    float slowPhase = uTime * clamp(0.24 + freqToK(max(0.5, uFreqs.x)) * 0.055, 0.25, 0.85);
     float waveAmp = isFlatPlate ? 0.006 : (isMeshModel ? 0.006 : 0.011);
     p += vec3(
       sin(p.y * 4.0 + slowPhase) * waveAmp,
       isFlatPlate ? 0.0 : cos(p.z * 4.0 + slowPhase * 0.9) * waveAmp,
       sin(p.x * 4.0 + slowPhase * 1.1) * waveAmp
     ) * (1.0 + uMidEnergy * 1.8);
+
+    bool inNarrowShaft =
+      (uShapeType == 5 && p.y < -0.60) ||
+      (uShapeType == 10 && p.y < -0.58) ||
+      (uShapeType == 19 && p.y < -0.35 && p.y > -0.92);
 
     // Gradient projection onto nodal zero-surfaces (W == 0), then STRICTLY clamp inside shape
     float eps = 0.022;
@@ -485,6 +493,10 @@ export const CYMATICS_VERTEX_SHADER = /* glsl */ `
         isFlatPlate ? 0.0 : (combinedWave(p + vec3(0.0, eps, 0.0)) - w0),
         combinedWave(p + vec3(0.0, 0.0, eps)) - w0
       ) / eps;
+      if (inNarrowShaft) {
+        // Channel standing waves freely along vertical tube instead of pinning particles against X/Z walls
+        grad.xz *= 0.22;
+      }
 
       float gLen = length(grad) + 0.0001;
       vec3 stepDir = grad / gLen;

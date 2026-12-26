@@ -486,12 +486,15 @@ export const MYSTERY_PRESETS: MysteryPreset[] = [
   },
 ];
 
-const CUSTOM_MYSTERIES_STORAGE_KEY = 'psymatic_orbs_custom_mysteries_v1';
+const CUSTOM_MYSTERIES_STORAGE_KEY = 'cymatihz_orbs_custom_mysteries_v1';
+const LEGACY_CUSTOM_MYSTERIES_STORAGE_KEY = 'psymatic_orbs_custom_mysteries_v1';
 
 export function loadCustomMysteries(): MysteryPreset[] {
   if (typeof window === 'undefined') return [];
   try {
-    const raw = window.localStorage.getItem(CUSTOM_MYSTERIES_STORAGE_KEY);
+    const raw =
+      window.localStorage.getItem(CUSTOM_MYSTERIES_STORAGE_KEY) ||
+      window.localStorage.getItem(LEGACY_CUSTOM_MYSTERIES_STORAGE_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];

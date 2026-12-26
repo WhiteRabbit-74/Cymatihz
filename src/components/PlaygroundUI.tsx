@@ -1,7 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Activity,
+  BookOpen,
   Box,
+  ChevronDown,
+  ChevronRight,
   Circle,
   Cuboid,
   Dices,
@@ -39,6 +42,7 @@ import {
   getChordFrequencies,
   midiToFreq,
 } from '../audio/musicTheory';
+import { MYSTERY_SOURCES } from '../audio/mysterySources';
 import {
   ANGLE_LABELS_I18N,
   EVIDENCE_LABELS_I18N,
@@ -207,11 +211,13 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
   const [idleHidden, setIdleHidden] = useState(false);
   const [showKeyboardDock, setShowKeyboardDock] = useState(false);
   const [openDrawer, setOpenDrawer] = useState<
-    'none' | 'options' | 'mode' | 'shapes' | 'freqInput' | 'admin'
+    'none' | 'options' | 'mode' | 'shapes' | 'freqInput' | 'admin' | 'sources'
   >('none');
   const [mysteryCat, setMysteryCat] = useState<MysteryCategory>('all');
   const [mysteriesTab, setMysteriesTab] = useState<'catalog' | 'visuals'>('catalog');
   const [mysterySearch, setMysterySearch] = useState('');
+  const [sourcesSearch, setSourcesSearch] = useState('');
+  const [expandedSourceId, setExpandedSourceId] = useState<string | null>(null);
   const [freqInputValue, setFreqInputValue] = useState(String(Math.round(state.freqHz)));
 
   const [adminName, setAdminName] = useState('');
@@ -567,6 +573,32 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
         }}
       >
         <button
+          onClick={() => {
+            if (openDrawer === 'sources') {
+              setOpenDrawer('none');
+            } else {
+              if (state.mode === 'mysteries') setExpandedSourceId(state.mysteryId);
+              setOpenDrawer('sources');
+            }
+          }}
+          className="pill-btn"
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 5,
+            border: '1px solid rgba(255,255,255,0.16)',
+            borderRadius: 999,
+            padding: '4px 10px',
+            fontSize: 12,
+            color: openDrawer === 'sources' ? '#ffffff' : 'rgba(255,255,255,0.85)',
+          }}
+          title={t.sourcesTooltip}
+        >
+          <BookOpen size={13} />
+          <span>{t.sourcesBtn}</span>
+        </button>
+
+        <button
           onClick={() =>
             setState((prev) => ({ ...prev, language: prev.language === 'it' ? 'en' : 'it' }))
           }
@@ -663,6 +695,192 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
           </button>
         )}
       </div>
+
+      {/* SOURCES & STUDIES MODAL (ALL 40 ITEMS) */}
+      {openDrawer === 'sources' && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(0,0,0,0.74)',
+            backdropFilter: 'blur(8px)',
+            zIndex: 55,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: 16,
+          }}
+          onClick={() => setOpenDrawer('none')}
+        >
+          <div
+            className="glass-panel"
+            style={{
+              padding: 22,
+              width: 'min(640px, 100%)',
+              maxHeight: '85vh',
+              overflowY: 'auto',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 12,
+            }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div>
+                <div className="font-serif-display" style={{ fontSize: 18 }}>
+                  {t.sourcesTitle}
+                </div>
+                <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.55)' }}>
+                  {t.sourcesSubtitle}
+                </div>
+              </div>
+              <button className="pill-btn" onClick={() => setOpenDrawer('none')}>
+                {t.close}
+              </button>
+            </div>
+
+            <input
+              type="text"
+              placeholder={t.sourcesSearchPlaceholder}
+              value={sourcesSearch}
+              onChange={(e) => setSourcesSearch(e.target.value)}
+              style={{
+                background: 'rgba(255,255,255,0.05)',
+                border: '1px solid rgba(255,255,255,0.16)',
+                borderRadius: 8,
+                padding: '7px 11px',
+                fontSize: 12,
+                outline: 'none',
+              }}
+            />
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
+              {[
+                ...allMysteries.filter((m) => m.id === state.mysteryId),
+                ...allMysteries.filter((m) => m.id !== state.mysteryId),
+              ]
+                .filter((m) => {
+                  if (!sourcesSearch.trim()) return true;
+                  const q = sourcesSearch.toLowerCase();
+                  const copy = getMysteryCopy(m);
+                  const src = MYSTERY_SOURCES[m.id];
+                  return (
+                    copy.name.toLowerCase().includes(q) ||
+                    copy.subtitle.toLowerCase().includes(q) ||
+                    (src &&
+                      (src.citation.toLowerCase().includes(q) ||
+                        src.titleIt.toLowerCase().includes(q) ||
+                        src.titleEn.toLowerCase().includes(q)))
+                  );
+                })
+                .map((m) => {
+                  const copy = getMysteryCopy(m);
+                  const ev = evidenceLabels[m.evidenceType];
+                  const src = MYSTERY_SOURCES[m.id];
+                  const isExpanded = expandedSourceId === m.id;
+                  const isCurrent = m.id === state.mysteryId && state.mode === 'mysteries';
+
+                  return (
+                    <div
+                      key={m.id}
+                      style={{
+                        background: isCurrent ? 'rgba(255,255,255,0.08)' : 'rgba(255,255,255,0.03)',
+                        border: `1px solid ${
+                          isCurrent ? 'rgba(255,255,255,0.28)' : 'rgba(255,255,255,0.1)'
+                        }`,
+                        borderRadius: 9,
+                        overflow: 'hidden',
+                      }}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => setExpandedSourceId(isExpanded ? null : m.id)}
+                        style={{
+                          width: '100%',
+                          textAlign: 'left',
+                          background: 'transparent',
+                          border: 'none',
+                          padding: '10px 12px',
+                          cursor: 'pointer',
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                          alignItems: 'center',
+                          gap: 10,
+                        }}
+                      >
+                        <div style={{ flex: 1, minWidth: 0 }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 7, flexWrap: 'wrap' }}>
+                            <span style={{ fontSize: 13, fontWeight: 500, color: '#ffffff' }}>
+                              {copy.name}
+                            </span>
+                            {isCurrent && (
+                              <span
+                                style={{
+                                  fontSize: 10,
+                                  padding: '1px 6px',
+                                  borderRadius: 999,
+                                  background: 'rgba(255,255,255,0.16)',
+                                  color: '#ffffff',
+                                }}
+                              >
+                                {t.sourcesActiveBadge}
+                              </span>
+                            )}
+                            <span style={{ fontSize: 11, color: ev.color }}>{ev.label}</span>
+                          </div>
+                          <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.58)', marginTop: 2 }}>
+                            {m.freqHz} Hz · {src ? src.citation : copy.subtitle}
+                          </div>
+                        </div>
+
+                        <div
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: 4,
+                            fontSize: 11,
+                            color: 'rgba(255,255,255,0.75)',
+                            whiteSpace: 'nowrap',
+                          }}
+                        >
+                          {isExpanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+                          <span>{isExpanded ? t.sourcesHide : t.sourcesClickToView}</span>
+                        </div>
+                      </button>
+
+                      {isExpanded && (
+                        <div
+                          style={{
+                            padding: '0 12px 12px 12px',
+                            borderTop: '1px solid rgba(255,255,255,0.08)',
+                            paddingTop: 10,
+                            display: 'flex',
+                            flexDirection: 'column',
+                            gap: 6,
+                            fontSize: 12,
+                            color: 'rgba(255,255,255,0.78)',
+                          }}
+                        >
+                          <div style={{ fontWeight: 500, color: '#ffffff' }}>
+                            {src ? (lang === 'en' ? src.titleEn : src.titleIt) : copy.name}
+                          </div>
+                          <div>
+                            <span style={{ color: 'rgba(255,255,255,0.5)' }}>{t.sourcesRealFinding} </span>
+                            {src ? (lang === 'en' ? src.findingEn : src.findingIt) : copy.description}
+                          </div>
+                          <div>
+                            <span style={{ color: 'rgba(255,255,255,0.5)' }}>{t.sourcesAppBehavior} </span>
+                            {src ? (lang === 'en' ? src.appNoteEn : src.appNoteIt) : shapeLabels[m.recommendedShape]}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* ADMIN COMMAND CENTER MODAL */}
       {openDrawer === 'admin' && (
@@ -1347,13 +1565,25 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
                 <div className="font-serif-display" style={{ fontSize: 16 }}>
                   Mysteries ({filteredMysteries.length})
                 </div>
-                <button
-                  className="option-chip"
-                  onClick={() => setOpenDrawer('admin')}
-                  style={{ fontSize: 11 }}
-                >
-                  {t.addFromAdmin}
-                </button>
+                <div style={{ display: 'flex', gap: 6 }}>
+                  <button
+                    className="option-chip"
+                    onClick={() => {
+                      setExpandedSourceId(state.mysteryId);
+                      setOpenDrawer('sources');
+                    }}
+                    style={{ fontSize: 11, display: 'flex', alignItems: 'center', gap: 4 }}
+                  >
+                    <BookOpen size={11} /> {t.sourcesViewInline}
+                  </button>
+                  <button
+                    className="option-chip"
+                    onClick={() => setOpenDrawer('admin')}
+                    style={{ fontSize: 11 }}
+                  >
+                    {t.addFromAdmin}
+                  </button>
+                </div>
               </div>
 
               {/* Mysteries Sub-Tabs: Catalog & Search vs Grains & Visuals */}

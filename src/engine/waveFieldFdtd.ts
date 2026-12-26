@@ -65,9 +65,9 @@ const FDTD_FRAG = /* glsl */ `
   }
 
   float freqToDriveOmega(float hz) {
-    // Map audible Hz (20..1200) onto resolvable FDTD angular frequency below grid Nyquist
-    float norm = clamp((log2(max(20.0, hz)) - log2(20.0)) / (log2(1200.0) - log2(20.0)), 0.0, 1.0);
-    return mix(0.28, 1.55, norm);
+    // Map full spectral range (0.5..1600 Hz) smoothly onto resolvable FDTD angular frequencies below grid Nyquist
+    float norm = clamp((log2(max(0.5, hz)) - log2(0.5)) / (log2(1600.0) - log2(0.5)), 0.0, 1.0);
+    return mix(0.14, 1.58, norm);
   }
 
   void main() {
@@ -184,24 +184,60 @@ function sampleMonumentVoxel(
       };
     }
     case 'cheops': {
-      const apex = 0.86;
-      const base = -0.78;
-      if (y < base || y > apex) return { wall: 1, sponge: 0 };
-      const hs = ((apex - y) / (apex - base)) * 0.96;
+      const apex = 0.60;
+      const base = -0.62;
+      // Open subterranean shaft below Cheops base (matching wireframe & shader clamp [-1.04, -0.62])
+      if (y < base) {
+        if (y < -1.06) return { wall: 1, sponge: 0 };
+        return { wall: Math.abs(x) > 0.095 || Math.abs(z) > 0.095 ? 1 : 0, sponge: 0 };
+      }
+      if (y > apex) return { wall: 1, sponge: 0 };
+      const hs = ((apex - y) / (apex - base)) * 0.94;
       if (Math.abs(x) > hs || Math.abs(z) > hs) return { wall: 1, sponge: 0 };
-      // Subtle internal King's Chamber granite box shell with Grand Gallery south opening
-      const inKingBox = Math.abs(x) <= 0.21 && y >= -0.11 && y <= 0.17 && Math.abs(z) <= 0.21;
+      // Subtle internal King's Chamber granite box shell with Grand Gallery opening
+      const inKingBox = Math.abs(x) <= 0.16 && y >= -0.09 && y <= 0.15 && Math.abs(z) <= 0.18;
       const onKingShell =
-        inKingBox && (Math.abs(x) > 0.16 || Math.abs(z) > 0.16 || y > 0.12 || y < -0.07);
-      const galleryOpening = Math.abs(x) < 0.08 && z < -0.1 && y >= -0.08 && y <= 0.08;
+        inKingBox && (Math.abs(x) > 0.12 || Math.abs(z) > 0.14 || y > 0.11 || y < -0.06);
+      const galleryOpening = Math.abs(x) < 0.06 && z < -0.06 && y >= -0.08 && y <= 0.06;
       return { wall: onKingShell && !galleryOpening ? 1 : 0, sponge: 0 };
+    }
+    case 'djoser_saqqara': {
+      const baseY = -0.58;
+      if (y < baseY) {
+        if (y < -1.03) return { wall: 1, sponge: 0 };
+        const span = y <= -0.92 ? 0.18 : 0.105; // burial vault & 28 m vertical shaft
+        return { wall: Math.abs(x) > span || Math.abs(z) > span ? 1 : 0, sponge: 0 };
+      }
+      const tierH = 0.155;
+      if (y > baseY + 6 * tierH) return { wall: 1, sponge: 0 };
+      const tierIdx = Math.min(5, Math.max(0, Math.floor((y - baseY) / tierH)));
+      const hs = 0.96 - tierIdx * 0.13;
+      return { wall: Math.abs(x) > hs || Math.abs(z) > hs * 0.91 ? 1 : 0, sponge: 0 };
+    }
+    case 'bent_pyramid': {
+      const baseY = -0.62;
+      const bendY = -0.16;
+      const apexY = 0.43;
+      if (y < baseY || y > apexY) return { wall: 1, sponge: 0 };
+      const hs =
+        y <= bendY
+          ? 0.91 + ((y - baseY) / (bendY - baseY)) * (0.60 - 0.91)
+          : 0.60 * (1 - (y - bendY) / (apexY - bendY));
+      return { wall: Math.abs(x) > hs || Math.abs(z) > hs ? 1 : 0, sponge: 0 };
+    }
+    case 'red_pyramid': {
+      const baseY = -0.56;
+      const apexY = 0.41;
+      if (y < baseY || y > apexY) return { wall: 1, sponge: 0 };
+      const hs = ((apexY - y) / (apexY - baseY)) * 1.0;
+      return { wall: Math.abs(x) > hs || Math.abs(z) > hs ? 1 : 0, sponge: 0 };
     }
     case 'khafre_malanga': {
       const baseY = -0.35;
-      const apexY = 0.72;
+      const apexY = 0.78;
       if (y >= baseY) {
         if (y > apexY) return { wall: 1, sponge: 0 };
-        const hs = ((apexY - y) / (apexY - baseY)) * 0.85;
+        const hs = ((apexY - y) / (apexY - baseY)) * 0.84;
         return { wall: Math.abs(x) > hs || Math.abs(z) > hs ? 1 : 0, sponge: 0 };
       }
       if (y < -1.14) return { wall: 1, sponge: 0 };
@@ -221,18 +257,17 @@ function sampleMonumentVoxel(
       return { wall: inShaft ? 0 : 1, sponge: 0 };
     }
     case 'gobekli_tepe': {
-      if (y < -0.45 || y > 0.75) return { wall: 1, sponge };
-      // 12 limestone perimeter T-pillars as solid acoustic scatterers
+      if (y < -0.58 || y > 0.35) return { wall: 1, sponge };
+      // Exact 12 limestone perimeter T-pillars at R=0.92 + twin monoliths at x=±0.24
       for (let i = 0; i < 12; i++) {
         const a = (i / 12) * Math.PI * 2;
-        const px = Math.cos(a) * 0.74;
-        const pz = Math.sin(a) * 0.74;
-        if (Math.hypot(x - px, z - pz) < 0.14 && y < 0.36) {
+        const px = Math.cos(a) * 0.92;
+        const pz = Math.sin(a) * 0.92;
+        if (Math.hypot(x - px, z - pz) < 0.14 && y < 0.04) {
           return { wall: 1, sponge: 0 };
         }
       }
-      // Twin 5.5 m central T-monoliths
-      if ((Math.hypot(x - 0.18, z) < 0.13 || Math.hypot(x + 0.18, z) < 0.13) && y < 0.48) {
+      if ((Math.hypot(x - 0.24, z) < 0.13 || Math.hypot(x + 0.24, z) < 0.13) && y < 0.28) {
         return { wall: 1, sponge: 0 };
       }
       return { wall: 0, sponge };

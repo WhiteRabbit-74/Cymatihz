@@ -278,7 +278,7 @@ export function App() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `psymatic-admin-presets-${Date.now()}.json`;
+    a.download = `cymatihz-admin-presets-${Date.now()}.json`;
     a.click();
     URL.revokeObjectURL(url);
     showToast('Libreria Admin esportata (.json)');
@@ -432,7 +432,7 @@ export function App() {
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
-        a.download = `psymatic-orbs-${Date.now()}.webm`;
+        a.download = `cymatihz-orbs-${Date.now()}.webm`;
         a.click();
         URL.revokeObjectURL(url);
         showToast('Video registrato e scaricato (.webm)');

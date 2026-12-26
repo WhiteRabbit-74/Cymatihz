@@ -1,0 +1,532 @@
+export interface MysterySourceEntry {
+  citation: string;
+  titleIt: string;
+  titleEn: string;
+  findingIt: string;
+  findingEn: string;
+  appNoteIt: string;
+  appNoteEn: string;
+}
+
+export const MYSTERY_SOURCES: Record<string, MysterySourceEntry> = {
+  'kings-chamber': {
+    citation: 'Tom Danley (1996); John Stuart Reid — Giza Acoustics Surveys',
+    titleIt: 'Risonanza acustica nella Camera del Re (Cheope)',
+    titleEn: "King's Chamber Granite Acoustic Resonance (Khufu)",
+    findingIt:
+      'Misure sul campo con impulsi e sweep hanno rilevato una risonanza marcata attorno a ~117 Hz nel sarcofago in granito e modi propri della stanza tra ~117 e 121 Hz (oltre a modi infrasonici attorno a ~16 Hz).',
+    findingEn:
+      'Field impulse and sweep tests measured strong granite coffer resonance near ~117 Hz and primary rectangular room eigenmodes between ~117 and 121 Hz, alongside sub-20 Hz infrasonic structural coupling.',
+    appNoteIt:
+      'Lo shader modella i rapporti metrici 10.47 × 5.81 × 5.23 m, il fiume FDTD attraversa camera e pozzo inferiore, e l’audio usa un riverbero in granito da ~1.9 s.',
+    appNoteEn:
+      'Shader models the 10.47 × 5.81 × 5.23 m granite chamber ratios, FDTD couples both upper chamber and lower shaft, and Web Audio applies a ~1.9 s granite Convolver impulse.',
+  },
+  'studio-malanga-khafre': {
+    citation: 'Filippo Biondi & Corrado Malanga — SAR Doppler Tomography (2022–2025)',
+    titleIt: 'Tomografia Doppler SAR sotto la Piramide di Chefren',
+    titleEn: 'Synthetic Aperture Radar Doppler Tomography beneath Khafre',
+    findingIt:
+      'Lo studio utilizza micro-vibrazioni sismiche ambientali rilevate via satellite SAR (banda X), non registrazioni microfoniche acustiche dentro le camere sotterranee.',
+    findingEn:
+      'Relies on satellite X-band SAR Doppler micro-motion tomography rather than in-situ microphone acoustic recordings inside the subterranean structures.',
+    appNoteIt:
+      'Etichettato come Mappatura Simbolica: 117 Hz richiama il riferimento egizio di Giza mentre le particelle seguono i 5 pozzi a spirale e le camere sotterranee descritte dal modello.',
+    appNoteEn:
+      'Tagged Symbolic Mapping: 117 Hz references Giza acoustics while particles channel through the 5 vertical spiral shafts and lower cubic chambers described in the model.',
+  },
+  'malanga-spirals': {
+    citation: 'Filippo Biondi & Corrado Malanga — SAR Subterranean Micro-vibrations',
+    titleIt: 'Micro-vibrazioni sismiche a bassa frequenza nei pozzi sotto Chefren',
+    titleEn: 'Low-Frequency Micro-Vibrations in Khafre Subterranean Shafts',
+    findingIt:
+      'I dati SAR interpretano oscillazioni meccaniche terrestri molto lente nei presunti pozzi verticali; non esistono misure sonore dirette con microfoni in loco.',
+    findingEn:
+      'SAR interpretation evaluates slow seismic micro-oscillations along vertical spiral shafts; no direct acoustic microphone recordings exist on site.',
+    appNoteIt:
+      'Mappato a 7.83 Hz con propagazione guidata lungo le 5 colonne verticali fino alle camere inferiori.',
+    appNoteEn:
+      'Mapped at 7.83 Hz with waveguide standing waves channeled vertically along the 5 subterranean spiral columns.',
+  },
+  'laser-vibrometry-sphere': {
+    citation: 'Chladni (1787); Scanning Laser Doppler Vibrometry (SLDV) Literature',
+    titleIt: 'Vibrometria Laser su Membrane e Gusci Oscillanti',
+    titleEn: 'Laser Doppler Vibrometry on Oscillating Membranes & Shells',
+    findingIt:
+      'Esperimenti ottici e acustici misurano direttamente le linee nodali di spostamento zero su lamine e membrane circolari/sferiche eccitate con onde sinusoidali pure.',
+    findingEn:
+      'Optical SLDV experiments directly map zero-displacement nodal contours across acoustic membranes and curved shells driven by pure sine excitation.',
+    appNoteIt:
+      'Equivale alla vista sferica standard o alla Piastra di Chladni circolare con funzioni di Bessel.',
+    appNoteEn:
+      'Directly matches the 3D Sphere Orb and circular Bessel plate nodal projection.',
+  },
+  'giza-complex': {
+    citation: 'Petrie (1883); Lehner — Giza Plateau Architectural Survey',
+    titleIt: 'Geometria comparata dell’Altopiano di Giza (3 Piramidi)',
+    titleEn: 'Giza Plateau Architectural Layout (Khufu, Khafre, Menkaure)',
+    findingIt:
+      'La letteratura archeologica documenta le dimensioni e gli allineamenti delle tre piramidi all’aperto; non esiste alcuna risonanza acustica unitaria dell’altopiano a 117 Hz.',
+    findingEn:
+      'Surveys establish exact spacing and geometry of all three pyramids; no single open-air 117 Hz plateau resonance exists (that peak belongs strictly inside Cheops).',
+    appNoteIt:
+      'Corretto in Mappatura Simbolica: visualizzazione d’insieme delle 3 piramidi con riferimento storico a 117 Hz.',
+    appNoteEn:
+      'Corrected to Symbolic Mapping: full plateau geometry view paired with Cheops 117 Hz reference.',
+  },
+  'bent-pyramid': {
+    citation: 'Perring & Vyse; Ahmed Fakhry (1959) — Dahshur Architectural Surveys',
+    titleIt: 'Architettura a doppia pendenza della Piramide Romboidale (Snefru)',
+    titleEn: 'Double-Slope Architecture of Sneferu’s Bent Pyramid',
+    findingIt:
+      'Esistono rilievi architettonici completi sul cambio di angolo (54°27′ → 43°22′) e sui due sistemi di camere, ma nessuno studio acustico pubblicato che fissi una frequenza unica a 108 Hz.',
+    findingEn:
+      'Full architectural surveys document the 54°27′ → 43°22′ slope shift and twin chamber systems, but no published acoustic survey establishes a 108 Hz resonance.',
+    appNoteIt:
+      'Etichettato Simbolico (108 Hz). Il modello 3D e il riverbero seguono comunque i volumi e le pendenze reali.',
+    appNoteEn:
+      'Tagged Symbolic (108 Hz). Both the 3D cavity mask and room reverb still respect the double-slope geometry.',
+  },
+  'red-pyramid': {
+    citation: 'Field Acoustic Recordings, Dahshur; Maragioglio & Rinaldi (1964)',
+    titleIt: 'Riverbero e risonanze gravi nella Piramide Rossa di Dahshur',
+    titleEn: 'Reverberation & Low-Frequency Behavior in the Red Pyramid',
+    findingIt:
+      'Test acustici informali nelle tre camere a soffitto a mensola (corbelled) riportano un riverbero molto lungo (~2.7 s) e risonanze vocali basse attorno a ~46–47 Hz; manca però uno studio peer-reviewed completo.',
+    findingEn:
+      'Informal acoustic field tests in the three corbelled limestone chambers reported ~2.7 s reverberation and bass vocal reinforcement near ~46–47 Hz (lacks a full peer-reviewed dataset).',
+    appNoteIt:
+      'Frequenza portata a 47 Hz (da test sul campo) con riverbero dedicato RT60 ~2.72 s nel Convolver audio.',
+    appNoteEn:
+      'Updated to 47 Hz (informal field test) with a dedicated ~2.72 s Convolver room response.',
+  },
+  'djoser-saqqara': {
+    citation: 'Lauer (1936–1962) — Step Pyramid of Djoser Complex, Saqqara',
+    titleIt: 'Piramide a Gradoni di Djoser e Pozzo Centrale da 28 m',
+    titleEn: 'Step Pyramid of Djoser & 28 m Granite Burial Shaft',
+    findingIt:
+      'Documentazione archeologica completa sui 6 gradoni e sul pozzo verticale sotterraneo di granito, ma nessuna misura acustica pubblicata sulla frequenza di 84 Hz.',
+    findingEn:
+      'Complete archaeological documentation of the 6 mastaba tiers and 28 m central shaft, with no published acoustic measurement confirming 84 Hz.',
+    appNoteIt:
+      '84 Hz è dichiarato apertamente simbolico; il solver FDTD propaga comunque le onde nei 6 gradoni e lungo il pozzo da 28 m.',
+    appNoteEn:
+      '84 Hz is openly marked Symbolic while the FDTD solver propagates waves across the 6 tiers and down the 28 m shaft.',
+  },
+  'gobekli-tepe': {
+    citation: 'Paolo Debertolis, Heikki Savolainen & SB Research Group (2013–2017)',
+    titleIt: 'Indagini archeoacustiche nel Recinto D di Göbekli Tepe',
+    titleEn: 'Archaeoacoustic Surveys inside Göbekli Tepe Enclosure D',
+    findingIt:
+      'Rilievi sul campo attorno al Pilastro 18 hanno registrato picchi vibrazionali e risonanze acustiche di pietra tra ~65 e ~145 Hz, con risposta basale attorno a ~68–69 Hz (oltre ad armoniche a ~91 e ~138 Hz).',
+    findingEn:
+      'Field tests around central Pillar 18 documented stone acoustic modes between ~65 and ~145 Hz with a low-frequency peak around ~68–69 Hz (plus harmonics near ~91 and ~138 Hz).',
+    appNoteIt:
+      'Il modello FDTD posiziona esattamente i 12 pilastri a T perimetrali e i 2 monoliti centrali come ostacoli riflettenti.',
+    appNoteEn:
+      'FDTD places all 12 perimeter T-pillars and twin central monoliths as solid acoustic scatterers.',
+  },
+  newgrange: {
+    citation: 'R. G. Jahn, P. Devereux & M. Ibison (1994/1996) — JASA / PEAR Princeton',
+    titleIt: 'Onda stazionaria a ~110 Hz nella camera di Newgrange',
+    titleEn: 'Acoustic Standing-Wave Resonance (~110 Hz) at Newgrange',
+    findingIt:
+      'Misurazioni acustiche pubblicate sul Journal of the Acoustical Society of America hanno rilevato in diverse tombe megalitiche (tra cui Newgrange) una chiara risonanza stazionaria tra ~110 e 120 Hz.',
+    findingEn:
+      'Peer-reviewed JASA measurements across Neolithic passage cairns documented pronounced standing-wave resonance peaking near ~110 Hz along the stone passage and cruciform chamber.',
+    appNoteIt:
+      'Simulazione accoppiata al corridoio d’ingresso e camera cruciforme, con slap-echo da ~55 ms nel riverbero audio.',
+    appNoteEn:
+      'Models the 19 m entrance passage + cruciform chamber cavity, with ~55 ms passage reflections in Web Audio.',
+  },
+  hypogeum: {
+    citation: 'P. Devereux, R. Jahn, I. Watson — Ħal Saflieni Oracle Chamber Tests',
+    titleIt: 'Doppia risonanza (70 Hz e 110–114 Hz) nell’Ipogeo di Malta',
+    titleEn: 'Double Acoustic Resonance (70 Hz & 110–114 Hz) at Ħal Saflieni',
+    findingIt:
+      'Analisi acustiche nella "Camera dell’Oracolo" sotterranea in calcare corallino hanno misurato due forti picchi risonanti attorno a ~70 Hz e ~110–114 Hz con code d’eco fino a diversi secondi.',
+    findingEn:
+      'Acoustic testing inside the subterranean limestone Oracle Room identified strong double resonances at ~70 Hz and ~110–114 Hz with sustained low-frequency decay.',
+    appNoteIt:
+      'Frequenza fedele (114 Hz); nota onesta: al momento usa la geometria a cupola (Pantheon) non essendoci ancora una mesh dedicata per l’Ipogeo.',
+    appNoteEn:
+      'Accurate measured frequency (114 Hz); note: currently uses the Dome template as Ħal Saflieni does not yet have its own 3D mesh.',
+  },
+  'hypogeum-low': {
+    citation: 'Ħal Saflieni Archaeoacoustics Surveys — Low Sub Peak (~70 Hz)',
+    titleIt: 'Picco sub-grave (~70 Hz) nell’Ipogeo di Ħal Saflieni',
+    titleEn: 'Low Sub-Bass Peak (~70 Hz) inside Ħal Saflieni Hypogeum',
+    findingIt:
+      'Secondo picco modale grave misurato attorno a ~70 Hz in risposta al canto maschile profondo e alle percussioni nella Camera dell’Oracolo.',
+    findingEn:
+      'Secondary grave acoustic resonance peak measured near ~70 Hz when excited by low male vocalizations or frame drums.',
+    appNoteIt:
+      'Frequenza fedele (70 Hz) sulla stessa geometria a cupola.',
+    appNoteEn:
+      'Accurate 70 Hz measured peak mapped on the dome cavity.',
+  },
+  stonehenge: {
+    citation: 'Prof. Trevor Cox, University of Salford (2020) — Applied Acoustics',
+    titleIt: 'Modello acustico 1:12 al laser di Stonehenge',
+    titleEn: '1:12 Laser-Scanned Scale Acoustic Model of Stonehenge',
+    findingIt:
+      'Misurazioni in camera semi-anecoica su modello fedele (157 pietre): Stonehenge NON ha una singola frequenza magica (110 Hz era errato), ma produce riverbero diffuso (RT60 ~0.6–0.8 s) e +4 dB di amplificazione vocale dentro il cerchio.',
+    findingEn:
+      'Semi-anechoic scale testing of the full 157-stone circle showed Stonehenge has NO single magic resonance pitch (110 Hz was inaccurate), instead producing broadband vocal amplification (+4 dB) and ~0.6–0.8 s reverberation.',
+    appNoteIt:
+      'Aggiornato a 125 Hz (voce bassa maschile di test) con riflessioni diffuse sui monoliti e riverbero Convolver ~0.68 s.',
+    appNoteEn:
+      'Corrected to 125 Hz (test speech pitch) with open-air sarsen scattering and a ~0.68 s Convolver profile.',
+  },
+  'chichen-itza': {
+    citation: 'David Lubman (JASA 1998); Nico F. Declercq et al. (JASA 2004)',
+    titleIt: 'Diffrazione di Bragg e chirp acustico sui gradini di Kukulcán',
+    titleEn: 'Bragg Diffraction Chirp Echo on El Castillo Staircase',
+    findingIt:
+      'Un battito di mani davanti ai 91 gradini in calcare subisce diffrazione di Bragg e ritorna come un fischio discendente (~1800 Hz → ~800 Hz) simile al verso del quetzal.',
+    findingEn:
+      'A handclap at the base undergoes periodic Bragg diffraction across the 91 limestone risers, returning a downward-gliding chirp from ~1800 Hz to ~800 Hz.',
+    appNoteIt:
+      'Portato a 960 Hz (banda del chirp reale) e dotato nel Convolver audio di 91 micro-riflessioni scalate per simulare davvero il chirp.',
+    appNoteEn:
+      'Updated to 960 Hz (mid-chirp band) with 91 stepped taps in the audio Convolver so short notes trigger the real staircase chirp.',
+  },
+  pantheon: {
+    citation: 'Architectural Acoustics Surveys — Pantheon Rotunda, Rome',
+    titleIt: 'Riverbero monumentale (RT60 3–5+ s) nella Rotonda del Pantheon',
+    titleEn: 'Monumental Reverberation (RT60 3–5+ s) inside Rome’s Pantheon',
+    findingIt:
+      'La cupola emisferica in calcestruzzo cassettonato e marmo da 43.3 m genera un tempo di riverbero molto lungo (3–5+ secondi a seconda dell’affollamento) e forte focalizzazione sotto l’oculo.',
+    findingEn:
+      'The 43.3 m hemispherical concrete and marble rotunda yields a 3–5+ second reverberation time and curved-wall sound focusing.',
+    appNoteIt:
+      'Il solver FDTD lascia aperto l’oculo zenitale per la dispersione d’aria e il Convolver audio applica una coda da 4.2 secondi.',
+    appNoteEn:
+      'FDTD solver leaves the zenith oculus open to sky damping while the Convolver applies a 4.2 s marble/concrete decay.',
+  },
+  dmt: {
+    citation: 'FTIR / Indole Vibrational Spectroscopy — Band 743 cm⁻¹',
+    titleIt: 'Spettroscopia Infrarossa (IR) — N,N-Dimetiltriptamina',
+    titleEn: 'Infrared Spectroscopy (FTIR) — N,N-Dimethyltryptamine',
+    findingIt:
+      'Le molecole vibrano nell’Infrarosso/Terahertz (10¹³ Hz), NON nell’udibile. Il piegamento C–H dell’anello indolico misurato a ~743 cm⁻¹ corrisponde a 2.227 × 10¹³ Hz; diviso per 2³⁶ ottave dà 324.14 Hz.',
+    findingEn:
+      'Chemical bonds vibrate in the Infrared/Terahertz band (10¹³ Hz), NOT audible sound. Measured ~743 cm⁻¹ indole C–H out-of-plane bending equals 2.227 × 10¹³ Hz; octave-folded ÷ 2³⁶ gives 324.14 Hz.',
+    appNoteIt:
+      'Frequenza derivata esattamente dallo spettro IR misurato (÷ 2³⁶), usata come riferimento sonoro/visivo.',
+    appNoteEn:
+      'Frequency mathematically octave-folded (÷ 2³⁶) directly from measured laboratory IR spectroscopy.',
+  },
+  lsd: {
+    citation: 'MDPI / Forensic FTIR Spectroscopy — Amide I C=O Band ~1650 cm⁻¹',
+    titleIt: 'Spettroscopia IR — Dietilammide dell’Acido Lisergico',
+    titleEn: 'IR Spectroscopy — Lysergic Acid Diethylamide',
+    findingIt:
+      'Picco molto intenso di stiramento C=O ammidico a ~1650 cm⁻¹ (= 4.947 × 10¹³ Hz); scalato per 37 ottave (÷ 2³⁷) nell’udibile diventa 359.91 Hz.',
+    findingEn:
+      'Strong measured amide C=O carbonyl stretching band at ~1650 cm⁻¹ (= 4.947 × 10¹³ Hz); folded 37 octaves into audible range yields 359.91 Hz.',
+    appNoteIt:
+      'Derivazione ottavale esatta da spettro IR reale (non una frequenza udibile emessa dalla molecola).',
+    appNoteEn:
+      'Exact mathematical octave fold (÷ 2³⁷) from measured IR carbonyl vibration.',
+  },
+  psilocybin: {
+    citation: 'FTIR Phosphate Ester Reference Spectra — Band ~1060 cm⁻¹',
+    titleIt: 'Spettroscopia IR — Psilocibina (Estere Fosfato)',
+    titleEn: 'IR Spectroscopy — Psilocybin Phosphate Ester Stretch',
+    findingIt:
+      'Regione IR più intensa attorno a ~1040–1080 cm⁻¹ (centro 1060 cm⁻¹) dovuta allo stiramento P–O / P–O–C del gruppo fosfato; divisa per 2³⁶ equivale a 462.43 Hz.',
+    findingEn:
+      'Dominant phosphate P–O / P–O–C stretching band centered near ~1060 cm⁻¹; octave-folded ÷ 2³⁶ yields 462.43 Hz.',
+    appNoteIt:
+      'Derivata direttamente dal picco fosfato IR reale diviso 36 ottave.',
+    appNoteEn:
+      'Derived directly from measured P–O IR peak octave-folded by 36 octaves.',
+  },
+  mescaline: {
+    citation: 'IR Trimethoxyphenethylamine Spectra — Band ~1180 cm⁻¹',
+    titleIt: 'Spettroscopia IR — Mescalina (Legami Eterei C–O–C)',
+    titleEn: 'IR Spectroscopy — Mescaline Trimethoxy C–O–C Stretch',
+    findingIt:
+      'Forte banda caratteristica dei tre gruppi metossile C–O–C tra 1120 e 1240 cm⁻¹ (centro 1180 cm⁻¹); divisa per 2³⁶ ottave dà 514.78 Hz.',
+    findingEn:
+      'Characteristic strong trimethoxy C–O–C ether stretching envelope centered near ~1180 cm⁻¹; divided by 2³⁶ equals 514.78 Hz.',
+    appNoteIt:
+      'Trasposizione ottavale matematica da spettroscopia infrarossa di laboratorio.',
+    appNoteEn:
+      'Mathematical octave transposition from measured mid-IR ether band.',
+  },
+  ketamine: {
+    citation: 'NIH / Forensic FTIR Reference Spectra — Cyclohexanone ~1730 cm⁻¹',
+    titleIt: 'Spettroscopia IR — Ketamina (Carbonile Cicloesanone)',
+    titleEn: 'IR Spectroscopy — Ketamine Cyclohexanone C=O Band',
+    findingIt:
+      'Vibrazione netta C=O del chetone ciclico misurata tra 1720 e 1745 cm⁻¹ (1730 cm⁻¹); divisa per 2³⁷ ottave dà 377.36 Hz.',
+    findingEn:
+      'Sharp cyclohexanone C=O stretching mode measured around 1730 cm⁻¹; divided by 2³⁷ octaves gives 377.36 Hz.',
+    appNoteIt:
+      'Trasposizione ottavale da picco IR reale (÷ 2³⁷).',
+    appNoteEn:
+      'Octave-folded directly from measured 1730 cm⁻¹ IR stretch (÷ 2³⁷).',
+  },
+  anandamide: {
+    citation: 'Lipid / Endocannabinoid FTIR Spectroscopy — Band ~2925 cm⁻¹',
+    titleIt: 'Spettroscopia FTIR — Anandamide (Catena Lipidica CH₂)',
+    titleEn: 'FTIR Spectroscopy — Anandamide Aliphatic CH₂ Stretch',
+    findingIt:
+      'Le bande più forti dell’anandamide sono gli stiramenti alifatici C–H della lunga catena arachidonilica a ~2925 cm⁻¹; divise per 2³⁸ ottave danno 319.01 Hz.',
+    findingEn:
+      'Strongest FTIR absorption arises from asymmetric aliphatic CH₂ stretching along the arachidonyl tail at ~2925 cm⁻¹; folded by 2³⁸ gives 319.01 Hz.',
+    appNoteIt:
+      'Derivata matematicamente dal picco FTIR misurato (÷ 2³⁸).',
+    appNoteEn:
+      'Mathematically octave-folded (÷ 2³⁸) from the measured 2925 cm⁻¹ FTIR peak.',
+  },
+  serotonin: {
+    citation: 'Raman / SERS Indole Neurotransmitter Spectra — ~1235 cm⁻¹',
+    titleIt: 'Spettroscopia Raman — Serotonina (5-HT Indolo)',
+    titleEn: 'Raman Spectroscopy — Serotonin Indole Ring Mode',
+    findingIt:
+      'Uno dei picchi Raman caratteristici più netti dell’anello indolico C–N della serotonina cade a ~1235 cm⁻¹; diviso per 2³⁷ ottave diventa 269.39 Hz.',
+    findingEn:
+      'Prominent measured Raman C–N / indole ring stretching peak at ~1235 cm⁻¹; folded by 2³⁷ octaves gives 269.39 Hz.',
+    appNoteIt:
+      'Scalata matematicamente dallo spettro Raman reale.',
+    appNoteEn:
+      'Octave-folded from measured laboratory Raman spectrum.',
+  },
+  dopamine: {
+    citation: 'NIH / PubMed Raman Spectroscopy of Catecholamines — ~1274 cm⁻¹',
+    titleIt: 'Spettroscopia Raman — Dopamina (Legame Fenolico C–O)',
+    titleEn: 'Raman Spectroscopy — Dopamine Phenolic C–O Stretch',
+    findingIt:
+      'La spettroscopia Raman della dopamina mostra un forte picco caratteristico fenolico C–O attorno a ~1267–1274 cm⁻¹; diviso per 2³⁷ dà 277.89 Hz.',
+    findingEn:
+      'Normal & SERS Raman studies measure a strong phenolic C–O catechol band at ~1274 cm⁻¹; folded ÷ 2³⁷ equals 277.89 Hz.',
+    appNoteIt:
+      'Trasposizione ottavale esatta da picco Raman misurato.',
+    appNoteEn:
+      'Exact octave fold from measured catechol Raman peak.',
+  },
+  melatonin: {
+    citation: 'Methoxy-Indole Raman Reference Spectra — ~1380 cm⁻¹',
+    titleIt: 'Spettroscopia Raman — Melatonina (Anello Metossi-Indolico)',
+    titleEn: 'Raman Spectroscopy — Melatonin Methoxy-Indole Band',
+    findingIt:
+      'Le bande Raman prominenti dell’anello metossi-indolico si concentrano attorno a ~1380 cm⁻¹; scalate di 37 ottave corrispondono a 301.02 Hz.',
+    findingEn:
+      'Prominent methoxy-indole ring stretching modes appear near ~1380 cm⁻¹; octave-folded ÷ 2³⁷ gives 301.02 Hz.',
+    appNoteIt:
+      'Derivazione ottavale da banda spettroscopica reale.',
+    appNoteEn:
+      'Octave-folded from measured Raman indole vibration.',
+  },
+  caffeine: {
+    citation: 'MDPI Raman Studies of Purine Alkaloids — ~556 cm⁻¹',
+    titleIt: 'Spettroscopia Raman — Caffeina (Respirazione Anello Purinico)',
+    titleEn: 'Raman Spectroscopy — Caffeine Purine Ring Breathing',
+    findingIt:
+      'Il modo diagnostico più riconoscibile in spettroscopia Raman della caffeina (deformazione O=C–N / anello pirimidinico) cade a ~556 cm⁻¹; diviso per 2³⁵ dà 485.12 Hz.',
+    findingEn:
+      'Classic diagnostic Raman ring-breathing / O=C–N deformation band at ~556 cm⁻¹; folded 35 octaves gives 485.12 Hz.',
+    appNoteIt:
+      'Scalata matematicamente dal picco diagnostico reale a 556 cm⁻¹.',
+    appNoteEn:
+      'Mathematically octave-folded from the 556 cm⁻¹ Raman marker peak.',
+  },
+  adrenaline: {
+    citation: 'Catecholamine Raman Spectroscopy — Band ~1480 cm⁻¹',
+    titleIt: 'Spettroscopia Raman — Adrenalina (Anello Catecolico C=C)',
+    titleEn: 'Raman Spectroscopy — Epinephrine Catechol C=C Stretch',
+    findingIt:
+      'Forte banda aromatica C=C e deformazione CH₂ dell’adrenalina tra 1450 e 1500 cm⁻¹ (~1480 cm⁻¹); divisa per 2³⁷ ottave equivale a 322.83 Hz.',
+    findingEn:
+      'Strong aromatic catechol C=C stretching band near ~1480 cm⁻¹; divided by 2³⁷ octaves gives 322.83 Hz.',
+    appNoteIt:
+      'Trasposizione ottavale da spettro Raman di laboratorio.',
+    appNoteEn:
+      'Octave transposition from measured catechol Raman spectrum.',
+  },
+  gaba: {
+    citation: 'Amino Acid Raman Spectroscopy — CH₂ Scissoring ~1450 cm⁻¹',
+    titleIt: 'Spettroscopia Raman — GABA (Deformazione CH₂)',
+    titleEn: 'Raman Spectroscopy — GABA Aliphatic CH₂ Scissoring',
+    findingIt:
+      'Privo di anello aromatico, il GABA presenta bande Raman caratteristiche di piegamento CH₂ attorno a ~1440–1460 cm⁻¹ (1450 cm⁻¹); divise per 2³⁷ danno 316.29 Hz.',
+    findingEn:
+      'Aliphatic GABA displays strong CH₂ scissoring vibrations around ~1450 cm⁻¹; octave-folded ÷ 2³⁷ yields 316.29 Hz.',
+    appNoteIt:
+      'Scalata matematicamente dal picco Raman misurato.',
+    appNoteEn:
+      'Mathematically folded from measured 1450 cm⁻¹ Raman band.',
+  },
+  schumann: {
+    citation: 'W. O. Schumann (1952); Balser & Wagner (1960, Nature)',
+    titleIt: 'Risonanza elettromagnetica della cavità Terra–Ionosfera (~7.83 Hz)',
+    titleEn: 'Earth–Ionosphere Electromagnetic Cavity Resonance (~7.83 Hz)',
+    findingIt:
+      'Onda elettromagnetica stazionaria ELF misurata costantemente attorno alla Terra tra superficie e ionosfera (modo fondamentale ~7.83 Hz). Non è un’onda sonora acustica in aria.',
+    findingEn:
+      'Global ELF electromagnetic standing wave measured in the Earth–ionosphere waveguide (fundamental ~7.83 Hz). Note: EM field, not acoustic pressure.',
+    appNoteIt:
+      'Usa 7.83 Hz per guidare oscillazioni visive lente su sfera 3D.',
+    appNoteEn:
+      'Uses 7.83 Hz to drive slow low-frequency standing-wave geometry.',
+  },
+  'earth-day': {
+    citation: 'Hans Cousto — The Cosmic Octave (Transposizione matematica 24h)',
+    titleIt: 'Periodo siderale/solare di rotazione terrestre (24h × 2²⁴)',
+    titleEn: '24-Hour Earth Rotation Period Transposed 24 Octaves',
+    findingIt:
+      'Calcolo astronomico-matematico: 1 ciclo / 86.400 s moltiplicato per 2²⁴ produce 194.18 Hz. È una trasposizione aritmetica per ottave, non un suono prodotto nello spazio.',
+    findingEn:
+      'Astronomical-mathematical scaling: (1 / 86,400 s) × 2²⁴ = 194.18 Hz. Pure octave arithmetic, not a physical acoustic emission.',
+    appNoteIt:
+      'Chiaramente classificato come Mappatura Simbolica.',
+    appNoteEn:
+      'Transparently classified as Symbolic Mapping.',
+  },
+  'earth-year': {
+    citation: 'Hans Cousto — Year Orbit 365.242d × 2³² (136.10 Hz)',
+    titleIt: 'Periodo orbitale terrestre attorno al Sole scalato di 32 ottave',
+    titleEn: 'Earth Orbital Year Transposed 32 Octaves (136.10 Hz)',
+    findingIt:
+      'Periodo dell’anno tropico trasposto aritmeticamente per 32 raddoppi d’ottava fino a 136.10 Hz (vicino a Do♯3). Non è un suono fisico rilevato.',
+    findingEn:
+      'Tropical year period doubled mathematically 32 octaves to 136.10 Hz (~C♯3). Mathematical octave analogy rather than physical sound.',
+    appNoteIt:
+      'Classificato come Mappatura Simbolica.',
+    appNoteEn:
+      'Classified as Symbolic Mapping.',
+  },
+  'cats-purr': {
+    citation: 'Elizabeth von Muggenthaler (2001/2006) — Fauna Communications Bioacoustics',
+    titleIt: 'Bioacustica delle fusa feline (25–50 Hz)',
+    titleEn: 'Feline Purr Bioacoustics (25–50 Hz Fundamental)',
+    findingIt:
+      'Registrazioni bioacustiche dirette hanno misurato la frequenza fondamentale delle fusa del gatto domestico tra ~25 e ~50 Hz durante inspirazione ed espirazione.',
+    findingEn:
+      'Direct bioacoustic measurements confirm domestic cat purr fundamentals consistently sit between ~25 and ~50 Hz.',
+    appNoteIt:
+      'Frequenza fisica reale (25 Hz) resa nella sfera 3D.',
+    appNoteEn:
+      'Real measured bioacoustic frequency (25 Hz).',
+  },
+  'solfeggio-396': {
+    citation: 'J. Puleo & L. Horowitz (1999) — Numerologia & Scala Solfeggio',
+    titleIt: 'Tradizione moderna della Scala Solfeggio (396 Hz)',
+    titleEn: 'Modern Solfeggio Scale Tradition (396 Hz)',
+    findingIt:
+      'Frequenza derivata da riduzioni numerologiche storiche moderne, senza studi clinici o acustici che attribuiscano proprietà biologiche specifiche a esattamente 396 Hz.',
+    findingEn:
+      'Modern numerological pitch framework; no peer-reviewed acoustic or clinical study demonstrates unique biological efficacy tied to exact 396 Hz.',
+    appNoteIt:
+      'Classificata apertamente come Mappatura Simbolica, resa sulla Piastra di Chladni circolare.',
+    appNoteEn:
+      'Openly labeled Symbolic Mapping and displayed on the circular Bessel plate.',
+  },
+  'solfeggio-528': {
+    citation: 'Solfeggio Tradition / Geometria Nodale a 528 Hz',
+    titleIt: 'Tradizione Solfeggio (528 Hz) su Piastra di Chladni',
+    titleEn: 'Solfeggio Tradition (528 Hz) on Chladni Plate',
+    findingIt:
+      'Come 396 Hz, appartiene alla tradizione simbolica moderna senza prove scientifiche di effetti curativi specifici; fisicamente a 528 Hz forma però belle figure di Chladni simmetriche.',
+    findingEn:
+      'Symbolically linked in modern sound traditions without clinical proof of biological healing; acoustically still yields dense symmetric Chladni modes.',
+    appNoteIt:
+      'Classificata Mappatura Simbolica.',
+    appNoteEn:
+      'Classified as Symbolic Mapping.',
+  },
+  'verdi-a': {
+    citation: 'Decreto Ministeriale Italiano (1884) & ISO 16 (1955 / 1975)',
+    titleIt: 'Diapason storico di Giuseppe Verdi (La4 = 432 Hz) vs ISO 440 Hz',
+    titleEn: 'Verdi Tuning Standard (A4 = 432 Hz) vs ISO 16 (440 Hz)',
+    findingIt:
+      'Nel 1884 Verdi propose l’adozione istituzionale del La a 432 Hz in Italia per comodità vocale rispetto a intonazioni orchestrali cresciute oltre 445 Hz; l’ISO fissò poi 440 Hz.',
+    findingEn:
+      'In 1884 Verdi advocated 432 Hz in Italy primarily to lower vocal strain compared to rising 445+ Hz orchestra pitches; ISO 16 later standardized 440 Hz.',
+    appNoteIt:
+      'Puoi confrontare dal vivo tutta l’app a 440 Hz vs 432 Hz dal pulsante in alto a destra.',
+    appNoteEn:
+      'Compare the entire synth & scale tuning live at 440 Hz vs 432 Hz from the top bar.',
+  },
+  'mains-hum': {
+    citation: 'EN 50160 / Standard Rete Elettrica Europea 50 Hz',
+    titleIt: 'Ronzio della rete elettrica in corrente alternata (50 Hz)',
+    titleEn: 'European Alternating-Current Mains Hum (50 Hz)',
+    findingIt:
+      'Frequenza fisica reale della rete elettrica europea (e armonica a 100 Hz per magnetostrizione nei trasformatori).',
+    findingEn:
+      'Real physical AC mains grid fundamental in Europe (often accompanied by 100 Hz transformer magnetostriction hum).',
+    appNoteIt:
+      'Frequenza fisica reale (50 Hz).',
+    appNoteEn:
+      'Real measured physical grid frequency (50 Hz).',
+  },
+  'delta-wave': {
+    citation: 'Hans Berger (1929); AASM Sleep Scoring EEG Standards (0.5–4 Hz)',
+    titleIt: 'Banda elettroencefalografica Delta (0.5–4 Hz)',
+    titleEn: 'Human EEG Delta Rhythm Band (0.5–4 Hz)',
+    findingIt:
+      'Oscillazione neurale sincrona misurata tramite EEG durante il sonno profondo ad onde lente. Non è udibile direttamente: in audio si usa modulazione o battimento binaurale.',
+    findingEn:
+      'Measured macroscopic EEG cortical rhythm during deep slow-wave sleep. Inaudible directly as pressure waves; represented visually here at 2.5 Hz.',
+    appNoteIt:
+      'Frequenza EEG reale usata come tempo visivo lento.',
+    appNoteEn:
+      'Real EEG band frequency rendered visually.',
+  },
+  'theta-wave': {
+    citation: 'Neuroscience EEG Standards — Theta Rhythm (4–8 Hz)',
+    titleIt: 'Banda elettroencefalografica Theta (4–8 Hz)',
+    titleEn: 'Human EEG Theta Rhythm Band (4–8 Hz)',
+    findingIt:
+      'Ritmo neurale EEG tipico di sonno REM, rilassamento profondo e attenzione meditativa interna.',
+    findingEn:
+      'Measured EEG oscillatory band associated with REM sleep, quiet reverie, and meditative absorption.',
+    appNoteIt:
+      'Frequenza EEG reale (6.0 Hz).',
+    appNoteEn:
+      'Real EEG rhythm frequency (6.0 Hz).',
+  },
+  'alpha-wave': {
+    citation: 'Hans Berger (1929) — Berger Alpha Rhythm (8–12 Hz)',
+    titleIt: 'Ritmo elettroencefalografico Alpha (~10 Hz)',
+    titleEn: 'Berger Alpha EEG Rhythm (8–12 Hz)',
+    findingIt:
+      'La prima onda cerebrale umana scoperta (Berger, 1929), dominante nella veglia calma ad occhi chiusi.',
+    findingEn:
+      'First discovered human EEG rhythm (Berger, 1929), prominent during relaxed eyes-closed wakefulness.',
+    appNoteIt:
+      'Frequenza EEG reale (10.0 Hz).',
+    appNoteEn:
+      'Real EEG rhythm frequency (10.0 Hz).',
+  },
+  'beta-wave': {
+    citation: 'Neuroscience EEG Standards — Beta Rhythm (13–30 Hz)',
+    titleIt: 'Banda elettroencefalografica Beta (13–30 Hz)',
+    titleEn: 'Human EEG Beta Rhythm Band (13–30 Hz)',
+    findingIt:
+      'Attività EEG desincronizzata a frequenza più alta tipica della veglia vigile, task motori e pensiero analitico.',
+    findingEn:
+      'Measured cortical EEG band characteristic of active waking cognition and motor concentration.',
+    appNoteIt:
+      'Frequenza EEG reale (18.0 Hz).',
+    appNoteEn:
+      'Real EEG rhythm frequency (18.0 Hz).',
+  },
+  'gamma-wave': {
+    citation: 'Llinás, Singer & Fries; MIT 40 Hz GENUS Research',
+    titleIt: 'Sincronia neurale Gamma (40 Hz)',
+    titleEn: '40 Hz Gamma Neural Oscillations',
+    findingIt:
+      'Oscillazioni EEG veloci (>30 Hz, picco canonico 40 Hz) studiate per sincronizzazione percettiva, memoria di lavoro e protocolli sensoriali sperimentali.',
+    findingEn:
+      'Fast cortical synchronization rhythm (>30 Hz, canonical 40 Hz) studied for perceptual binding and sensory entrainment.',
+    appNoteIt:
+      'Frequenza EEG reale (40.0 Hz) udibile anche come nota grave Mi1 (~41 Hz).',
+    appNoteEn:
+      'Real EEG oscillation frequency (40.0 Hz), near the lowest audible bass pitch.',
+  },
+};

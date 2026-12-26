@@ -1,6 +1,6 @@
 <div align="center">
 
-# PSYMATIC ORBS
+# CYMATIHZ ORBS
 
 ### Interactive 3D Cymatics, Sound Synthesis & Music-Reactive Geometries
 
@@ -13,7 +13,7 @@
 
 <br />
 
-![Psymatic Orbs Live Morph Preview](docs/images/preview-morph.gif)
+![Cymatihz Orbs Live Morph Preview](docs/images/preview-morph.gif)
 
 *Real-time WebGL particle simulator (15k to 110k particles) solving 3D standing waves and Chladni plates from pure tones, instruments, full songs, or ancient 3D structures.*
 
@@ -23,7 +23,7 @@
 
 ## What it does
 
-**Psymatic Orbs** is a browser-based 3D cymatics playground built with **React**, **TypeScript**, **Three.js (custom GLSL shaders)**, and the **Web Audio API**.
+**Cymatihz Orbs** is a browser-based 3D cymatics playground built with **React**, **TypeScript**, **Three.js (custom GLSL shaders)**, and the **Web Audio API**.
 
 Instead of a decorative audio visualizer, particles migrate on the GPU along the nodal surfaces ($W(p) \approx 0$) of 3D standing waves and stay physically inside the geometry or monument you select.
 
