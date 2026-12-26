@@ -139,27 +139,27 @@ export const MYSTERY_TEXT_EN: Record<
   },
   'giza-complex': {
     name: 'Giza Plateau (3 Pyramids)',
-    subtitle: '117 Hz · Khufu, Khafre, Menkaure',
+    subtitle: '117 Hz ref. Cheops · Khufu, Khafre, Menkaure',
     description:
-      'Full Giza complex with all three pyramids. Scroll backward with your mouse wheel to zoom out across the plateau.',
+      'Open-air plateau view with all three pyramids. Note: the ~117 Hz measured resonance belongs only inside Cheops’ King’s Chamber, not the open plateau.',
   },
   'bent-pyramid': {
     name: 'Bent Pyramid (Dahshur)',
-    subtitle: '108 Hz · Sneferu 54°27′ → 43°22′',
+    subtitle: '108 Hz (symbolic) · Sneferu 54°27′ → 43°22′',
     description:
-      'Unique double-slope pyramid shifting midway from 54°27′ to 43°22′, featuring two independent internal chamber systems.',
+      'Double-slope pyramid shifting from 54°27′ to 43°22′ with two chamber systems. No published acoustic frequency study exists; 108 Hz is symbolic.',
   },
   'red-pyramid': {
     name: 'Red Pyramid (Dahshur)',
-    subtitle: '98 Hz · Sneferu 43°22′ · 3 Corbelled Chambers',
+    subtitle: '47 Hz (field test) · RT60 ~2.7 s · 3 Chambers',
     description:
-      'First successful smooth-sided pyramid (~220m base, 105m tall) with three soaring corbelled chambers built at ground level.',
+      'Informal acoustic tests inside the three corbelled chambers noted ~2.7 s reverb and low ~46–47 Hz resonance (no full peer-reviewed acoustic dataset yet).',
   },
   'djoser-saqqara': {
     name: 'Step Pyramid of Djoser (Saqqara)',
-    subtitle: '84 Hz · 6 Tiers & 28 m Vertical Shaft',
+    subtitle: '84 Hz (symbolic) · 6 Tiers & 28 m Vertical Shaft',
     description:
-      'Egypt’s oldest colossal stone pyramid (Imhotep, c. 2670 BCE): six mastaba tiers above a 28 m deep granite burial shaft.',
+      'Egypt’s oldest stone pyramid (Imhotep, c. 2670 BCE) above a 28 m shaft. No published acoustic frequency dataset exists; 84 Hz is symbolic.',
   },
   'gobekli-tepe': {
     name: 'Göbekli Tepe (Enclosure D)',
@@ -187,84 +187,93 @@ export const MYSTERY_TEXT_EN: Record<
   },
   stonehenge: {
     name: 'Stonehenge (Stone Circle)',
-    subtitle: '110 Hz · Acoustic Scale Modeling',
+    subtitle: 'RT60 ~0.68 s · +4 dB Speech Gain (Salford, Cox)',
     description:
-      'Scale acoustic modeling (Salford University) demonstrates strong sound reflection and vocal amplification within the megalithic ring.',
+      '1:12 laser-scanned scale model (Prof. Trevor Cox, Salford Univ.): no single note peak, but broadband vocal amplification (+4 dB, RT60 ~0.68 s). 125 Hz models a male voice inside.',
   },
   'chichen-itza': {
     name: 'Pyramid of Kukulcán',
-    subtitle: '136.1 Hz · Chichén Itzá (Maya)',
+    subtitle: 'Chirp 800–1800 Hz (Bragg) · Chichén Itzá',
     description:
-      'Famous for chirped staircase acoustic echoes paired here with the Earth-year octave tone.',
+      'JASA studies (Lubman 1998, Declercq 2004): Bragg diffraction off the 91 limestone steps turns a clap into a ~1800→800 Hz downward chirp.',
   },
   pantheon: {
     name: 'Pantheon Dome',
-    subtitle: '96 Hz · Hemispherical Rotunda',
+    subtitle: 'RT60 3–5+ s · 43.3 m Hemispherical Rotunda',
     description:
-      'A true sphere inscribed inside the ribbed Roman rotunda with a central zenith oculus.',
+      'Measured architectural acoustics reveal long reverberation (RT60 3–5+ s) off marble/concrete and spherical dome sound focusing.',
   },
   dmt: {
     name: 'DMT (C₁₂H₁₆N₂)',
-    subtitle: '188.27 Hz · Molar mass 188.27 g/mol',
+    subtitle: '324.14 Hz · Measured IR 743 cm⁻¹ ÷ 2³⁶',
     description:
-      'Symbolic mapping converting the molar mass of N,N-dimethyltryptamine (188.27 g/mol) into Hz.',
+      'Measured indole C–H out-of-plane IR peak of DMT (743 cm⁻¹) mathematically octave-folded 36 octaves into audible range.',
   },
   lsd: {
     name: 'LSD (C₂₀H₂₅N₃O)',
-    subtitle: '323.44 Hz · Molar mass 323.44 g/mol',
+    subtitle: '359.91 Hz · Measured IR 1650 cm⁻¹ ÷ 2³⁷',
     description:
-      'Symbolic mapping from lysergic acid diethylamide molar mass (323.44 g/mol → Hz).',
+      'Measured amide C=O IR stretching vibration of LSD (1650 cm⁻¹) octave-folded 37 octaves into audible range.',
   },
   psilocybin: {
     name: 'Psilocybin (C₁₂H₁₇N₂O₄P)',
-    subtitle: '284.25 Hz · Molar mass 284.25 g/mol',
+    subtitle: '462.43 Hz · Measured IR 1060 cm⁻¹ ÷ 2³⁶',
     description:
-      'Symbolic numeric mapping of psilocybin molar mass (284.25 g/mol → Hz) in 3D nodal waves.',
+      'Measured phosphate P–O IR stretch peak (1060 cm⁻¹) octave-folded 36 octaves into audible range.',
   },
   mescaline: {
     name: 'Mescaline (C₁₁H₁₇NO₃)',
-    subtitle: '211.26 Hz · Molar mass 211.26 g/mol',
-    description: 'Symbolic molar-mass frequency mapping (211.26 g/mol → Hz).',
+    subtitle: '514.78 Hz · Measured IR 1180 cm⁻¹ ÷ 2³⁶',
+    description:
+      'Measured trimethoxy C–O–C IR band (1180 cm⁻¹) octave-folded 36 octaves into audible range.',
   },
   ketamine: {
     name: 'Ketamine (C₁₃H₁₆ClNO)',
-    subtitle: '237.73 Hz · Molar mass 237.73 g/mol',
-    description: 'Symbolic molar-mass mapping of ketamine free base (237.73 g/mol → Hz).',
+    subtitle: '377.36 Hz · Measured IR 1730 cm⁻¹ ÷ 2³⁷',
+    description:
+      'Measured cyclohexanone C=O IR peak (1730 cm⁻¹) octave-folded 37 octaves into audible range.',
   },
   anandamide: {
     name: 'Anandamide (C₂₂H₃₇NO₂)',
-    subtitle: '347.54 Hz · Endocannabinoid',
-    description: 'Symbolic mapping of the endogenous “bliss molecule” (347.54 g/mol → Hz).',
+    subtitle: '319.01 Hz · Measured FTIR 2925 cm⁻¹ ÷ 2³⁸',
+    description:
+      'Strongest measured aliphatic CH₂ FTIR peak of anandamide (2925 cm⁻¹) octave-folded 38 octaves.',
   },
   serotonin: {
     name: 'Serotonin (C₁₀H₁₂N₂O)',
-    subtitle: '176.22 Hz · 5-HT Neurotransmitter',
-    description: 'Symbolic mapping of serotonin molar mass (176.22 g/mol → Hz).',
+    subtitle: '269.39 Hz · Measured Raman 1235 cm⁻¹ ÷ 2³⁷',
+    description:
+      'Measured Raman indole C–N vibration of serotonin (1235 cm⁻¹) octave-folded 37 octaves.',
   },
   dopamine: {
     name: 'Dopamine (C₈H₁₁NO₂)',
-    subtitle: '153.18 Hz · Reward Neurotransmitter',
-    description: 'Symbolic mapping of dopamine molar mass (153.18 g/mol → Hz).',
+    subtitle: '277.89 Hz · Measured Raman 1274 cm⁻¹ ÷ 2³⁷',
+    description:
+      'Measured Raman phenolic C–O peak of dopamine (1274 cm⁻¹) octave-folded 37 octaves.',
   },
   melatonin: {
     name: 'Melatonin (C₁₃H₁₆N₂O₂)',
-    subtitle: '232.28 Hz · Circadian Hormone',
-    description: 'Symbolic mapping of the sleep-cycle hormone (232.28 g/mol → Hz).',
+    subtitle: '301.02 Hz · Measured Raman 1380 cm⁻¹ ÷ 2³⁷',
+    description:
+      'Measured Raman methoxy-indole mode of melatonin (1380 cm⁻¹) octave-folded 37 octaves.',
   },
   caffeine: {
     name: 'Caffeine (C₈H₁₀N₄O₂)',
-    subtitle: '194.19 Hz · Molar mass 194.19 g/mol',
-    description: 'Symbolic molar-mass mapping (194.19 g/mol → Hz).',
+    subtitle: '485.12 Hz · Measured Raman 556 cm⁻¹ ÷ 2³⁵',
+    description:
+      'Measured Raman purine ring breathing vibration (556 cm⁻¹) octave-folded 35 octaves.',
   },
   adrenaline: {
     name: 'Adrenaline (C₉H₁₃NO₃)',
-    subtitle: '183.21 Hz · Epinephrine',
-    description: 'Symbolic molar-mass mapping of epinephrine (183.21 g/mol → Hz).',
+    subtitle: '322.83 Hz · Measured Raman 1480 cm⁻¹ ÷ 2³⁷',
+    description:
+      'Measured Raman catechol aromatic C=C stretch (1480 cm⁻¹) octave-folded 37 octaves.',
   },
   gaba: {
     name: 'GABA (C₄H₉NO₂)',
-    subtitle: '103.12 Hz · Inhibitory Transmitter',
-    description: 'Symbolic molar-mass mapping of GABA (103.12 g/mol → Hz).',
+    subtitle: '316.29 Hz · Measured Raman 1450 cm⁻¹ ÷ 2³⁷',
+    description:
+      'Measured Raman CH₂ scissoring vibration of GABA (1450 cm⁻¹) octave-folded 37 octaves.',
   },
   schumann: {
     name: "Earth's Resonance (Schumann)",
@@ -424,6 +433,12 @@ export const UI_STRINGS = {
     bandMel: 'Melodia',
     bandHarm: 'Armonia',
     bandHigh: 'Alti / Air',
+    qualityLabel: 'Qualità Fisica 3D',
+    qualityHint: 'Auto regola il solver FDTD su GPU (32³ / 48³) in base agli FPS',
+    qualityAuto: 'Auto',
+    qualityLow: 'Bassa (Leggera)',
+    qualityMedium: 'Media (FDTD 32³)',
+    qualityHigh: 'Alta (FDTD 48³)',
   },
   en: {
     musicModeEmpty: 'Music Mode · Upload a song or start Demo',
@@ -515,5 +530,11 @@ export const UI_STRINGS = {
     bandMel: 'Melody',
     bandHarm: 'Harmony',
     bandHigh: 'Highs / Air',
+    qualityLabel: '3D Physics Quality',
+    qualityHint: 'Auto scales GPU 3D wave solver (32³ / 48³) & DPR based on FPS',
+    qualityAuto: 'Auto',
+    qualityLow: 'Low (Lite)',
+    qualityMedium: 'Medium (FDTD 32³)',
+    qualityHigh: 'High (FDTD 48³)',
   },
 } as const;

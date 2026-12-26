@@ -36,6 +36,8 @@ export type MirrorMode = 'off' | 'two' | 'four';
 
 export type GrainsLevel = 'few' | 'some' | 'more' | 'many';
 
+export type QualityPreset = 'auto' | 'low' | 'medium' | 'high';
+
 export type ChordLayout = 'layers' | 'grid';
 
 export type FramingMode = 'full' | 'square';
@@ -105,6 +107,7 @@ export interface CymaticsState {
   scale: ScaleName;
   chord: ChordName;
   grains: GrainsLevel;
+  quality: QualityPreset;
   mirror: MirrorMode;
   orbit: OrbitMode;
   shape: ContainerShape;
@@ -185,6 +188,7 @@ export const DEFAULT_STATE: CymaticsState = {
   scale: 'Hirajoshi',
   chord: 'Single',
   grains: 'some',
+  quality: 'auto',
   mirror: 'four',
   orbit: 'sway',
   shape: 'sphere',

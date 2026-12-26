@@ -11,10 +11,71 @@ export const CYMATICS_VERTEX_SHADER = /* glsl */ `
   uniform float uMidEnergy;
   uniform float uHighEnergy;
   uniform float uPointScale;
+  uniform vec3 uMetricScale;
+  uniform int uGradientIters;
+  uniform sampler2D uWaveTex;
+  uniform float uWaveEnabled;
+  uniform float uGridN;
+  uniform float uTilesX;
+  uniform float uTilesY;
 
   varying float vIntensity;
   varying float vDepth;
   varying float vAccent;
+
+  // Approximate Bessel function J_n(x) for integer-like order n (0..6) on circular Chladni plates
+  float besselJ(float n, float x) {
+    float ax = abs(x);
+    // Series expansion accurate for small-to-mid x, blended smoothly into Hankel asymptotic
+    float halfX = ax * 0.5;
+    float term = 1.0;
+    float factN = 1.0;
+    for (int k = 1; k <= 6; k++) {
+      if (float(k) <= n + 0.1) factN *= float(k);
+    }
+    term = pow(max(0.00001, halfX), n) / factN;
+    float sum = term;
+    float negHalfX2 = -(halfX * halfX);
+    for (int m = 1; m <= 7; m++) {
+      term *= negHalfX2 / (float(m) * (float(m) + n));
+      sum += term;
+    }
+    float safeX = max(0.35, ax);
+    float hankel = sqrt(2.0 / (3.14159265 * safeX)) * cos(ax - n * 1.5707963 - 0.78539816);
+    float blend = smoothstep(4.2, 6.2, ax);
+    return mix(sum, hankel, blend);
+  }
+
+  vec2 fetchSliceBilinear(float fx, float fy, float iz) {
+    float x0 = floor(fx);
+    float y0 = floor(fy);
+    float x1 = min(uGridN - 1.0, x0 + 1.0);
+    float y1 = min(uGridN - 1.0, y0 + 1.0);
+    float tx = fx - x0;
+    float ty = fy - y0;
+
+    float tileX = mod(iz, uTilesX);
+    float tileY = floor(iz / uTilesX);
+    vec2 atlasSize = vec2(uGridN * uTilesX, uGridN * uTilesY);
+    vec2 base = vec2(tileX * uGridN, tileY * uGridN);
+
+    vec2 c00 = texture2D(uWaveTex, (base + vec2(x0, y0) + 0.5) / atlasSize).rb;
+    vec2 c10 = texture2D(uWaveTex, (base + vec2(x1, y0) + 0.5) / atlasSize).rb;
+    vec2 c01 = texture2D(uWaveTex, (base + vec2(x0, y1) + 0.5) / atlasSize).rb;
+    vec2 c11 = texture2D(uWaveTex, (base + vec2(x1, y1) + 0.5) / atlasSize).rb;
+
+    return mix(mix(c00, c10, tx), mix(c01, c11, tx), ty);
+  }
+
+  vec2 sampleWaveAtlas(vec3 p) {
+    vec3 g = clamp((p + 1.2) / 2.4, 0.0, 1.0) * max(1.0, uGridN - 1.0);
+    float z0 = floor(g.z);
+    float z1 = min(uGridN - 1.0, z0 + 1.0);
+    float tz = g.z - z0;
+    vec2 s0 = fetchSliceBilinear(g.x, g.y, z0);
+    vec2 s1 = fetchSliceBilinear(g.x, g.y, z1);
+    return mix(s0, s1, tz);
+  }
 
   float freqToK(float f) {
     float safeF = max(0.05, f);
@@ -290,15 +351,15 @@ export const CYMATICS_VERTEX_SHADER = /* glsl */ `
       q = abs(q);
     }
 
-    // CHLADNI CIRCULAR CYMATICS PLATE (Top-down radial + angular mandala)
+    // CHLADNI CIRCULAR CYMATICS PLATE (True Bessel J_n(k*r) * cos(n*theta) circular drum/plate eigenmodes)
     if (uShapeType == 7) {
       float r = length(q.xz);
       float theta = atan(q.z, q.x);
-      float n = 2.0 + floor(mod(k * 1.1, 7.0));
-      float m = 1.0 + floor(mod(k * 0.72, 6.0));
-      float radial = cos(k * 2.35 * r) - 0.35 * sin(k * 1.25 * r);
-      float angular = cos(n * theta) + 0.5 * cos(m * theta);
-      return radial * angular + 0.35 * cos(k * 1.8 * r);
+      float n = 1.0 + floor(mod(k * 0.95, 6.0));
+      float kr = k * 1.45 * r;
+      float radial = besselJ(n, kr);
+      float radial2 = besselJ(max(0.0, n - 1.0), kr * 0.72);
+      return radial * cos(n * theta) + 0.32 * radial2 * sin((n + 1.0) * theta);
     }
 
     // CHLADNI SQUARE CYMATICS PLATE (Classic Chladni equation)
@@ -315,7 +376,7 @@ export const CYMATICS_VERTEX_SHADER = /* glsl */ `
     float r = length(q) + 0.0001;
 
     if (uShapeType == 0 || uShapeType == 11) {
-      // SPHERE (ORB) & PANTHEON DOME
+      // SPHERE (ORB) & PANTHEON HEMISPHERICAL ROTUNDA
       float radial = sin(k * 2.15 * r);
       float theta = atan(q.z, q.x);
       float phi = acos(clamp(q.y / r, -1.0, 1.0));
@@ -323,30 +384,55 @@ export const CYMATICS_VERTEX_SHADER = /* glsl */ `
       float n = floor(mod(k * 0.55, 5.0)) + 2.0;
       float harm = cos(m * theta) * sin(n * phi);
       float chladni =
-        cos(k * q.x) * cos((k * 0.65) * q.y) * cos((k * 0.85) * q.z) -
-        cos((k * 0.65) * q.x) * cos((k * 0.85) * q.y) * cos(k * q.z);
+        cos(k * q.x * uMetricScale.x) * cos((k * 0.65) * q.y * uMetricScale.y) * cos((k * 0.85) * q.z * uMetricScale.z) -
+        cos((k * 0.65) * q.x * uMetricScale.x) * cos((k * 0.85) * q.y * uMetricScale.y) * cos(k * q.z * uMetricScale.z);
       return radial * 0.55 + harm * 0.48 + chladni * 0.52;
     }
 
     if (uShapeType == 5) {
-      // CHEOPS PYRAMID: chamber standing waves + central resonant node near 117 Hz
-      float k1 = k * 0.92;
-      float k2 = k * 1.34;
+      // CHEOPS PYRAMID: King's Chamber metric eigenmodes (10.47 x 5.81 x 5.23 m) + 117 Hz coffer resonance
+      float k1 = k * 0.92 * uMetricScale.x;
+      float k2 = k * 1.15 * uMetricScale.y;
+      float k3 = k * 0.92 * uMetricScale.z;
       float boxModes =
-        cos(k1 * q.x * 2.2) * cos(k2 * (q.y + 0.05) * 2.0) * cos(k1 * q.z * 2.2);
+        cos(k1 * q.x * 2.0) * cos(k2 * (q.y + 0.05) * 1.8) * cos(k3 * q.z * 2.0);
       float radial = sin(k * 1.8 * r);
       float dist117 = abs(f - 117.0) / 28.0;
       float res117 = exp(-dist117 * dist117);
       float axisBeam = smoothstep(0.08, 0.0, length(p.xz)) * smoothstep(0.55, 0.0, abs(p.y + 0.02));
       float crossBar = smoothstep(0.06, 0.0, abs(p.y - 0.02)) * smoothstep(0.28, 0.0, length(p.xz));
       float crucifix = (axisBeam + crossBar * 0.85) * res117;
-      return mix(boxModes * 0.65 + radial * 0.35, 0.02 - crucifix * 0.9, res117 * 0.65);
+      return mix(boxModes * 0.65 + radial * 0.35, 0.02 - crucifix * 0.9, res117 * 0.58);
     }
 
-    // ALL OTHER 3D VOLUMES & MONUMENTS
-    float a = k * 0.95;
-    float b = k * 0.62 + 1.1;
-    float c = k * 1.28;
+    if (uShapeType == 12 || uShapeType == 18) {
+      // GOBEKLI TEPE (12 T-pillars + twins) & STONEHENGE (sarsen circle acoustic scattering)
+      float ringR = length(q.xz);
+      float ringWave = cos(k * abs(ringR - 0.74) * 2.6) * 0.55;
+      float theta = atan(q.z, q.x);
+      float pillarScatter = cos(12.0 * theta) * cos(k * ringR * 1.8) * 0.35;
+      float baseMode = cos(k * uMetricScale.x * q.x) * cos(k * uMetricScale.y * q.y) * cos(k * uMetricScale.z * q.z);
+      return baseMode * 0.55 + ringWave + pillarScatter;
+    }
+
+    if (uShapeType == 16) {
+      // KUKULCAN (Bragg staircase reflection / stepped pyramid acoustic modes)
+      float stairDiff = cos(k * (abs(q.z) + q.y * 1.15) * 2.2) - cos(k * (abs(q.x) + q.y * 1.15) * 2.2);
+      float coreMode = cos(k * uMetricScale.x * q.x) * cos(k * uMetricScale.y * q.y) * cos(k * uMetricScale.z * q.z);
+      return stairDiff * 0.65 + coreMode * 0.45;
+    }
+
+    if (uShapeType == 19) {
+      // KHAFRE MALANGA: vertical waveguide modes in the 5 shafts + horizontal cavity modes above/below
+      float shaftWave = sin(k * 2.2 * p.y) * cos(k * 1.4 * length(q.xz));
+      float box = cos(k * uMetricScale.x * q.x) * cos(k * uMetricScale.y * q.y) * cos(k * uMetricScale.z * q.z);
+      return mix(box * 0.8 + sin(k * 1.6 * r) * 0.3, shaftWave, step(p.y, -0.34) * 0.72);
+    }
+
+    // ALL OTHER 3D VOLUMES & MONUMENTS WITH METRIC CAVITY RATIOS (Lx : Ly : Lz)
+    float a = k * 0.95 * uMetricScale.x;
+    float b = (k * 0.62 + 1.1) * uMetricScale.y;
+    float c = k * 1.28 * uMetricScale.z;
     float ch1 = cos(a * q.x) * cos(b * q.y) * cos(c * q.z);
     float ch2 = cos(b * q.x) * cos(c * q.y) * cos(a * q.z);
     float radial = sin(k * 1.75 * r) * 0.35;
@@ -363,7 +449,15 @@ export const CYMATICS_VERTEX_SHADER = /* glsl */ `
         sumWeight += w;
       }
     }
-    return totalW / sumWeight;
+    float analyticW = totalW / sumWeight;
+
+    if (uWaveEnabled > 0.5) {
+      vec2 fdtd = sampleWaveAtlas(p);
+      // Couple real wall-reflected standing RMS energy + live acoustic traveling wave
+      float fdtdNodal = (fdtd.y - 0.14) * 2.8 + fdtd.x * 0.32;
+      return mix(analyticW, analyticW * 0.65 + fdtdNodal * 0.55, 0.55);
+    }
+    return analyticW;
   }
 
   void main() {
@@ -384,6 +478,7 @@ export const CYMATICS_VERTEX_SHADER = /* glsl */ `
     float eps = 0.022;
     float maxStep = isMeshModel ? 0.045 : (isFlatPlate ? 0.16 : 0.11);
     for (int iter = 0; iter < 2; iter++) {
+      if (iter >= uGradientIters) break;
       float w0 = combinedWave(p);
       vec3 grad = vec3(
         combinedWave(p + vec3(eps, 0.0, 0.0)) - w0,
@@ -398,13 +493,15 @@ export const CYMATICS_VERTEX_SHADER = /* glsl */ `
       p = clampToContainer(p, uShapeType);
     }
 
-    // Subtle internal high-frequency vibration without breaking walls
-    float shimmer = sin(dot(position, vec3(37.2, 51.7, 29.3)) + uTime * 14.0) * (uHighEnergy * 0.014 + uBeatPulse * 0.01);
-    p += normalize(p + vec3(0.0001)) * shimmer;
-    p = clampToContainer(p, uShapeType);
-
     float finalW = abs(combinedWave(p));
     float nodalSharpness = exp(-finalW * (isFlatPlate ? 5.8 : 4.2));
+
+    // Antinode vibration (real Chladni grain scatter off loud pressure antinodes)
+    float antinode = clamp(1.0 - nodalSharpness, 0.0, 1.0);
+    float shimmer = sin(dot(position, vec3(37.2, 51.7, 29.3)) + uTime * 22.0)
+      * (uHighEnergy * 0.014 + uBeatPulse * 0.012 + antinode * 0.007);
+    p += normalize(p + vec3(0.0001)) * shimmer;
+    p = clampToContainer(p, uShapeType);
 
     float extraGlow = aAccent * (0.28 + uSubEnergy * 0.55);
     vIntensity = clamp(0.14 + nodalSharpness * 0.90 + extraGlow + uBeatPulse * 0.20, 0.08, 1.3);

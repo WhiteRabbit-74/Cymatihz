@@ -62,12 +62,14 @@ import {
   MysteryPreset,
   OrbitMode,
   PlayMode,
+  QualityPreset,
   ScaleName,
 } from '../types/cymatics';
 
 interface PlaygroundUIProps {
   state: CymaticsState;
   setState: React.Dispatch<React.SetStateAction<CymaticsState>>;
+  effectiveQuality: Exclude<QualityPreset, 'auto'>;
   allMysteries: MysteryPreset[];
   customMysteries: MysteryPreset[];
   onAddCustomMystery: (preset: Omit<MysteryPreset, 'id' | 'isCustom'>) => void;
@@ -160,6 +162,7 @@ function formatTime(sec: number): string {
 export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
   state,
   setState,
+  effectiveQuality,
   allMysteries,
   customMysteries,
   onAddCustomMystery,
@@ -702,6 +705,52 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
               <button className="pill-btn" onClick={() => setOpenDrawer('none')}>
                 {t.close}
               </button>
+            </div>
+
+            <div
+              style={{
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 6,
+                background: 'rgba(255,255,255,0.03)',
+                padding: 12,
+                borderRadius: 10,
+                border: '1px solid rgba(255,255,255,0.09)',
+              }}
+            >
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 12 }}>
+                <span style={{ color: 'rgba(255,255,255,0.85)', fontWeight: 500 }}>{t.qualityLabel}</span>
+                <span style={{ fontSize: 11, color: 'rgba(255,255,255,0.5)' }}>
+                  {state.quality === 'auto'
+                    ? `Auto → ${
+                        effectiveQuality === 'high'
+                          ? t.qualityHigh
+                          : effectiveQuality === 'medium'
+                          ? t.qualityMedium
+                          : t.qualityLow
+                      }`
+                    : t.qualityHint}
+                </span>
+              </div>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                {(
+                  [
+                    { id: 'auto', label: t.qualityAuto },
+                    { id: 'low', label: t.qualityLow },
+                    { id: 'medium', label: t.qualityMedium },
+                    { id: 'high', label: t.qualityHigh },
+                  ] as { id: QualityPreset; label: string }[]
+                ).map((qOpt) => (
+                  <button
+                    key={qOpt.id}
+                    type="button"
+                    className={`option-chip ${state.quality === qOpt.id ? 'active' : ''}`}
+                    onClick={() => setState((p) => ({ ...p, quality: qOpt.id }))}
+                  >
+                    {qOpt.label}
+                  </button>
+                ))}
+              </div>
             </div>
 
             <form
@@ -1521,6 +1570,30 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
                 value={state.orbit}
                 onChange={(orbit) => setState((p) => ({ ...p, orbit }))}
               />
+              <div style={{ height: 8 }} />
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                <span style={{ fontSize: 12, color: 'rgba(255,255,255,0.55)', width: 76 }}>
+                  {t.qualityLabel}
+                </span>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, flex: 1 }}>
+                  {(
+                    [
+                      { id: 'auto', label: state.quality === 'auto' ? `Auto (${effectiveQuality})` : t.qualityAuto },
+                      { id: 'low', label: 'Low' },
+                      { id: 'medium', label: 'Med 32³' },
+                      { id: 'high', label: 'High 48³' },
+                    ] as { id: QualityPreset; label: string }[]
+                  ).map((qOpt) => (
+                    <button
+                      key={qOpt.id}
+                      className={`option-chip ${state.quality === qOpt.id ? 'active' : ''}`}
+                      onClick={() => setState((p) => ({ ...p, quality: qOpt.id }))}
+                    >
+                      {qOpt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
               {state.mode !== 'music' && (
                 <>
                   <div style={{ height: 8 }} />

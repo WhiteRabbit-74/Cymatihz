@@ -85,46 +85,46 @@ export const MYSTERY_PRESETS: MysteryPreset[] = [
   {
     id: 'giza-complex',
     category: 'monuments',
-    evidenceType: 'measured',
+    evidenceType: 'symbolic',
     name: 'Piana di Giza (3 Piramidi)',
-    subtitle: '117 Hz · Khufu, Khafre, Menkaure',
+    subtitle: '117 Hz rif. Cheope · Khufu, Khafre, Menkaure',
     freqHz: 117,
     recommendedShape: 'giza_plateau',
     description:
-      'Complesso completo delle tre piramidi di Giza. Puoi fare zoom indietro con la rotella per vedere l’intero altopiano.',
+      'Vista dell’altopiano aperto con tutte e tre le piramidi. La risonanza misurata (~117 Hz) appartiene solo alla Camera del Re interna a Cheope, non all’area aperta.',
   },
   {
     id: 'bent-pyramid',
     category: 'monuments',
     evidenceType: 'symbolic',
     name: 'Piramide Romboidale (Dahshur)',
-    subtitle: '108 Hz · Snefru 54°27′ → 43°22′',
+    subtitle: '108 Hz (simbolico) · Snefru 54°27′ → 43°22′',
     freqHz: 108,
     recommendedShape: 'bent_pyramid',
     description:
-      'Unica piramide con cambio di pendenza a metà costruzione (da 54°27′ a 43°22′) e due sistemi di camere indipendenti (Nord e Ovest).',
+      'Unica piramide con cambio di pendenza a metà costruzione (da 54°27′ a 43°22′) e due sistemi di camere. Nessuno studio acustico pubblicato con frequenza fissa.',
   },
   {
     id: 'red-pyramid',
     category: 'monuments',
     evidenceType: 'symbolic',
     name: 'Piramide Rossa (Dahshur)',
-    subtitle: '98 Hz · Snefru 43°22′ · 3 Camere a mensola',
-    freqHz: 98,
+    subtitle: '47 Hz (test sul campo) · RT60 ~2.7 s · 3 Camere',
+    freqHz: 47,
     recommendedShape: 'red_pyramid',
     description:
-      'Prima piramide a facce lisce riuscita (~220m base, 105m altezza) con 3 alte camere a soffitto a mensola (corbelled) allineate al suolo.',
+      'Rilievi informali nelle tre alte camere a mensola hanno osservato riverbero ~2.7 s e risonanze gravi attorno a ~46–47 Hz (manca uno studio accademico completo).',
   },
   {
     id: 'djoser-saqqara',
     category: 'monuments',
     evidenceType: 'symbolic',
     name: 'Piramide di Djoser (Saqqara)',
-    subtitle: '84 Hz · 6 Gradoni & Pozzo da 28 m',
+    subtitle: '84 Hz (simbolico) · 6 Gradoni & Pozzo da 28 m',
     freqHz: 84,
     recommendedShape: 'djoser_saqqara',
     description:
-      'La più antica piramide egizia (Imhotep, ~2670 a.C.): 6 gradoni sovrapposti sopra un pozzo verticale profondo 28 m e labirinti sotterranei.',
+      'La più antica piramide egizia (Imhotep, ~2670 a.C.): 6 gradoni sopra un pozzo da 28 m. Nessuna misura acustica pubblicata: 84 Hz è un riferimento simbolico.',
   },
   {
     id: 'gobekli-tepe',
@@ -175,167 +175,167 @@ export const MYSTERY_PRESETS: MysteryPreset[] = [
     category: 'monuments',
     evidenceType: 'measured',
     name: 'Stonehenge (Cerchio Megalitico)',
-    subtitle: '110 Hz · Analisi acustica Salford',
-    freqHz: 110,
+    subtitle: 'RT60 ~0.68 s · +4 dB Voce (Salford, Cox)',
+    freqHz: 125,
     recommendedShape: 'megalith',
     description:
-      'Modellazioni acustiche su scala provano che il cerchio di megaliti riflette e amplifica le frequenze vocali al centro.',
+      'Modello acustico 1:12 al laser (Prof. Trevor Cox, Univ. Salford): non ha una nota fissa, ma riflette la voce (+4 dB, RT60 ~0.68 s). 125 Hz simula una voce bassa nel cerchio.',
   },
   {
     id: 'chichen-itza',
     category: 'monuments',
-    evidenceType: 'symbolic',
+    evidenceType: 'measured',
     name: 'Piramide di Kukulcán',
-    subtitle: '136.1 Hz · Chichén Itzá (Maya)',
-    freqHz: 136.1,
+    subtitle: 'Chirp 800–1800 Hz (Bragg) · Chichén Itzá',
+    freqHz: 960,
     recommendedShape: 'step_pyramid',
     description:
-      'Celebre per l’eco chirurgica sulle scalinate a gradoni (che trasforma un battito di mani nel verso del quetzal).',
+      'Studi JASA (Lubman 1998, Declercq 2004): la diffrazione di Bragg sui 91 gradini trasforma un battito di mani in un chirp discendente ~1800→800 Hz.',
   },
   {
     id: 'pantheon',
     category: 'monuments',
-    evidenceType: 'symbolic',
+    evidenceType: 'measured',
     name: 'Cupola del Pantheon',
-    subtitle: '96 Hz · Rotonda Emisferica',
-    freqHz: 96,
+    subtitle: 'RT60 3–5+ s · Modi bassi Rotonda 43.3 m',
+    freqHz: 64,
     recommendedShape: 'dome_temple',
     description:
-      'Sfera perfetta inscritta nella rotonda romana con oculo zenitale aperto.',
+      'Misure acustiche reali rilevano un riverbero lunghissimo (RT60 3–5+ s) su marmo/calcestruzzo e focalizzazione sotto la cupola emisferica da 43.3 m.',
   },
 
-  // ==================== MOLECOLE & NEUROCHIMICA ====================
+  // ==================== MOLECOLE & SPETTROSCOPIA IR/RAMAN ====================
   {
     id: 'dmt',
     category: 'molecules',
-    evidenceType: 'symbolic',
+    evidenceType: 'physics',
     name: 'DMT (C₁₂H₁₆N₂)',
-    subtitle: '188.27 Hz · Massa molare 188.27 g/mol',
-    freqHz: 188.27,
+    subtitle: '324.14 Hz · Picco IR 743 cm⁻¹ ÷ 2³⁶',
+    freqHz: 324.14,
     recommendedShape: 'merkaba',
     description:
-      'Mappatura simbolica della massa molare della N,N-dimetiltriptamina (188.27 g/mol → Hz).',
+      'Picco vibrazionale IR reale del piegamento C–H indolico della DMT (743 cm⁻¹) scalato di 36 ottave nell’udibile (non udibile direttamente senza scala).',
   },
   {
     id: 'lsd',
     category: 'molecules',
-    evidenceType: 'symbolic',
+    evidenceType: 'physics',
     name: 'LSD (C₂₀H₂₅N₃O)',
-    subtitle: '323.44 Hz · Massa molare 323.44 g/mol',
-    freqHz: 323.44,
+    subtitle: '359.91 Hz · Picco IR 1650 cm⁻¹ ÷ 2³⁷',
+    freqHz: 359.91,
     recommendedShape: 'sphere',
     description:
-      'Mappatura simbolica dalla massa molare della dietilamide dell’acido lisergico (323.44 g/mol → Hz).',
+      'Vibrazione reale di stiramento C=O ammidico dell’LSD (1650 cm⁻¹ in spettroscopia IR) divisa di 37 ottave fino al registro sonoro.',
   },
   {
     id: 'psilocybin',
     category: 'molecules',
-    evidenceType: 'symbolic',
+    evidenceType: 'physics',
     name: 'Psilocibina (C₁₂H₁₇N₂O₄P)',
-    subtitle: '284.25 Hz · Massa molare 284.25 g/mol',
-    freqHz: 284.25,
+    subtitle: '462.43 Hz · Picco IR 1060 cm⁻¹ ÷ 2³⁶',
+    freqHz: 462.43,
     recommendedShape: 'sphere',
     description:
-      'Mappatura simbolica della massa molare della psilocibina (284.25 g/mol → Hz).',
+      'Picco reale dello stiramento fosfato P–O (1060 cm⁻¹ in spettroscopia IR) scalato di 36 ottave in frequenza sonora.',
   },
   {
     id: 'mescaline',
     category: 'molecules',
-    evidenceType: 'symbolic',
+    evidenceType: 'physics',
     name: 'Mescalina (C₁₁H₁₇NO₃)',
-    subtitle: '211.26 Hz · Massa molare 211.26 g/mol',
-    freqHz: 211.26,
+    subtitle: '514.78 Hz · Picco IR 1180 cm⁻¹ ÷ 2³⁶',
+    freqHz: 514.78,
     recommendedShape: 'sphere',
     description:
-      'Mappatura simbolica della massa molare della mescalina (211.26 g/mol → Hz).',
+      'Banda forte reale di stiramento C–O–C dei gruppi trimetossi (1180 cm⁻¹) scalata di 36 ottave.',
   },
   {
     id: 'ketamine',
     category: 'molecules',
-    evidenceType: 'symbolic',
+    evidenceType: 'physics',
     name: 'Ketamina (C₁₃H₁₆ClNO)',
-    subtitle: '237.73 Hz · Massa molare 237.73 g/mol',
-    freqHz: 237.73,
+    subtitle: '377.36 Hz · Picco IR 1730 cm⁻¹ ÷ 2³⁷',
+    freqHz: 377.36,
     recommendedShape: 'cube',
     description:
-      'Mappatura simbolica della massa molare della ketamina base libera (237.73 g/mol → Hz).',
+      'Picco IR reale del carbonile C=O del cicloesanone (1730 cm⁻¹) scalato di 37 ottave.',
   },
   {
     id: 'anandamide',
     category: 'molecules',
-    evidenceType: 'symbolic',
+    evidenceType: 'physics',
     name: 'Anandamide (C₂₂H₃₇NO₂)',
-    subtitle: '347.54 Hz · Endocannabinoide',
-    freqHz: 347.54,
+    subtitle: '319.01 Hz · Picco FTIR 2925 cm⁻¹ ÷ 2³⁸',
+    freqHz: 319.01,
     recommendedShape: 'sphere',
     description:
-      'Mappatura simbolica della “molecola della beatitudine” endogena (347.54 g/mol → Hz).',
+      'Banda FTIR reale più intensa della catena lipidica CH₂ (2925 cm⁻¹) scalata di 38 ottave.',
   },
   {
     id: 'serotonin',
     category: 'molecules',
-    evidenceType: 'symbolic',
+    evidenceType: 'physics',
     name: 'Serotonina (C₁₀H₁₂N₂O)',
-    subtitle: '176.22 Hz · Neurotrasmettitore 5-HT',
-    freqHz: 176.22,
+    subtitle: '269.39 Hz · Picco Raman 1235 cm⁻¹ ÷ 2³⁷',
+    freqHz: 269.39,
     recommendedShape: 'sphere',
     description:
-      'Mappatura simbolica del neurotrasmettitore dell’umore e regolazione emotiva (176.22 g/mol → Hz).',
+      'Picco Raman reale dello stiramento C–N dell’anello indolico (1235 cm⁻¹) scalato di 37 ottave.',
   },
   {
     id: 'dopamine',
     category: 'molecules',
-    evidenceType: 'symbolic',
+    evidenceType: 'physics',
     name: 'Dopamina (C₈H₁₁NO₂)',
-    subtitle: '153.18 Hz · Motivazione & Ricompensa',
-    freqHz: 153.18,
+    subtitle: '277.89 Hz · Picco Raman 1274 cm⁻¹ ÷ 2³⁷',
+    freqHz: 277.89,
     recommendedShape: 'sphere',
     description:
-      'Mappatura simbolica della dopamina (153.18 g/mol → Hz) in geometria nodale sferica.',
+      'Picco Raman reale dello stiramento fenolico C–O della dopamina (1274 cm⁻¹) scalato di 37 ottave.',
   },
   {
     id: 'melatonin',
     category: 'molecules',
-    evidenceType: 'symbolic',
+    evidenceType: 'physics',
     name: 'Melatonina (C₁₃H₁₆N₂O₂)',
-    subtitle: '232.28 Hz · Ritmo Circadiano',
-    freqHz: 232.28,
+    subtitle: '301.02 Hz · Picco Raman 1380 cm⁻¹ ÷ 2³⁷',
+    freqHz: 301.02,
     recommendedShape: 'sphere',
     description:
-      'Mappatura simbolica dell’ormone del sonno (232.28 g/mol → Hz).',
+      'Picco Raman reale dell’anello metossi-indolico della melatonina (1380 cm⁻¹) scalato di 37 ottave.',
   },
   {
     id: 'caffeine',
     category: 'molecules',
-    evidenceType: 'symbolic',
+    evidenceType: 'physics',
     name: 'Caffeina (C₈H₁₀N₄O₂)',
-    subtitle: '194.19 Hz · Massa molare 194.19 g/mol',
-    freqHz: 194.19,
+    subtitle: '485.12 Hz · Picco Raman 556 cm⁻¹ ÷ 2³⁵',
+    freqHz: 485.12,
     recommendedShape: 'sphere',
     description:
-      'Mappatura simbolica della caffeina (194.19 g/mol → Hz). Curiosamente vicina al giorno terrestre (194.18 Hz).',
+      'Modo Raman reale di respirazione dell’anello purinico/O=C–N (556 cm⁻¹) scalato di 35 ottave.',
   },
   {
     id: 'adrenaline',
     category: 'molecules',
-    evidenceType: 'symbolic',
+    evidenceType: 'physics',
     name: 'Adrenalina (C₉H₁₃NO₃)',
-    subtitle: '183.21 Hz · Epinefrina',
-    freqHz: 183.21,
+    subtitle: '322.83 Hz · Picco Raman 1480 cm⁻¹ ÷ 2³⁷',
+    freqHz: 322.83,
     recommendedShape: 'pyramid',
     description:
-      'Mappatura simbolica dell’adrenalina (183.21 g/mol → Hz).',
+      'Vibrazione Raman reale C=C dell’anello catecolico (1480 cm⁻¹) scalata di 37 ottave.',
   },
   {
     id: 'gaba',
     category: 'molecules',
-    evidenceType: 'symbolic',
+    evidenceType: 'physics',
     name: 'GABA (C₄H₉NO₂)',
-    subtitle: '103.12 Hz · Inibitore neurale',
-    freqHz: 103.12,
+    subtitle: '316.29 Hz · Picco Raman 1450 cm⁻¹ ÷ 2³⁷',
+    freqHz: 316.29,
     recommendedShape: 'sphere',
     description:
-      'Mappatura simbolica del principale neurotrasmettitore calmante/inibitorio (103.12 g/mol → Hz).',
+      'Vibrazione Raman reale di bending CH₂ del neurotrasmettitore GABA (1450 cm⁻¹) scalata di 37 ottave.',
   },
 
   // ==================== NATURA, FISICA & COSMO ====================
@@ -746,6 +746,9 @@ export function parseHashState(): Partial<CymaticsState> {
   const inner = params.get('inner');
   if (inner === '0' || inner === '1') out.innerOrbInsideShapes = inner === '1';
 
+  const q = params.get('q');
+  if (q === 'auto' || q === 'low' || q === 'medium' || q === 'high') out.quality = q;
+
   return out;
 }
 
@@ -761,6 +764,7 @@ export function serializeStateToHash(state: CymaticsState): string {
   if (state.scale !== DEFAULT_STATE.scale) params.set('scale', state.scale);
   if (state.mode === 'mysteries') params.set('mystery', state.mysteryId);
   if (!state.innerOrbInsideShapes) params.set('inner', '0');
+  if (state.quality !== DEFAULT_STATE.quality) params.set('q', state.quality);
   params.set('mirror', state.mirror);
   params.set('orbit', state.orbit);
   params.set('grains', state.grains);

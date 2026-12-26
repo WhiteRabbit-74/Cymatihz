@@ -1,0 +1,506 @@
+import * as THREE from 'three';
+import { ContainerShape } from '../types/cymatics';
+
+export type FdtdResolution = 32 | 48;
+
+interface AtlasLayout {
+  gridN: FdtdResolution;
+  tilesX: number;
+  tilesY: number;
+  width: number;
+  height: number;
+}
+
+const ATLAS_LAYOUTS: Record<FdtdResolution, AtlasLayout> = {
+  32: { gridN: 32, tilesX: 8, tilesY: 4, width: 256, height: 128 },
+  48: { gridN: 48, tilesX: 8, tilesY: 6, width: 384, height: 288 },
+};
+
+const FDTD_VERT = /* glsl */ `
+  varying vec2 vUv;
+  void main() {
+    vUv = uv;
+    gl_Position = vec4(position.xy, 0.0, 1.0);
+  }
+`;
+
+const FDTD_FRAG = /* glsl */ `
+  precision highp float;
+
+  uniform sampler2D uPrevState;
+  uniform sampler2D uWallMask;
+  uniform float uGridN;
+  uniform float uTilesX;
+  uniform float uTilesY;
+  uniform float uTime;
+  uniform vec4 uFreqs;
+  uniform vec4 uWeights;
+  uniform float uBeatPulse;
+  uniform vec3 uSourcePos;
+
+  varying vec2 vUv;
+
+  vec4 fetchVoxel(float ix, float iy, float iz) {
+    float cx = clamp(ix, 0.0, uGridN - 1.0);
+    float cy = clamp(iy, 0.0, uGridN - 1.0);
+    float cz = clamp(iz, 0.0, uGridN - 1.0);
+
+    float tileX = mod(cz, uTilesX);
+    float tileY = floor(cz / uTilesX);
+
+    vec2 atlasSize = vec2(uGridN * uTilesX, uGridN * uTilesY);
+    vec2 px = vec2(tileX * uGridN + cx + 0.5, tileY * uGridN + cy + 0.5);
+    return texture2D(uPrevState, px / atlasSize);
+  }
+
+  float fetchWall(float ix, float iy, float iz) {
+    if (ix < 0.0 || ix >= uGridN || iy < 0.0 || iy >= uGridN || iz < 0.0 || iz >= uGridN) {
+      return 1.0;
+    }
+    float tileX = mod(iz, uTilesX);
+    float tileY = floor(iz / uTilesX);
+    vec2 atlasSize = vec2(uGridN * uTilesX, uGridN * uTilesY);
+    vec2 px = vec2(tileX * uGridN + ix + 0.5, tileY * uGridN + iy + 0.5);
+    return texture2D(uWallMask, px / atlasSize).r;
+  }
+
+  float freqToDriveOmega(float hz) {
+    // Map audible Hz (20..1200) onto resolvable FDTD angular frequency below grid Nyquist
+    float norm = clamp((log2(max(20.0, hz)) - log2(20.0)) / (log2(1200.0) - log2(20.0)), 0.0, 1.0);
+    return mix(0.28, 1.55, norm);
+  }
+
+  void main() {
+    vec2 atlasSize = vec2(uGridN * uTilesX, uGridN * uTilesY);
+    vec2 coord = floor(vUv * atlasSize);
+
+    float tileX = floor(coord.x / uGridN);
+    float tileY = floor(coord.y / uGridN);
+    float ix = coord.x - tileX * uGridN;
+    float iy = coord.y - tileY * uGridN;
+    float iz = tileY * uTilesX + tileX;
+
+    vec2 maskSample = texture2D(uWallMask, (coord + 0.5) / atlasSize).rg;
+    float wall = maskSample.r;
+    float sponge = maskSample.g;
+
+    if (wall > 0.5) {
+      gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0);
+      return;
+    }
+
+    vec4 center = texture2D(uPrevState, (coord + 0.5) / atlasSize);
+    float pCurr = center.r;
+    float pPrev = center.g;
+    float rmsPrev = center.b;
+
+    // 6-neighbor Laplacian with exact Neumann rigid-wall reflection (dp/dn = 0 => nb = pCurr)
+    float pxP = fetchWall(ix + 1.0, iy, iz) > 0.5 ? pCurr : fetchVoxel(ix + 1.0, iy, iz).r;
+    float pxN = fetchWall(ix - 1.0, iy, iz) > 0.5 ? pCurr : fetchVoxel(ix - 1.0, iy, iz).r;
+    float pyP = fetchWall(ix, iy + 1.0, iz) > 0.5 ? pCurr : fetchVoxel(ix, iy + 1.0, iz).r;
+    float pyN = fetchWall(ix, iy - 1.0, iz) > 0.5 ? pCurr : fetchVoxel(ix, iy - 1.0, iz).r;
+    float pzP = fetchWall(ix, iy, iz + 1.0) > 0.5 ? pCurr : fetchVoxel(ix, iy, iz + 1.0).r;
+    float pzN = fetchWall(ix, iy, iz - 1.0) > 0.5 ? pCurr : fetchVoxel(ix, iy, iz - 1.0).r;
+
+    float lap = (pxP + pxN + pyP + pyN + pzP + pzN) - 6.0 * pCurr;
+
+    // Voxel world coordinate in [-1.2, +1.2]^3
+    vec3 pos = (vec3(ix, iy, iz) / max(1.0, uGridN - 1.0)) * 2.4 - 1.2;
+
+    // Multi-harmonic acoustic source injection inside the monument/cavity
+    vec3 dSrc = pos - uSourcePos;
+    float srcKernel = exp(-dot(dSrc, dSrc) * 16.0);
+
+    float drive = 0.0;
+    float wSum = 0.0001;
+    for (int i = 0; i < 4; i++) {
+      float wi = uWeights[i];
+      if (wi > 0.01 && uFreqs[i] > 0.5) {
+        float omega = freqToDriveOmega(uFreqs[i]);
+        drive += wi * sin(uTime * omega * 18.0);
+        wSum += wi;
+      }
+    }
+    drive = (drive / wSum) * (1.0 + uBeatPulse * 0.75);
+
+    // Courant-stable wave step (c^2 = 0.24 <= 1/3) + open-sky sponge boundary damping
+    float c2 = 0.24;
+    float damping = mix(0.991, 0.84, sponge);
+    float pNext = (2.0 * pCurr - pPrev + c2 * lap) * damping + srcKernel * drive * 0.22;
+    pNext = clamp(pNext, -2.5, 2.5);
+
+    float rmsNext = mix(rmsPrev, abs(pNext), 0.045);
+
+    gl_FragColor = vec4(pNext, pCurr, clamp(rmsNext, 0.0, 2.0), 1.0);
+  }
+`;
+
+/**
+ * Evaluates whether voxel p in [-1.2, 1.2]^3 is solid stone/wall (1) or air cavity (0),
+ * plus whether it belongs to an open-air absorbing sponge edge (g channel).
+ */
+function sampleMonumentVoxel(
+  shape: ContainerShape,
+  x: number,
+  y: number,
+  z: number
+): { wall: number; sponge: number } {
+  const edgeDist = Math.max(Math.abs(x), Math.abs(y), Math.abs(z));
+  const sponge = edgeDist > 1.02 ? Math.min(1, (edgeDist - 1.02) / 0.18) : 0;
+
+  switch (shape) {
+    case 'sphere':
+    case 'merkaba': {
+      const r = Math.hypot(x, y, z);
+      return { wall: r > 0.99 ? 1 : 0, sponge: 0 };
+    }
+    case 'cube': {
+      return { wall: Math.max(Math.abs(x), Math.abs(y), Math.abs(z)) > 0.92 ? 1 : 0, sponge: 0 };
+    }
+    case 'cylinder': {
+      const r = Math.hypot(x, z);
+      return { wall: r > 0.78 || Math.abs(y) > 0.84 ? 1 : 0, sponge: 0 };
+    }
+    case 'pyramid': {
+      const apex = 0.92;
+      const base = -0.82;
+      if (y < base || y > apex) return { wall: 1, sponge: 0 };
+      const hs = ((apex - y) / (apex - base)) * 0.92;
+      return { wall: Math.abs(x) > hs || Math.abs(z) > hs ? 1 : 0, sponge: 0 };
+    }
+    case 'torus': {
+      const q = Math.hypot(x, z) - 0.62;
+      const d = Math.hypot(q, y);
+      return { wall: d > 0.34 ? 1 : 0, sponge: 0 };
+    }
+    case 'chladni_circle': {
+      const r = Math.hypot(x, z);
+      return { wall: r > 0.96 || Math.abs(y) > 0.16 ? 1 : 0, sponge };
+    }
+    case 'chladni_square': {
+      return {
+        wall: Math.abs(x) > 0.92 || Math.abs(z) > 0.92 || Math.abs(y) > 0.16 ? 1 : 0,
+        sponge,
+      };
+    }
+    case 'cheops': {
+      const apex = 0.86;
+      const base = -0.78;
+      if (y < base || y > apex) return { wall: 1, sponge: 0 };
+      const hs = ((apex - y) / (apex - base)) * 0.96;
+      if (Math.abs(x) > hs || Math.abs(z) > hs) return { wall: 1, sponge: 0 };
+      // Subtle internal King's Chamber granite box shell with Grand Gallery south opening
+      const inKingBox = Math.abs(x) <= 0.21 && y >= -0.11 && y <= 0.17 && Math.abs(z) <= 0.21;
+      const onKingShell =
+        inKingBox && (Math.abs(x) > 0.16 || Math.abs(z) > 0.16 || y > 0.12 || y < -0.07);
+      const galleryOpening = Math.abs(x) < 0.08 && z < -0.1 && y >= -0.08 && y <= 0.08;
+      return { wall: onKingShell && !galleryOpening ? 1 : 0, sponge: 0 };
+    }
+    case 'khafre_malanga': {
+      const baseY = -0.35;
+      const apexY = 0.72;
+      if (y >= baseY) {
+        if (y > apexY) return { wall: 1, sponge: 0 };
+        const hs = ((apexY - y) / (apexY - baseY)) * 0.85;
+        return { wall: Math.abs(x) > hs || Math.abs(z) > hs ? 1 : 0, sponge: 0 };
+      }
+      if (y < -1.14) return { wall: 1, sponge: 0 };
+      if (y <= -0.88) {
+        // Subterranean chambers
+        return { wall: Math.abs(x) > 0.44 || Math.abs(z) > 0.44 ? 1 : 0, sponge: 0 };
+      }
+      // 5 vertical spiral shafts connecting pyramid base to underground chambers
+      const centers = [
+        [0, 0],
+        [-0.28, -0.28],
+        [0.28, -0.28],
+        [-0.28, 0.28],
+        [0.28, 0.28],
+      ];
+      const inShaft = centers.some(([cx, cz]) => Math.hypot(x - cx, z - cz) <= 0.13);
+      return { wall: inShaft ? 0 : 1, sponge: 0 };
+    }
+    case 'gobekli_tepe': {
+      if (y < -0.45 || y > 0.75) return { wall: 1, sponge };
+      // 12 limestone perimeter T-pillars as solid acoustic scatterers
+      for (let i = 0; i < 12; i++) {
+        const a = (i / 12) * Math.PI * 2;
+        const px = Math.cos(a) * 0.74;
+        const pz = Math.sin(a) * 0.74;
+        if (Math.hypot(x - px, z - pz) < 0.14 && y < 0.36) {
+          return { wall: 1, sponge: 0 };
+        }
+      }
+      // Twin 5.5 m central T-monoliths
+      if ((Math.hypot(x - 0.18, z) < 0.13 || Math.hypot(x + 0.18, z) < 0.13) && y < 0.48) {
+        return { wall: 1, sponge: 0 };
+      }
+      return { wall: 0, sponge };
+    }
+    case 'megalith': {
+      if (y < -0.4 || y > 0.75) return { wall: 1, sponge };
+      // Stonehenge sarsen stone ring (acting as Cox's acoustic reflector array)
+      const r = Math.hypot(x, z);
+      if (r > 0.72 && r < 0.88 && y < 0.34) {
+        const theta = Math.atan2(z, x);
+        // Leave realistic stone gaps so waves leak slightly as measured (+4 dB, RT60 ~0.68 s)
+        if (Math.cos(theta * 14.0) > -0.25) {
+          return { wall: 1, sponge: 0 };
+        }
+      }
+      return { wall: 0, sponge };
+    }
+    case 'dome_temple': {
+      const r = Math.hypot(x, z);
+      if (y < -0.62) return { wall: 1, sponge: 0 };
+      if (y <= 0.05) return { wall: r > 0.88 ? 1 : 0, sponge: 0 };
+      // Upper hemisphere + open zenith oculus at top (r < 0.15, y > 0.72)
+      const inOculus = r < 0.16 && y > 0.72;
+      if (inOculus) return { wall: 0, sponge: 1 };
+      return { wall: Math.hypot(x, y, z) > 0.88 ? 1 : 0, sponge: 0 };
+    }
+    case 'newgrange': {
+      if (y < -0.35 || y > 0.56) return { wall: 1, sponge: 0 };
+      const inChamber = Math.hypot(x, z) < 0.46 && y < 0.36;
+      const inPassage = Math.abs(x) < 0.16 && z >= 0.0 && z <= 0.88 && y < 0.18;
+      return { wall: inChamber || inPassage ? 0 : 1, sponge: 0 };
+    }
+    case 'step_pyramid': {
+      const apex = 0.84;
+      const base = -0.78;
+      if (y < base) return { wall: 1, sponge };
+      const normY = (y - base) / (apex - base);
+      const stepTier = Math.floor(Math.max(0, normY) * 9.0) / 9.0;
+      const hs = (1.0 - stepTier) * 0.9;
+      // Stepped solid core reflecting waves outdoors (Bragg staircase reflection)
+      const isSolidStep = y < apex && Math.abs(x) < hs && Math.abs(z) < hs;
+      return { wall: isSolidStep ? 1 : 0, sponge };
+    }
+    default: {
+      // Bent, Red, Djoser, Giza Plateau, custom_glb
+      const apex = 0.85;
+      const base = -0.78;
+      if (y < base || y > apex) return { wall: 1, sponge: 0 };
+      const hs = ((apex - y) / (apex - base)) * 0.94;
+      return { wall: Math.abs(x) > hs || Math.abs(z) > hs ? 1 : 0, sponge: 0 };
+    }
+  }
+}
+
+function getSourceOrigin(shape: ContainerShape): THREE.Vector3 {
+  switch (shape) {
+    case 'cheops':
+      return new THREE.Vector3(0, -0.02, 0); // King's Chamber
+    case 'khafre_malanga':
+      return new THREE.Vector3(0, 0.05, 0);
+    case 'newgrange':
+      return new THREE.Vector3(0, 0.0, 0.25); // Entrance of passage/chamber
+    case 'step_pyramid':
+      return new THREE.Vector3(0, -0.45, 0.96); // Base of staircase (Bragg reflection test)
+    case 'gobekli_tepe':
+      return new THREE.Vector3(0, 0.05, 0);
+    default:
+      return new THREE.Vector3(0, 0, 0);
+  }
+}
+
+export class WaveFieldFdtd {
+  public readonly supported: boolean;
+  private renderer: THREE.WebGLRenderer;
+  private resolution: FdtdResolution;
+  private rtA: THREE.WebGLRenderTarget;
+  private rtB: THREE.WebGLRenderTarget;
+  private wallTex: THREE.DataTexture;
+  private ping = 0;
+
+  private orthoScene: THREE.Scene;
+  private orthoCam: THREE.OrthographicCamera;
+  private quadMesh: THREE.Mesh;
+  private simMat: THREE.ShaderMaterial;
+  private currentShape: ContainerShape = 'sphere';
+
+  constructor(renderer: THREE.WebGLRenderer, initialResolution: FdtdResolution = 32) {
+    this.renderer = renderer;
+    this.resolution = initialResolution;
+
+    const isWebGL2 = renderer.capabilities.isWebGL2;
+    const hasVertexTex = (renderer.capabilities.maxVertexTextures ?? 0) > 0;
+    const hasFloatFbo =
+      isWebGL2 &&
+      hasVertexTex &&
+      Boolean(
+        renderer.extensions.get('EXT_color_buffer_float') ||
+          renderer.extensions.get('EXT_color_buffer_half_float')
+      );
+    this.supported = hasFloatFbo;
+
+    const layout = ATLAS_LAYOUTS[this.resolution];
+    const rtOpts: THREE.RenderTargetOptions = {
+      type: THREE.HalfFloatType,
+      format: THREE.RGBAFormat,
+      minFilter: THREE.NearestFilter,
+      magFilter: THREE.NearestFilter,
+      wrapS: THREE.ClampToEdgeWrapping,
+      wrapT: THREE.ClampToEdgeWrapping,
+      depthBuffer: false,
+      stencilBuffer: false,
+    };
+
+    this.rtA = new THREE.WebGLRenderTarget(layout.width, layout.height, rtOpts);
+    this.rtB = new THREE.WebGLRenderTarget(layout.width, layout.height, rtOpts);
+
+    this.wallTex = new THREE.DataTexture(
+      new Uint8Array(layout.width * layout.height * 4),
+      layout.width,
+      layout.height,
+      THREE.RGBAFormat
+    );
+    this.wallTex.minFilter = THREE.NearestFilter;
+    this.wallTex.magFilter = THREE.NearestFilter;
+    this.wallTex.wrapS = THREE.ClampToEdgeWrapping;
+    this.wallTex.wrapT = THREE.ClampToEdgeWrapping;
+
+    this.simMat = new THREE.ShaderMaterial({
+      uniforms: {
+        uPrevState: { value: this.rtA.texture },
+        uWallMask: { value: this.wallTex },
+        uGridN: { value: layout.gridN },
+        uTilesX: { value: layout.tilesX },
+        uTilesY: { value: layout.tilesY },
+        uTime: { value: 0 },
+        uFreqs: { value: new THREE.Vector4(233.08, 0, 0, 0) },
+        uWeights: { value: new THREE.Vector4(1, 0, 0, 0) },
+        uBeatPulse: { value: 0 },
+        uSourcePos: { value: new THREE.Vector3(0, 0, 0) },
+      },
+      vertexShader: FDTD_VERT,
+      fragmentShader: FDTD_FRAG,
+      depthTest: false,
+      depthWrite: false,
+    });
+
+    this.orthoScene = new THREE.Scene();
+    this.orthoCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+    this.quadMesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.simMat);
+    this.orthoScene.add(this.quadMesh);
+
+    this.rebuildWallMask('sphere');
+  }
+
+  public setResolution(res: FdtdResolution): void {
+    if (this.resolution === res) return;
+    this.resolution = res;
+    const layout = ATLAS_LAYOUTS[res];
+
+    this.rtA.setSize(layout.width, layout.height);
+    this.rtB.setSize(layout.width, layout.height);
+
+    this.wallTex.dispose();
+    this.wallTex = new THREE.DataTexture(
+      new Uint8Array(layout.width * layout.height * 4),
+      layout.width,
+      layout.height,
+      THREE.RGBAFormat
+    );
+    this.wallTex.minFilter = THREE.NearestFilter;
+    this.wallTex.magFilter = THREE.NearestFilter;
+    this.wallTex.wrapS = THREE.ClampToEdgeWrapping;
+    this.wallTex.wrapT = THREE.ClampToEdgeWrapping;
+
+    this.simMat.uniforms.uWallMask.value = this.wallTex;
+    this.simMat.uniforms.uGridN.value = layout.gridN;
+    this.simMat.uniforms.uTilesX.value = layout.tilesX;
+    this.simMat.uniforms.uTilesY.value = layout.tilesY;
+
+    this.rebuildWallMask(this.currentShape);
+  }
+
+  public getLayout(): AtlasLayout {
+    return ATLAS_LAYOUTS[this.resolution];
+  }
+
+  public rebuildWallMask(shape: ContainerShape): void {
+    this.currentShape = shape;
+    if (!this.supported) return;
+
+    const layout = ATLAS_LAYOUTS[this.resolution];
+    const { gridN, tilesX, width, height } = layout;
+    const buf = new Uint8Array(width * height * 4);
+
+    for (let iz = 0; iz < gridN; iz++) {
+      const tileX = iz % tilesX;
+      const tileY = Math.floor(iz / tilesX);
+      const wz = (iz / (gridN - 1)) * 2.4 - 1.2;
+
+      for (let iy = 0; iy < gridN; iy++) {
+        const wy = (iy / (gridN - 1)) * 2.4 - 1.2;
+        const py = tileY * gridN + iy;
+
+        for (let ix = 0; ix < gridN; ix++) {
+          const wx = (ix / (gridN - 1)) * 2.4 - 1.2;
+          const px = tileX * gridN + ix;
+          const idx = (py * width + px) * 4;
+
+          const { wall, sponge } = sampleMonumentVoxel(shape, wx, wy, wz);
+          buf[idx] = wall > 0.5 ? 255 : 0;
+          buf[idx + 1] = Math.round(sponge * 255);
+          buf[idx + 2] = 0;
+          buf[idx + 3] = 255;
+        }
+      }
+    }
+
+    this.wallTex.image = { data: buf, width, height } as unknown as ImageData;
+    this.wallTex.needsUpdate = true;
+    this.simMat.uniforms.uSourcePos.value.copy(getSourceOrigin(shape));
+
+    // Clear previous standing energy on monument switch so new cavity echoes build cleanly
+    const prevTarget = this.renderer.getRenderTarget();
+    this.renderer.setRenderTarget(this.rtA);
+    this.renderer.clearColor();
+    this.renderer.setRenderTarget(this.rtB);
+    this.renderer.clearColor();
+    this.renderer.setRenderTarget(prevTarget);
+  }
+
+  public step(
+    time: number,
+    freqs: THREE.Vector4,
+    weights: THREE.Vector4,
+    beatPulse: number,
+    substeps = 2
+  ): THREE.Texture | null {
+    if (!this.supported) return null;
+
+    const prevTarget = this.renderer.getRenderTarget();
+    const prevScissor = this.renderer.getScissorTest();
+    this.renderer.setScissorTest(false);
+
+    this.simMat.uniforms.uFreqs.value.copy(freqs);
+    this.simMat.uniforms.uWeights.value.copy(weights);
+    this.simMat.uniforms.uBeatPulse.value = beatPulse;
+
+    for (let s = 0; s < substeps; s++) {
+      this.simMat.uniforms.uTime.value = time + s * 0.008;
+      const src = this.ping === 0 ? this.rtA : this.rtB;
+      const dst = this.ping === 0 ? this.rtB : this.rtA;
+      this.simMat.uniforms.uPrevState.value = src.texture;
+      this.renderer.setRenderTarget(dst);
+      this.renderer.render(this.orthoScene, this.orthoCam);
+      this.ping = 1 - this.ping;
+    }
+
+    this.renderer.setRenderTarget(prevTarget);
+    this.renderer.setScissorTest(prevScissor);
+
+    return this.ping === 0 ? this.rtA.texture : this.rtB.texture;
+  }
+
+  public dispose(): void {
+    this.rtA.dispose();
+    this.rtB.dispose();
+    this.wallTex.dispose();
+    this.quadMesh.geometry.dispose();
+    this.simMat.dispose();
+  }
+}

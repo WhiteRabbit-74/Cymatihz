@@ -9,8 +9,10 @@ import {
   GRAINS_COUNT_MAP,
   MirrorMode,
   MusicFeatures,
+  QualityPreset,
 } from '../types/cymatics';
 import { CYMATICS_FRAGMENT_SHADER, CYMATICS_VERTEX_SHADER } from './cymaticsShaders';
+import { WaveFieldFdtd } from './waveFieldFdtd';
 import {
   SampledGeometryData,
   buildContainerSamples,
@@ -25,7 +27,33 @@ interface CymaticsCanvasProps {
   customGlbData: SampledGeometryData | null;
   onMusicFeatures?: (features: MusicFeatures) => void;
   onPointerFreqChange?: (freqHz: number) => void;
+  onEffectiveQualityChange?: (tier: Exclude<QualityPreset, 'auto'>) => void;
   canvasRefOut?: React.MutableRefObject<HTMLCanvasElement | null>;
+}
+
+function getMonumentMetricScale(shape: ContainerShape): [number, number, number] {
+  switch (shape) {
+    case 'cheops':
+      return [0.65, 1.18, 1.30]; // King's Chamber 10.47 x 5.81 x 5.23 m
+    case 'red_pyramid':
+      return [1.05, 0.72, 1.32]; // Tall corbelled chambers
+    case 'bent_pyramid':
+      return [1.12, 0.88, 1.12];
+    case 'djoser_saqqara':
+      return [1.18, 0.65, 1.18]; // 28 m vertical burial shaft
+    case 'khafre_malanga':
+      return [1.08, 0.74, 1.08]; // Vertical spirals & lower chambers
+    case 'newgrange':
+      return [1.22, 1.32, 0.72]; // 19 m entrance passage + cruciform chamber
+    case 'gobekli_tepe':
+      return [0.85, 1.48, 0.85]; // 20 m wide enclosure x ~5.5 m monolith height
+    case 'megalith':
+      return [0.82, 1.42, 0.82]; // 30 m Stonehenge circle
+    case 'step_pyramid':
+      return [0.95, 1.25, 0.95]; // El Castillo 55 m base x 30 m height
+    default:
+      return [1.0, 1.0, 1.0];
+  }
 }
 
 const SHAPE_TO_INDEX: Record<ContainerShape, number> = {
@@ -84,6 +112,7 @@ export const CymaticsCanvas: React.FC<CymaticsCanvasProps> = ({
   customGlbData,
   onMusicFeatures,
   onPointerFreqChange,
+  onEffectiveQualityChange,
   canvasRefOut,
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -100,6 +129,9 @@ export const CymaticsCanvas: React.FC<CymaticsCanvasProps> = ({
 
   const onPointerFreqChangeRef = useRef(onPointerFreqChange);
   onPointerFreqChangeRef.current = onPointerFreqChange;
+
+  const onEffectiveQualityChangeRef = useRef(onEffectiveQualityChange);
+  onEffectiveQualityChangeRef.current = onEffectiveQualityChange;
 
   const engineRefs = useRef<{
     scene?: THREE.Scene;
@@ -121,7 +153,27 @@ export const CymaticsCanvas: React.FC<CymaticsCanvasProps> = ({
       powerPreference: 'high-performance',
       preserveDrawingBuffer: true,
     });
-    const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+    const fdtd = new WaveFieldFdtd(renderer, 32);
+    const dummyWaveTex = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1, THREE.RGBAFormat);
+    dummyWaveTex.needsUpdate = true;
+
+    const getDprCap = (tier: Exclude<QualityPreset, 'auto'>) => {
+      const native = window.devicePixelRatio || 1;
+      if (tier === 'low') return Math.min(native, 1.0);
+      if (tier === 'medium') return Math.min(native, 1.25);
+      return Math.min(native, 1.6);
+    };
+
+    const initialTier: Exclude<QualityPreset, 'auto'> =
+      stateRef.current.quality === 'auto'
+        ? fdtd.supported
+          ? 'medium'
+          : 'low'
+        : stateRef.current.quality;
+    let activeTier: Exclude<QualityPreset, 'auto'> = initialTier;
+    onEffectiveQualityChangeRef.current?.(activeTier);
+
+    let dpr = getDprCap(activeTier);
     renderer.setPixelRatio(dpr);
     renderer.setClearColor(0x000000, 1);
     renderer.setScissorTest(false);
@@ -147,6 +199,13 @@ export const CymaticsCanvas: React.FC<CymaticsCanvasProps> = ({
       uMidEnergy: { value: 0 },
       uHighEnergy: { value: 0 },
       uPointScale: { value: 3.1 * dpr },
+      uMetricScale: { value: new THREE.Vector3(...getMonumentMetricScale(stateRef.current.shape)) },
+      uGradientIters: { value: activeTier === 'low' ? 1 : 2 },
+      uWaveTex: { value: dummyWaveTex as THREE.Texture },
+      uWaveEnabled: { value: 0.0 },
+      uGridN: { value: 32.0 },
+      uTilesX: { value: 8.0 },
+      uTilesY: { value: 4.0 },
     };
 
     const innerOrbUniforms = {
@@ -160,6 +219,13 @@ export const CymaticsCanvas: React.FC<CymaticsCanvasProps> = ({
       uMidEnergy: { value: 0 },
       uHighEnergy: { value: 0 },
       uPointScale: { value: 2.6 * dpr },
+      uMetricScale: { value: new THREE.Vector3(1, 1, 1) },
+      uGradientIters: { value: activeTier === 'low' ? 1 : 2 },
+      uWaveTex: { value: dummyWaveTex as THREE.Texture },
+      uWaveEnabled: { value: 0.0 },
+      uGridN: { value: 32.0 },
+      uTilesX: { value: 8.0 },
+      uTilesY: { value: 4.0 },
     };
 
     const particleMat = new THREE.ShaderMaterial({
@@ -340,6 +406,32 @@ export const CymaticsCanvas: React.FC<CymaticsCanvasProps> = ({
     let rafId = 0;
     const clock = new THREE.Clock();
     let musicEmitTimer = 0;
+    let lastFdtdShape: ContainerShape = stateRef.current.shape;
+    let autoDowngraded = false;
+    let avgFrameMs = 16.6;
+    let autoSampleCount = 0;
+
+    fdtd.rebuildWallMask(lastFdtdShape);
+
+    const applyTier = (nextTier: Exclude<QualityPreset, 'auto'>) => {
+      if (nextTier === activeTier) return;
+      activeTier = nextTier;
+      dpr = getDprCap(activeTier);
+      renderer.setPixelRatio(dpr);
+      const wNow = container.clientWidth || window.innerWidth;
+      const hNow = container.clientHeight || window.innerHeight;
+      renderer.setSize(wNow, hNow, false);
+      uniforms.uPointScale.value = 3.1 * dpr;
+      innerOrbUniforms.uPointScale.value = 2.6 * dpr;
+      uniforms.uGradientIters.value = activeTier === 'low' ? 1 : 2;
+      innerOrbUniforms.uGradientIters.value = activeTier === 'low' ? 1 : 2;
+      if (activeTier === 'high' && fdtd.supported) {
+        fdtd.setResolution(48);
+      } else if (activeTier === 'medium' && fdtd.supported) {
+        fdtd.setResolution(32);
+      }
+      onEffectiveQualityChangeRef.current?.(activeTier);
+    };
 
     const syncInnerUniforms = () => {
       innerOrbUniforms.uTime.value = uniforms.uTime.value;
@@ -354,9 +446,38 @@ export const CymaticsCanvas: React.FC<CymaticsCanvasProps> = ({
 
     const animate = () => {
       rafId = requestAnimationFrame(animate);
-      const dt = Math.min(clock.getDelta(), 0.05);
+      const rawDelta = clock.getDelta();
+      const dt = Math.min(rawDelta, 0.05);
       const t = clock.elapsedTime;
       const s = stateRef.current;
+
+      // Resolve requested quality or auto-step down cleanly on slow GPUs
+      if (s.quality !== 'auto') {
+        autoDowngraded = false;
+        const target: Exclude<QualityPreset, 'auto'> =
+          !fdtd.supported && s.quality !== 'low' ? 'low' : s.quality;
+        applyTier(target);
+      } else {
+        const ms = rawDelta * 1000;
+        if (ms > 1 && ms < 250) {
+          avgFrameMs = avgFrameMs * 0.92 + ms * 0.08;
+          autoSampleCount++;
+          if (autoSampleCount > 45 && avgFrameMs > 29 && activeTier !== 'low') {
+            autoDowngraded = true;
+            applyTier('low');
+          } else if (!autoDowngraded && fdtd.supported && activeTier !== 'medium') {
+            applyTier('medium');
+          }
+        }
+      }
+
+      if (s.shape !== lastFdtdShape) {
+        lastFdtdShape = s.shape;
+        uniforms.uMetricScale.value.set(...getMonumentMetricScale(s.shape));
+        if (fdtd.supported) {
+          fdtd.rebuildWallMask(s.shape);
+        }
+      }
 
       zoomOffset += (targetZoomOffset - zoomOffset) * 0.12;
 
@@ -418,6 +539,32 @@ export const CymaticsCanvas: React.FC<CymaticsCanvasProps> = ({
       const isMusicActive = s.mode === 'music' && musicFeat?.active;
 
       if (s.chordLayout === 'grid') {
+        // Step FDTD tank once using dominant active frequencies before drawing the 4 quadrants
+        if (activeTier !== 'low' && fdtd.supported) {
+          const baseF = isMusicActive && musicFeat ? musicFeat.dominantFreq : s.freqHz;
+          uniforms.uFreqs.value.set(baseF, 0, 0, 0);
+          uniforms.uWeights.value.set(1, 0, 0, 0);
+          const wTex = fdtd.step(
+            t,
+            uniforms.uFreqs.value,
+            uniforms.uWeights.value,
+            isMusicActive && musicFeat ? musicFeat.beatPulse : 0,
+            activeTier === 'high' ? 2 : 1
+          );
+          if (wTex) {
+            const lay = fdtd.getLayout();
+            uniforms.uWaveTex.value = wTex;
+            uniforms.uWaveEnabled.value = 1.0;
+            uniforms.uGridN.value = lay.gridN;
+            uniforms.uTilesX.value = lay.tilesX;
+            uniforms.uTilesY.value = lay.tilesY;
+          } else {
+            uniforms.uWaveEnabled.value = 0.0;
+          }
+        } else {
+          uniforms.uWaveEnabled.value = 0.0;
+        }
+
         renderer.setScissorTest(true);
         renderer.setClearColor(0x000000, 1);
         renderer.clear();
@@ -532,6 +679,28 @@ export const CymaticsCanvas: React.FC<CymaticsCanvasProps> = ({
           uniforms.uHighEnergy.value = 0;
         }
 
+        if (activeTier !== 'low' && fdtd.supported) {
+          const wTex = fdtd.step(
+            t,
+            uniforms.uFreqs.value,
+            uniforms.uWeights.value,
+            uniforms.uBeatPulse.value,
+            activeTier === 'high' ? 2 : 1
+          );
+          if (wTex) {
+            const lay = fdtd.getLayout();
+            uniforms.uWaveTex.value = wTex;
+            uniforms.uWaveEnabled.value = 1.0;
+            uniforms.uGridN.value = lay.gridN;
+            uniforms.uTilesX.value = lay.tilesX;
+            uniforms.uTilesY.value = lay.tilesY;
+          } else {
+            uniforms.uWaveEnabled.value = 0.0;
+          }
+        } else {
+          uniforms.uWaveEnabled.value = 0.0;
+        }
+
         syncInnerUniforms();
         renderer.render(scene, camera);
       }
@@ -554,6 +723,8 @@ export const CymaticsCanvas: React.FC<CymaticsCanvasProps> = ({
       innerOrbMat.dispose();
       wireMat.dispose();
       accentWireMat.dispose();
+      fdtd.dispose();
+      dummyWaveTex.dispose();
       renderer.dispose();
     };
   }, [audioEngine, canvasRefOut]);

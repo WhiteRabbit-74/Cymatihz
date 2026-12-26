@@ -1,4 +1,5 @@
 import {
+  ContainerShape,
   InstrumentType,
   MusicAnalysisMode,
   MusicFeatures,
@@ -20,11 +21,14 @@ export class CymaticsAudioEngine {
   private synthGain: GainNode | null = null;
   private musicOutGain: GainNode | null = null;
   private reverbSend: GainNode | null = null;
+  private reverbNode: ConvolverNode | null = null;
+  private monumentIrCache = new Map<ContainerShape, AudioBuffer>();
+  private currentMonumentShape: ContainerShape = 'sphere';
   private analyser: AnalyserNode | null = null;
   private recordDest: MediaStreamAudioDestinationNode | null = null;
 
   private activeVoices: ActiveVoice[] = [];
-  private lastInstrument: InstrumentType = 'bowl';
+  private lastInstrument: InstrumentType = 'pure';
 
   private pulseInterval: number | null = null;
   private pulsePhase = 0;
@@ -79,7 +83,7 @@ export class CymaticsAudioEngine {
     this.freqBins = new Uint8Array(new ArrayBuffer(analyser.frequencyBinCount));
 
     const reverbNode = ctx.createConvolver();
-    reverbNode.buffer = this.createImpulseResponse(ctx, 2.8, 2.6);
+    reverbNode.buffer = this.buildMonumentImpulse(ctx, this.currentMonumentShape);
     const reverbSend = ctx.createGain();
     reverbSend.gain.value = 0.42;
 
@@ -102,21 +106,147 @@ export class CymaticsAudioEngine {
     this.synthGain = synthGain;
     this.musicOutGain = musicOutGain;
     this.reverbSend = reverbSend;
+    this.reverbNode = reverbNode;
     this.analyser = analyser;
     this.recordDest = recordDest;
 
     return ctx;
   }
 
-  private createImpulseResponse(ctx: AudioContext, duration: number, decay: number): AudioBuffer {
-    const length = Math.floor(ctx.sampleRate * duration);
-    const impulse = ctx.createBuffer(2, length, ctx.sampleRate);
+  public setMonumentAcoustics(shape: ContainerShape): void {
+    this.currentMonumentShape = shape;
+    if (!this.ctx || !this.reverbNode) return;
+    this.reverbNode.buffer = this.buildMonumentImpulse(this.ctx, shape);
+  }
+
+  /**
+   * Generates a real procedural Impulse Response tailored to each monument's
+   * measured/architectural RT60, stone damping, corridor echoes, or Bragg diffraction steps.
+   */
+  private buildMonumentImpulse(ctx: AudioContext, shape: ContainerShape): AudioBuffer {
+    const cached = this.monumentIrCache.get(shape);
+    if (cached && cached.sampleRate === ctx.sampleRate) {
+      return cached;
+    }
+
+    const sr = ctx.sampleRate;
+    let duration = 0.9;
+    let decay = 2.8;
+    let dampingAlpha = 0.18;
+    let modalHz = 0;
+
+    switch (shape) {
+      case 'cheops':
+        duration = 1.9;
+        decay = 2.5;
+        dampingAlpha = 0.28; // hard granite chamber
+        modalHz = 117;
+        break;
+      case 'dome_temple':
+        duration = 4.2;
+        decay = 1.85;
+        dampingAlpha = 0.22; // marble/concrete rotunda, open oculus HF air absorption
+        modalHz = 64;
+        break;
+      case 'newgrange':
+        duration = 1.6;
+        decay = 2.4;
+        dampingAlpha = 0.14; // strong ~110 Hz passage chamber resonance
+        modalHz = 110;
+        break;
+      case 'red_pyramid':
+        duration = 2.72;
+        decay = 2.1;
+        dampingAlpha = 0.2;
+        modalHz = 47;
+        break;
+      case 'khafre_malanga':
+      case 'djoser_saqqara':
+      case 'bent_pyramid':
+        duration = 2.15;
+        decay = 2.3;
+        dampingAlpha = 0.16;
+        modalHz = 84;
+        break;
+      case 'gobekli_tepe':
+        duration = 0.72;
+        decay = 3.2;
+        dampingAlpha = 0.12;
+        modalHz = 69;
+        break;
+      case 'megalith':
+        // Stonehenge (Salford Cox 2020: RT60 ~0.68 s broadband early-reflection reinforcement)
+        duration = 0.72;
+        decay = 3.1;
+        dampingAlpha = 0.2;
+        break;
+      case 'step_pyramid':
+        // Kukulcan (Bragg diffraction chirp off 91 stepped risers)
+        duration = 0.78;
+        decay = 3.4;
+        dampingAlpha = 0.42;
+        break;
+      default:
+        duration = 0.85;
+        decay = 2.9;
+        dampingAlpha = 0.22;
+        break;
+    }
+
+    const length = Math.max(1024, Math.floor(sr * duration));
+    const impulse = ctx.createBuffer(2, length, sr);
+
     for (let ch = 0; ch < 2; ch++) {
       const data = impulse.getChannelData(ch);
+      let lp = 0;
+      const stereoOffset = ch === 0 ? 0.0 : 0.0017;
+
       for (let i = 0; i < length; i++) {
-        data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / length, decay);
+        const t = i / sr;
+        const env = Math.pow(Math.max(0, 1 - i / length), decay);
+        let white = (Math.random() * 2 - 1) * env;
+
+        // Add physical chamber modal coloration if present
+        if (modalHz > 0 && t < 1.2) {
+          white += Math.sin(2 * Math.PI * modalHz * (t + stereoOffset)) * env * 0.14 * Math.exp(-t * 2.2);
+        }
+
+        // Low-pass air/stone HF rolloff
+        lp = lp + dampingAlpha * (white - lp);
+        data[i] = lp;
+      }
+
+      // Discrete early reflections matching chamber walls / pillars / steps
+      if (shape === 'step_pyramid') {
+        // 91 limestone step echoes producing characteristic descending chirp (~1800 -> ~800 Hz)
+        for (let step = 0; step < 91; step++) {
+          const u = step / 90;
+          const echoTime = 0.008 + step * 0.00072 + 0.000006 * step * step;
+          const idx = Math.floor(echoTime * sr);
+          if (idx < length) {
+            const tapAmp = 0.22 * (1 - u * 0.6);
+            data[idx] += tapAmp;
+            if (idx + 1 < length) data[idx + 1] -= tapAmp * 0.35;
+          }
+        }
+      } else if (shape === 'gobekli_tepe' || shape === 'megalith') {
+        // Ring of stone pillars: discrete early echoes from ~14-60 ms
+        const tapTimes = [0.015, 0.023, 0.031, 0.042, 0.055];
+        for (let k = 0; k < tapTimes.length; k++) {
+          const idx = Math.floor((tapTimes[k] + (ch === 1 ? 0.002 : 0)) * sr);
+          if (idx < length) data[idx] += 0.26 * Math.pow(0.76, k);
+        }
+      } else if (shape === 'newgrange') {
+        // 19 m entrance passage slap echo around ~55 ms + chamber return ~95 ms
+        const echoes = [0.028, 0.056, 0.094];
+        for (let k = 0; k < echoes.length; k++) {
+          const idx = Math.floor((echoes[k] + (ch === 1 ? 0.0015 : 0)) * sr);
+          if (idx < length) data[idx] += 0.32 * Math.pow(0.7, k);
+        }
       }
     }
+
+    this.monumentIrCache.set(shape, impulse);
     return impulse;
   }
 

@@ -24,6 +24,7 @@ import {
   MusicSourceType,
   MysteryPreset,
   OrbitMode,
+  QualityPreset,
   ScaleName,
 } from './types/cymatics';
 
@@ -90,6 +91,7 @@ export function App() {
   const [isRecording, setIsRecording] = useState(false);
   const [statusToast, setStatusToast] = useState<string | null>(null);
   const [isSweeping, setIsSweeping] = useState(false);
+  const [effectiveQuality, setEffectiveQuality] = useState<Exclude<QualityPreset, 'auto'>>('medium');
 
   const showToast = useCallback((msg: string) => {
     setStatusToast(msg);
@@ -181,6 +183,10 @@ export function App() {
     state.reverb,
     state.pulse,
   ]);
+
+  useEffect(() => {
+    audioEngine.setMonumentAcoustics(state.shape);
+  }, [audioEngine, state.shape]);
 
   useEffect(() => {
     const hash = serializeStateToHash(state);
@@ -525,11 +531,13 @@ export function App() {
         customGlbData={customGlbData}
         onMusicFeatures={setMusicFeatures}
         onPointerFreqChange={(f) => setState((p) => ({ ...p, freqHz: f }))}
+        onEffectiveQualityChange={setEffectiveQuality}
         canvasRefOut={canvasRef}
       />
       <PlaygroundUI
         state={state}
         setState={setState}
+        effectiveQuality={effectiveQuality}
         allMysteries={allMysteries}
         customMysteries={customMysteries}
         onAddCustomMystery={handleAddCustomMystery}
