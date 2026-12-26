@@ -1049,88 +1049,192 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
                 </span>
               </div>
 
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-                <button
-                  className="option-chip active"
-                  onClick={() => audioInputRef.current?.click()}
-                  style={{ display: 'flex', alignItems: 'center', gap: 6 }}
-                >
-                  <Upload size={13} /> {t.uploadSong}
-                </button>
-                <button
-                  className={`option-chip ${musicSource === 'demo' ? 'active' : ''}`}
-                  onClick={onToggleDemoTrack}
-                  style={{ display: 'flex', alignItems: 'center', gap: 6 }}
-                >
-                  <Music size={13} /> {musicSource === 'demo' ? t.stopDemo : t.startDemo}
-                </button>
-                <button
-                  className={`option-chip ${musicSource === 'mic' ? 'active' : ''}`}
-                  onClick={onToggleMic}
-                  style={{ display: 'flex', alignItems: 'center', gap: 6 }}
-                >
-                  <Mic size={13} /> {musicSource === 'mic' ? t.stopMic : t.micBtn}
-                </button>
-                <button
-                  className={`option-chip ${
-                    state.shape === 'chladni_circle' || state.shape === 'chladni_square'
-                      ? 'active'
-                      : ''
-                  }`}
-                  onClick={() => selectShape('chladni_circle')}
-                  style={{ display: 'flex', alignItems: 'center', gap: 6 }}
-                >
-                  <Disc size={13} /> {t.topPlateBtn}
-                </button>
+              {/* 1. AUDIO SOURCE */}
+              <div
+                style={{
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 7,
+                  background: 'rgba(255,255,255,0.025)',
+                  padding: '10px 12px',
+                  borderRadius: 9,
+                  border: '1px solid rgba(255,255,255,0.07)',
+                }}
+              >
+                <div style={{ fontSize: 10, color: 'rgba(255,255,255,0.48)', letterSpacing: '0.07em' }}>
+                  {t.musicStepSource}
+                </div>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                  <button
+                    className={`option-chip ${musicSource === 'file' ? 'active' : ''}`}
+                    onClick={() => audioInputRef.current?.click()}
+                    style={{ display: 'flex', alignItems: 'center', gap: 6 }}
+                  >
+                    <Upload size={13} /> {t.uploadSong}
+                  </button>
+                  <button
+                    className={`option-chip ${musicSource === 'demo' ? 'active' : ''}`}
+                    onClick={onToggleDemoTrack}
+                    style={{ display: 'flex', alignItems: 'center', gap: 6 }}
+                  >
+                    <Music size={13} /> {musicSource === 'demo' ? t.stopDemo : t.startDemo}
+                  </button>
+                  <button
+                    className={`option-chip ${musicSource === 'mic' ? 'active' : ''}`}
+                    onClick={onToggleMic}
+                    style={{ display: 'flex', alignItems: 'center', gap: 6 }}
+                  >
+                    <Mic size={13} /> {musicSource === 'mic' ? t.stopMic : t.micBtn}
+                  </button>
+                </div>
+
+                {musicSource === 'file' && (
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 10,
+                      background: 'rgba(255,255,255,0.05)',
+                      padding: '6px 10px',
+                      borderRadius: 7,
+                      marginTop: 2,
+                    }}
+                  >
+                    <button className="option-chip" onClick={onTogglePlayPauseTrack}>
+                      {isTrackPlaying ? <Pause size={13} /> : <Play size={13} />}
+                    </button>
+                    <input
+                      type="range"
+                      min={0}
+                      max={Math.max(1, trackProgress.duration)}
+                      value={trackProgress.current}
+                      onChange={(e) => onSeekTrack(Number(e.target.value))}
+                      style={{ flex: 1, accentColor: '#ffffff' }}
+                    />
+                    <span style={{ fontSize: 11, color: 'rgba(255,255,255,0.6)' }}>
+                      {formatTime(trackProgress.current)} / {formatTime(trackProgress.duration)}
+                    </span>
+                  </div>
+                )}
               </div>
 
-              {musicSource === 'file' && (
-                <div
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 10,
-                    background: 'rgba(255,255,255,0.05)',
-                    padding: '8px 12px',
-                    borderRadius: 8,
-                  }}
-                >
-                  <button className="option-chip" onClick={onTogglePlayPauseTrack}>
-                    {isTrackPlaying ? <Pause size={13} /> : <Play size={13} />}
-                  </button>
-                  <input
-                    type="range"
-                    min={0}
-                    max={Math.max(1, trackProgress.duration)}
-                    value={trackProgress.current}
-                    onChange={(e) => onSeekTrack(Number(e.target.value))}
-                    style={{ flex: 1, accentColor: '#ffffff' }}
-                  />
-                  <span style={{ fontSize: 11, color: 'rgba(255,255,255,0.6)' }}>
-                    {formatTime(trackProgress.current)} / {formatTime(trackProgress.duration)}
-                  </span>
-                </div>
-              )}
-
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.5)' }}>
-                  {t.orbViewExtraction}
+              {/* 2. CYMATICS VIEW & PLATE */}
+              <div
+                style={{
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 7,
+                  background: 'rgba(255,255,255,0.025)',
+                  padding: '10px 12px',
+                  borderRadius: 9,
+                  border: '1px solid rgba(255,255,255,0.07)',
+                }}
+              >
+                <div style={{ fontSize: 10, color: 'rgba(255,255,255,0.48)', letterSpacing: '0.07em' }}>
+                  {t.musicStepView}
                 </div>
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
                   <button
-                    className={`option-chip ${state.chordLayout === 'layers' ? 'active' : ''}`}
-                    onClick={() => setState((p) => ({ ...p, chordLayout: 'layers' }))}
+                    className={`option-chip ${
+                      state.chordLayout === 'layers' &&
+                      state.shape !== 'chladni_circle' &&
+                      state.shape !== 'chladni_square'
+                        ? 'active'
+                        : ''
+                    }`}
+                    onClick={() =>
+                      setState((p) => ({
+                        ...p,
+                        chordLayout: 'layers',
+                        shape:
+                          p.shape === 'chladni_circle' || p.shape === 'chladni_square'
+                            ? 'sphere'
+                            : p.shape,
+                        angle:
+                          p.shape === 'chladni_circle' || p.shape === 'chladni_square'
+                            ? 'symmetrical'
+                            : p.angle,
+                        orbit:
+                          p.shape === 'chladni_circle' || p.shape === 'chladni_square'
+                            ? 'sway'
+                            : p.orbit,
+                      }))
+                    }
                   >
                     {t.oneOrbUnified}
                   </button>
                   <button
                     className={`option-chip ${state.chordLayout === 'grid' ? 'active' : ''}`}
-                    onClick={() => setState((p) => ({ ...p, chordLayout: 'grid' }))}
+                    onClick={() =>
+                      setState((p) => ({
+                        ...p,
+                        chordLayout: 'grid',
+                        shape:
+                          p.shape === 'chladni_circle' || p.shape === 'chladni_square'
+                            ? 'sphere'
+                            : p.shape,
+                      }))
+                    }
                   >
                     {t.fourOrbsSplit}
                   </button>
+                  <button
+                    className={`option-chip ${
+                      state.chordLayout === 'layers' && state.shape === 'chladni_circle'
+                        ? 'active'
+                        : ''
+                    }`}
+                    onClick={() =>
+                      setState((p) => ({
+                        ...p,
+                        chordLayout: 'layers',
+                        shape: 'chladni_circle',
+                        angle: 'above',
+                        orbit: 'still',
+                      }))
+                    }
+                    style={{ display: 'flex', alignItems: 'center', gap: 5 }}
+                  >
+                    <Disc size={12} /> {t.topPlateBtn}
+                  </button>
+                  <button
+                    className={`option-chip ${
+                      state.chordLayout === 'layers' && state.shape === 'chladni_square'
+                        ? 'active'
+                        : ''
+                    }`}
+                    onClick={() =>
+                      setState((p) => ({
+                        ...p,
+                        chordLayout: 'layers',
+                        shape: 'chladni_square',
+                        angle: 'above',
+                        orbit: 'still',
+                      }))
+                    }
+                    style={{ display: 'flex', alignItems: 'center', gap: 5 }}
+                  >
+                    <Square size={12} /> {t.topSquarePlateBtn}
+                  </button>
                 </div>
-                <div style={{ display: 'flex', gap: 6, marginTop: 2 }}>
+              </div>
+
+              {/* 3. FREQUENCY ANALYSIS & SENSITIVITY */}
+              <div
+                style={{
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 8,
+                  background: 'rgba(255,255,255,0.025)',
+                  padding: '10px 12px',
+                  borderRadius: 9,
+                  border: '1px solid rgba(255,255,255,0.07)',
+                }}
+              >
+                <div style={{ fontSize: 10, color: 'rgba(255,255,255,0.48)', letterSpacing: '0.07em' }}>
+                  {t.musicStepAnalysis}
+                </div>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
                   <button
                     className={`option-chip ${state.musicAnalysisMode === 'clean' ? 'active' : ''}`}
                     onClick={() => setState((p) => ({ ...p, musicAnalysisMode: 'clean' }))}
@@ -1144,24 +1248,23 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
                     {t.rawSpectrum}
                   </button>
                 </div>
-              </div>
-
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                <span style={{ fontSize: 12, color: 'rgba(255,255,255,0.6)', width: 88 }}>
-                  {t.sensitivity}
-                </span>
-                <input
-                  type="range"
-                  min={0.5}
-                  max={2.0}
-                  step={0.05}
-                  value={state.musicSensitivity}
-                  onChange={(e) =>
-                    setState((p) => ({ ...p, musicSensitivity: Number(e.target.value) }))
-                  }
-                  style={{ flex: 1, accentColor: '#ffffff' }}
-                />
-                <span style={{ fontSize: 12, width: 34 }}>{state.musicSensitivity.toFixed(1)}×</span>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                  <span style={{ fontSize: 12, color: 'rgba(255,255,255,0.6)', width: 88 }}>
+                    {t.sensitivity}
+                  </span>
+                  <input
+                    type="range"
+                    min={0.5}
+                    max={2.0}
+                    step={0.05}
+                    value={state.musicSensitivity}
+                    onChange={(e) =>
+                      setState((p) => ({ ...p, musicSensitivity: Number(e.target.value) }))
+                    }
+                    style={{ flex: 1, accentColor: '#ffffff' }}
+                  />
+                  <span style={{ fontSize: 12, width: 34 }}>{state.musicSensitivity.toFixed(1)}×</span>
+                </div>
               </div>
             </>
           )}
