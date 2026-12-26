@@ -330,7 +330,7 @@ function buildChladniPlateData(kind: 'circle' | 'square', count: number): Sample
     let z = 0;
     if (kind === 'circle') {
       const a = rand() * Math.PI * 2;
-      const r = Math.sqrt(rand()) * 0.94;
+      const r = Math.pow(rand(), 0.68) * 0.94;
       x = r * Math.cos(a);
       z = r * Math.sin(a);
     } else {

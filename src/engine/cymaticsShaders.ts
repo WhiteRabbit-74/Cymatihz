@@ -512,29 +512,28 @@ const CYMATICS_MATH_GLSL = /* glsl */ `
       q = abs(q);
     }
 
-    // CHLADNI CIRCULAR CYMATICS PLATE (Focal center r=0 node + high-contrast Bessel mandala expanding from 20 Hz outward)
+    // CHLADNI CIRCULAR CYMATICS PLATE (Connected center-to-rim radial rings + Bessel azimuthal mandala)
     if (uShapeType == 7) {
       float r = length(q.xz);
       float theta = atan(q.z, q.x);
-      float kp = clamp((k - 7.8) * 1.18 + 3.4, 3.2, 15.5);
-      float kr = kp * 1.28 * r;
-      float radialWave = sin(kr * 1.12);
-      float segCont = clamp((kp - 3.4) * 0.34, 0.0, 3.0);
+      float kp = clamp((k - 7.8) * 1.15 + 3.2, 2.6, 14.5);
+      float kr = kp * 1.58 * r;
+      float radialRing = sin(kr);
+      float segCont = clamp((kp - 3.2) * 0.34, 0.0, 3.0);
       float orderIdx = floor(segCont);
       float m0 = (orderIdx + 1.0) * 2.0; // strictly even symmetric integers: 2, 4, 6, 8
       float m1 = min(8.0, m0 + 2.0);
       float mt = smoothstep(0.0, 1.0, fract(segCont));
-      float amp0 = 1.45 + 0.18 * m0;
-      float amp1 = 1.45 + 0.18 * m1;
-      float p0 = besselJ(m0, kr + 0.32 * m0) * amp0 * cos(m0 * theta);
-      float p1 = besselJ(m1, kr + 0.32 * m1) * amp1 * cos(m1 * theta);
-      return radialWave * 0.72 + mix(p0, p1, mt) * 0.88;
+      float innerEnv = sin(kr * 0.52 + 0.42);
+      float star0 = (innerEnv * 0.75 + besselJ(m0, kr) * 1.15) * cos(m0 * theta);
+      float star1 = (innerEnv * 0.75 + besselJ(m1, kr) * 1.15) * cos(m1 * theta);
+      return radialRing * 0.62 + mix(star0, star1, mt) * 0.88;
     }
 
     // CHLADNI SQUARE CYMATICS PLATE (Continuous crossfaded Chladni eigenmodes)
     if (uShapeType == 8) {
-      float nCont = 1.0 + clamp((k - 1.8) * 0.36, 0.0, 6.5);
-      float mCont = 2.0 + clamp((k - 1.8) * 0.54, 0.0, 7.5);
+      float nCont = 1.0 + clamp((k - 6.0) * 0.44, 0.0, 6.5);
+      float mCont = 2.0 + clamp((k - 6.0) * 0.62, 0.0, 7.5);
       float n0 = floor(nCont);
       float n1 = n0 + 1.0;
       float nt = smoothstep(0.0, 1.0, fract(nCont));
@@ -761,15 +760,16 @@ export const CYMATICS_VERTEX_SHADER = /* glsl */ `
       p = clampToContainer(p, uShapeType);
     }
 
+    bool plateNow = (uShapeType == 7 || uShapeType == 8);
     float extraGlow = aAccent * (0.28 + uSubEnergy * 0.55);
-    vIntensity = clamp(0.14 + nodalSharpness * 0.90 + extraGlow + uBeatPulse * 0.20, 0.08, 1.3);
+    vIntensity = clamp((0.14 + nodalSharpness * 0.90 + extraGlow + uBeatPulse * 0.20) * (plateNow ? 1.24 : 1.0), 0.08, 1.35);
     vAccent = aAccent;
 
     vec4 mvPosition = modelViewMatrix * vec4(p, 1.0);
     vDepth = clamp((-mvPosition.z - 1.2) / 5.5, 0.0, 1.0);
 
-    float grainBoost = mix(0.82, 1.48, clamp(nodalSharpness, 0.0, 1.0));
-    gl_PointSize = clamp((uPointScale * grainBoost) / max(0.75, -mvPosition.z), 1.0, 5.2);
+    float grainBoost = mix(0.82, plateNow ? 2.15 : 1.48, clamp(nodalSharpness, 0.0, 1.0));
+    gl_PointSize = clamp((uPointScale * grainBoost) / max(0.75, -mvPosition.z), 1.0, 5.6);
     gl_Position = projectionMatrix * mvPosition;
   }
 `;

@@ -1531,14 +1531,17 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
                   <button
                     className={`option-chip ${state.chordLayout === 'grid' ? 'active' : ''}`}
                     onClick={() =>
-                      setState((p) => ({
-                        ...p,
-                        chordLayout: 'grid',
-                        shape:
-                          p.shape === 'chladni_circle' || p.shape === 'chladni_square'
-                            ? 'sphere'
-                            : p.shape,
-                      }))
+                      setState((p) => {
+                        const wasPlate =
+                          p.shape === 'chladni_circle' || p.shape === 'chladni_square';
+                        return {
+                          ...p,
+                          chordLayout: 'grid',
+                          shape: wasPlate ? 'sphere' : p.shape,
+                          angle: wasPlate ? 'symmetrical' : p.angle,
+                          orbit: wasPlate ? 'sway' : p.orbit,
+                        };
+                      })
                     }
                   >
                     {t.fourOrbsSplit}
@@ -1778,13 +1781,29 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
                             role="button"
                             tabIndex={0}
                             onClick={() =>
-                              setState((prev) => ({
-                                ...prev,
-                                mysteryId: m.id,
-                                freqHz: m.freqHz,
-                                shape: m.recommendedShape,
-                                chord: 'Single',
-                              }))
+                              setState((prev) => {
+                                const isTargetPlate =
+                                  m.recommendedShape === 'chladni_circle' ||
+                                  m.recommendedShape === 'chladni_square';
+                                return {
+                                  ...prev,
+                                  mysteryId: m.id,
+                                  freqHz: m.freqHz,
+                                  shape: m.recommendedShape,
+                                  chord: 'Single',
+                                  chordLayout: 'layers',
+                                  angle: isTargetPlate
+                                    ? 'above'
+                                    : prev.angle === 'above'
+                                    ? 'symmetrical'
+                                    : prev.angle,
+                                  orbit: isTargetPlate
+                                    ? 'still'
+                                    : prev.orbit === 'still'
+                                    ? 'sway'
+                                    : prev.orbit,
+                                };
+                              })
                             }
                             onKeyDown={(e) => {
                               if (e.key === 'Enter' || e.key === ' ') {

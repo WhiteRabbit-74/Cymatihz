@@ -677,57 +677,112 @@ export class CymaticsAudioEngine {
     this.stopDemo();
 
     const demoGain = ctx.createGain();
-    demoGain.gain.value = 0.72;
+    demoGain.gain.value = 0.85;
     demoGain.connect(this.musicOutGain!);
     this.demoMasterGain = demoGain;
     this.demoPlaying = true;
     this.demoStep = 0;
     this.sourceType = 'demo';
 
+    // Pre-build white-noise buffer once for crisp hi-hats & claps (2-9 kHz highs orb showcase)
+    const noiseLen = Math.floor(ctx.sampleRate * 0.25);
+    const noiseBuffer = ctx.createBuffer(1, noiseLen, ctx.sampleRate);
+    const noiseData = noiseBuffer.getChannelData(0);
+    for (let i = 0; i < noiseLen; i++) {
+      noiseData[i] = Math.random() * 2 - 1;
+    }
+
+    const playNoiseHit = (
+      startTime: number,
+      dur: number,
+      filterType: BiquadFilterType,
+      freqHz: number,
+      q: number,
+      amp: number
+    ) => {
+      if (!this.ctx || !this.demoMasterGain) return;
+      const src = this.ctx.createBufferSource();
+      src.buffer = noiseBuffer;
+      const filter = this.ctx.createBiquadFilter();
+      filter.type = filterType;
+      filter.frequency.setValueAtTime(freqHz, startTime);
+      filter.Q.value = q;
+      const gain = this.ctx.createGain();
+      gain.gain.setValueAtTime(amp, startTime);
+      gain.gain.exponentialRampToValueAtTime(0.0001, startTime + dur);
+      src.connect(filter);
+      filter.connect(gain);
+      gain.connect(this.demoMasterGain);
+      src.start(startTime);
+      src.stop(startTime + dur + 0.02);
+    };
+
+    // 4-bar full-spectrum showcase: deep 808 sub drops + warm chords + wide melodic sweep + crisp hats/snare
     const chords = [
-      [146.83, 220.0, 261.63, 349.23],
-      [116.54, 174.61, 233.08, 293.66],
-      [174.61, 220.0, 261.63, 349.23],
-      [130.81, 196.0, 261.63, 329.63],
+      [146.83, 220.0, 261.63, 349.23], // Dm7
+      [116.54, 174.61, 233.08, 293.66], // Bbmaj7
+      [174.61, 220.0, 261.63, 329.63], // Fmaj7
+      [130.81, 196.0, 246.94, 329.63], // Cmaj7
     ];
-    const bassNotes = [73.42, 58.27, 87.31, 65.41];
-    const melodySeq = [293.66, 349.23, 440.0, 523.25, 440.0, 349.23, 392.0, 329.63];
+    const bassNotes = [73.42, 58.27, 43.65, 65.41, 82.41, 55.0, 49.0, 61.74];
+    const melodySeq = [
+      293.66, 440.0, 523.25, 349.23, 220.0, 587.33, 659.25, 392.0,
+      233.08, 349.23, 466.16, 587.33, 293.66, 783.99, 698.46, 523.25,
+    ];
 
     const triggerStep = () => {
       if (!this.demoPlaying || !this.ctx || !this.demoMasterGain) return;
       const now = this.ctx.currentTime;
-      const bar = Math.floor(this.demoStep / 8) % chords.length;
-      const beatInBar = this.demoStep % 8;
+      const stepInBar = this.demoStep % 16;
+      const bar = Math.floor(this.demoStep / 16) % chords.length;
 
-      if (beatInBar % 2 === 0) {
-        this.playDemoTone(bassNotes[bar] * this.tuningRatio, now, 0.42, 'sine', 0.42, 95);
+      // Kick + 808 Sub-Bass punch (drives Sub / Kick & uBeatPulse)
+      if (stepInBar === 0 || stepInBar === 6 || stepInBar === 8 || stepInBar === 14) {
         const kick = this.ctx.createOscillator();
         const kGain = this.ctx.createGain();
         kick.type = 'sine';
-        kick.frequency.setValueAtTime(110 * this.tuningRatio, now);
-        kick.frequency.exponentialRampToValueAtTime(38 * this.tuningRatio, now + 0.14);
-        kGain.gain.setValueAtTime(0.45, now);
-        kGain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+        kick.frequency.setValueAtTime(135 * this.tuningRatio, now);
+        kick.frequency.exponentialRampToValueAtTime(38 * this.tuningRatio, now + 0.16);
+        kGain.gain.setValueAtTime(0.62, now);
+        kGain.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
         kick.connect(kGain);
         kGain.connect(this.demoMasterGain);
         kick.start(now);
-        kick.stop(now + 0.26);
+        kick.stop(now + 0.30);
+
+        const subFreq = bassNotes[(bar * 2 + (stepInBar >= 8 ? 1 : 0)) % bassNotes.length] * this.tuningRatio;
+        this.playDemoTone(subFreq, now, 0.38, 'triangle', 0.45, 130);
       }
 
-      if (beatInBar === 0) {
+      // Snare / Clap transient (Mid + Highs burst on beats 2 & 4)
+      if (stepInBar === 4 || stepInBar === 12) {
+        playNoiseHit(now, 0.16, 'bandpass', 2400, 1.3, 0.38);
+        this.playDemoTone(185 * this.tuningRatio, now, 0.11, 'triangle', 0.26, 900);
+      }
+
+      // Crisp 16th/8th Hi-Hats (3-9 kHz highs orb showcase)
+      if (stepInBar % 2 === 1 || stepInBar % 4 === 2) {
+        playNoiseHit(now, stepInBar % 4 === 2 ? 0.09 : 0.045, 'highpass', 6200, 1.4, 0.24);
+      }
+
+      // Lush Harmony Chords (start of bar & mid-bar swell)
+      if (stepInBar === 0 || stepInBar === 8) {
         for (const f of chords[bar]) {
-          this.playDemoTone(f * this.tuningRatio, now, 1.95, 'triangle', 0.12, 1600);
+          this.playDemoTone(f * this.tuningRatio, now, 1.05, 'sawtooth', 0.095, 1650);
         }
       }
 
-      const melFreq = melodySeq[this.demoStep % melodySeq.length] * this.tuningRatio;
-      this.playDemoTone(melFreq, now, 0.34, 'sine', 0.18, 3200);
+      // Sweeping Lead Melody across low -> mid -> high octaves (clean YIN pitch tracking)
+      if (stepInBar % 2 === 0) {
+        const melFreq = melodySeq[(this.demoStep / 2) % melodySeq.length] * this.tuningRatio;
+        this.playDemoTone(melFreq, now, 0.26, 'triangle', 0.22, 4200);
+      }
 
       this.demoStep++;
     };
 
     triggerStep();
-    this.demoTimer = window.setInterval(triggerStep, 260);
+    this.demoTimer = window.setInterval(triggerStep, 125); // 120 BPM 16th grid
   }
 
   private playDemoTone(
