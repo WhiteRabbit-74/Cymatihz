@@ -73,7 +73,17 @@ const VEL_FRAG = /* glsl */ `
     if (isFlatPlate) rnd.y = 0.0;
 
     float kineticAmp = uAudioActive * (0.28 + uBeatPulse * 2.15 + uHighEnergy * 1.25 + uMidEnergy * 0.55);
-    vec3 fScatter = rnd * kineticAmp * (0.04 + antinode * 0.58);
+    float radialRipple = 0.0;
+    vec2 radialDir = vec2(0.0);
+    if (isFlatPlate) {
+      float rr = length(p.xz) + 0.0001;
+      radialDir = p.xz / rr;
+      radialRipple = sin(rr * 13.0 - uTime * 7.5) * uBeatPulse * 0.36 * uAudioActive;
+    }
+    vec3 fScatter = rnd * kineticAmp * (isFlatPlate ? (0.015 + antinode * 0.16) : (0.04 + antinode * 0.58));
+    if (isFlatPlate) {
+      fScatter.xz += radialDir * radialRipple;
+    }
 
     // Viscous friction & damping tuned so grains settle sharply without oscillating past nodes
     float drag = mix(0.68, 0.78, uAudioActive);

@@ -634,10 +634,10 @@ export function quantizeFreqToScale(
 export function getChordFrequencies(
   baseFreq: number,
   chord: ChordName,
-  scale: ScaleName,
-  tuningHz: TuningStandard
+  _scale?: ScaleName,
+  _tuningHz?: TuningStandard
 ): number[] {
-  const root = quantizeFreqToScale(baseFreq, scale, tuningHz);
+  const root = Math.max(0.05, baseFreq);
   const intervals = CHORD_INTERVALS[chord] ?? [0];
   return intervals.map((semitones) => root * Math.pow(2, semitones / 12));
 }

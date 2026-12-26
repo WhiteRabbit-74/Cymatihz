@@ -512,19 +512,20 @@ const CYMATICS_MATH_GLSL = /* glsl */ `
       q = abs(q);
     }
 
-    // CHLADNI CIRCULAR CYMATICS PLATE (Smooth crossfaded Bessel J_n(k*r) * cos(n*theta) eigenmodes - zero snapping)
+    // CHLADNI CIRCULAR CYMATICS PLATE (Radial central wave J_0(k*r) expanding from center (0,0) + symmetric even mandala modes)
     if (uShapeType == 7) {
       float r = length(q.xz);
       float theta = atan(q.z, q.x);
-      float nCont = 1.0 + clamp((k - 1.8) * 0.42, 0.0, 6.5);
-      float n0 = floor(nCont);
-      float n1 = n0 + 1.0;
-      float nt = smoothstep(0.0, 1.0, fract(nCont));
-      float kr = k * 1.42 * r;
-      float p0 = besselJ(n0, kr) * cos(n0 * theta);
-      float p1 = besselJ(n1, kr) * cos(n1 * theta);
-      float radial2 = besselJ(max(0.0, n0 - 1.0), kr * 0.72) * sin((n0 + 1.0) * theta);
-      return mix(p0, p1, nt) + 0.28 * radial2;
+      float kr = k * 1.48 * r;
+      float radialCore = besselJ(0.0, kr * 1.15);
+      float segCont = clamp((k - 2.0) * 0.45, 0.0, 3.0);
+      float orderIdx = floor(segCont);
+      float m0 = (orderIdx + 1.0) * 2.0; // strictly even symmetric integers: 2, 4, 6, 8
+      float m1 = min(10.0, m0 + 2.0);
+      float mt = smoothstep(0.0, 1.0, fract(segCont));
+      float p0 = besselJ(m0, kr) * cos(m0 * theta);
+      float p1 = besselJ(m1, kr) * cos(m1 * theta);
+      return radialCore * 0.58 + mix(p0, p1, mt) * 0.62;
     }
 
     // CHLADNI SQUARE CYMATICS PLATE (Continuous crossfaded Chladni eigenmodes)

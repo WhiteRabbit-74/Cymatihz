@@ -652,7 +652,10 @@ export const CymaticsCanvas: React.FC<CymaticsCanvasProps> = ({
 
         const halfW = Math.floor(w / 2);
         const halfH = Math.floor(h / 2);
-        const chordFreqs = getChordFrequencies(s.freqHz, s.chord, s.scale, s.tuningHz);
+        const chordFreqs =
+          s.mode === 'mysteries'
+            ? [s.freqHz]
+            : getChordFrequencies(s.freqHz, s.chord, s.scale, s.tuningHz);
 
         const viewports = [
           { x: 0, y: halfH, w: halfW, h: h - halfH },
@@ -712,6 +715,14 @@ export const CymaticsCanvas: React.FC<CymaticsCanvasProps> = ({
             uniforms.uSubEnergy.value = be;
             uniforms.uMidEnergy.value = be * 0.85;
             uniforms.uHighEnergy.value = be * (focusBand === 3 ? 0.95 : 0.45);
+          } else if (plate) {
+            // Flat Chladni plate driven coherently from center transducer (dominant + 1st harmonic) so patterns expand crisply instead of smearing 4 uncorrelated bands
+            uniforms.uFreqs.value.set(musicFeat.dominantFreq, musicFeat.harmonicFreq, 0, 0);
+            uniforms.uWeights.value.set(1.0, 0.25 + musicFeat.midEnergy * 0.35, 0, 0);
+            uniforms.uBeatPulse.value = musicFeat.beatPulse;
+            uniforms.uSubEnergy.value = musicFeat.subEnergy;
+            uniforms.uMidEnergy.value = musicFeat.midEnergy;
+            uniforms.uHighEnergy.value = musicFeat.highEnergy * 0.5;
           } else {
             uniforms.uFreqs.value.set(
               musicFeat.dominantFreq,
@@ -731,7 +742,10 @@ export const CymaticsCanvas: React.FC<CymaticsCanvasProps> = ({
             uniforms.uHighEnergy.value = musicFeat.highEnergy;
           }
         } else {
-          const chordFreqs = getChordFrequencies(s.freqHz, s.chord, s.scale, s.tuningHz);
+          const chordFreqs =
+          s.mode === 'mysteries'
+            ? [s.freqHz]
+            : getChordFrequencies(s.freqHz, s.chord, s.scale, s.tuningHz);
           if (focusBand !== null) {
             const f = chordFreqs[focusBand % chordFreqs.length] ?? s.freqHz;
             if (chordFreqs.length === 1) {

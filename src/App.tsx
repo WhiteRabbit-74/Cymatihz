@@ -130,12 +130,12 @@ export function App() {
         const dt = Math.min(elapsed / 1000, 0.1);
         lastTs = now;
         setState((prev) => {
-          let next = prev.freqHz * Math.pow(2, dir * dt * 0.14);
-          if (next > 880) {
-            next = 880;
+          let next = prev.freqHz * Math.pow(2, dir * dt * 0.16);
+          if (next > 1200) {
+            next = 1200;
             dir = -1;
-          } else if (next < 55) {
-            next = 55;
+          } else if (next < 20) {
+            next = 20;
             dir = 1;
           }
           return { ...prev, freqHz: next };
@@ -623,7 +623,15 @@ export function App() {
         isRecording={isRecording}
         statusToast={statusToast}
         isSweeping={isSweeping}
-        onToggleSweep={() => setIsSweeping((v) => !v)}
+        onToggleSweep={() =>
+          setIsSweeping((v) => {
+            const next = !v;
+            if (next) {
+              setState((p) => ({ ...p, mode: 'freqs', freqHz: 20 }));
+            }
+            return next;
+          })
+        }
         onTriggerKeyNote={handleTriggerKeyNote}
         onUploadAudio={handleUploadAudio}
         onToggleDemoTrack={handleToggleDemoTrack}

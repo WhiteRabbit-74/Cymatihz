@@ -336,7 +336,10 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
     musicSource === 'mic' ||
     (musicSource === 'file' && isTrackPlaying);
 
-  const chordFreqs = getChordFrequencies(state.freqHz, state.chord, state.scale, state.tuningHz);
+  const chordFreqs =
+    state.mode === 'mysteries'
+      ? [state.freqHz]
+      : getChordFrequencies(state.freqHz, state.chord, state.scale, state.tuningHz);
   const activeMystery = allMysteries.find((m) => m.id === state.mysteryId) ?? allMysteries[0];
   const activeMysteryCopy = getMysteryCopy(activeMystery);
   const filteredMysteries = allMysteries.filter((m) => {
@@ -1878,9 +1881,9 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
                 <input
                   type="range"
                   min={Math.log2(20)}
-                  max={Math.log2(1600)}
-                  step={0.01}
-                  value={Math.log2(Math.max(20, Math.min(1600, state.freqHz)))}
+                  max={Math.log2(1200)}
+                  step={0.005}
+                  value={Math.log2(Math.max(20, Math.min(1200, state.freqHz)))}
                   onChange={(e) =>
                     setState((p) => ({ ...p, freqHz: Math.pow(2, Number(e.target.value)) }))
                   }
