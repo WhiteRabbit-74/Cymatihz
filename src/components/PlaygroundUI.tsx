@@ -151,16 +151,6 @@ const PRESET_PARTICLE_COLORS = [
   '#b68cff',
 ];
 
-function normalizeHexInput(raw: string): string | null {
-  const cleaned = raw.trim().replace(/^#/, '');
-  if (/^[0-9a-fA-F]{6}$/.test(cleaned)) return `#${cleaned.toLowerCase()}`;
-  if (/^[0-9a-fA-F]{3}$/.test(cleaned)) {
-    const [r, g, b] = cleaned.split('');
-    return `#${r}${r}${g}${g}${b}${b}`.toLowerCase();
-  }
-  return null;
-}
-
 function formatTime(sec: number): string {
   if (!Number.isFinite(sec) || sec <= 0) return '0:00';
   const m = Math.floor(sec / 60);
@@ -227,11 +217,6 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
   const [showAllSources, setShowAllSources] = useState(false);
   const [cameFromMusic, setCameFromMusic] = useState(false);
   const [freqInputValue, setFreqInputValue] = useState(String(Math.round(state.freqHz)));
-  const [colorHexInput, setColorHexInput] = useState(state.particleColor || '#ffffff');
-
-  useEffect(() => {
-    setColorHexInput(state.particleColor || '#ffffff');
-  }, [state.particleColor]);
 
   useEffect(() => {
     if (
@@ -2304,136 +2289,77 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
             bottom: 68,
             right: 24,
             zIndex: 40,
-            padding: '12px 14px',
-            width: 'min(312px, calc(100vw - 48px))',
+            padding: '10px 12px',
             display: 'flex',
-            flexDirection: 'column',
-            gap: 10,
+            alignItems: 'center',
+            gap: 8,
           }}
         >
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <span style={{ fontSize: 10, color: 'rgba(255,255,255,0.5)', letterSpacing: '0.08em' }}>
-              {t.particleColorTitle}
-            </span>
-            <span style={{ fontSize: 11, fontFamily: 'monospace', color: 'rgba(255,255,255,0.82)' }}>
-              {(state.particleColor || '#ffffff').toUpperCase()}
-            </span>
-          </div>
-
-          <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 7 }}>
-            {PRESET_PARTICLE_COLORS.map((hex) => {
-              const active = (state.particleColor || '#ffffff').toLowerCase() === hex;
-              return (
-                <button
-                  key={hex}
-                  type="button"
-                  onClick={() => {
-                    setState((p) => ({ ...p, particleColor: hex }));
-                    setColorHexInput(hex);
-                  }}
-                  title={hex.toUpperCase()}
-                  aria-label={`Color ${hex}`}
-                  style={{
-                    width: 20,
-                    height: 20,
-                    borderRadius: '50%',
-                    background: hex,
-                    border: active ? '2px solid #ffffff' : '1px solid rgba(255,255,255,0.28)',
-                    boxShadow: active ? '0 0 0 2px rgba(255,255,255,0.35)' : 'none',
-                    cursor: 'pointer',
-                    padding: 0,
-                  }}
-                />
-              );
-            })}
-
-            {/* Last dot: custom color wheel picker */}
-            <button
-              type="button"
-              onClick={() => colorPickerRef.current?.click()}
-              title={t.customColorBtnTooltip}
-              aria-label={t.customColorBtnTooltip}
-              style={{
-                width: 20,
-                height: 20,
-                borderRadius: '50%',
-                background:
-                  'conic-gradient(from 0deg, #ff4d6d, #ffb703, #4ee6d4, #6c7cff, #c77dff, #ff4d6d)',
-                border: '1.5px solid rgba(255,255,255,0.75)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                color: '#000000',
-                fontWeight: 700,
-                fontSize: 12,
-                cursor: 'pointer',
-                padding: 0,
-                position: 'relative',
-              }}
-            >
-              <Plus size={11} strokeWidth={2.75} />
-              <input
-                ref={colorPickerRef}
-                type="color"
-                value={state.particleColor || '#ffffff'}
-                onChange={(e) => {
-                  const next = e.target.value.toLowerCase();
-                  setState((p) => ({ ...p, particleColor: next }));
-                  setColorHexInput(next);
-                }}
+          {PRESET_PARTICLE_COLORS.map((hex) => {
+            const active = (state.particleColor || '#ffffff').toLowerCase() === hex;
+            return (
+              <button
+                key={hex}
+                type="button"
+                onClick={() => setState((p) => ({ ...p, particleColor: hex }))}
+                aria-label={`Color ${hex}`}
                 style={{
-                  position: 'absolute',
-                  inset: 0,
-                  opacity: 0,
-                  width: '100%',
-                  height: '100%',
+                  width: 20,
+                  height: 20,
+                  borderRadius: '50%',
+                  background: hex,
+                  border: active ? '2px solid #ffffff' : '1px solid rgba(255,255,255,0.28)',
+                  boxShadow: active ? '0 0 0 2px rgba(255,255,255,0.35)' : 'none',
                   cursor: 'pointer',
+                  padding: 0,
                 }}
               />
-            </button>
-          </div>
+            );
+          })}
 
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              const norm = normalizeHexInput(colorHexInput);
-              if (norm) {
-                setState((p) => ({ ...p, particleColor: norm }));
-                setColorHexInput(norm);
-              }
+          {/* Last dot: native custom color picker */}
+          <button
+            type="button"
+            onClick={() => colorPickerRef.current?.click()}
+            title={t.customColorBtnTooltip}
+            aria-label={t.customColorBtnTooltip}
+            style={{
+              width: 20,
+              height: 20,
+              borderRadius: '50%',
+              background:
+                'conic-gradient(from 0deg, #ff4d6d, #ffb703, #4ee6d4, #6c7cff, #c77dff, #ff4d6d)',
+              border: '1.5px solid rgba(255,255,255,0.75)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              color: '#000000',
+              fontWeight: 700,
+              fontSize: 12,
+              cursor: 'pointer',
+              padding: 0,
+              position: 'relative',
             }}
-            style={{ display: 'flex', alignItems: 'center', gap: 6 }}
           >
+            <Plus size={11} strokeWidth={2.75} />
             <input
-              type="text"
-              placeholder="#FFFFFF"
-              value={colorHexInput}
+              ref={colorPickerRef}
+              type="color"
+              value={state.particleColor || '#ffffff'}
               onChange={(e) => {
-                const v = e.target.value;
-                setColorHexInput(v);
-                const norm = normalizeHexInput(v);
-                if (norm) {
-                  setState((p) => ({ ...p, particleColor: norm }));
-                }
+                const next = e.target.value.toLowerCase();
+                setState((p) => ({ ...p, particleColor: next }));
               }}
-              maxLength={7}
-              aria-label="Hex color code"
               style={{
-                flex: 1,
-                background: 'rgba(255,255,255,0.06)',
-                border: '1px solid rgba(255,255,255,0.18)',
-                borderRadius: 6,
-                padding: '5px 8px',
-                fontSize: 12,
-                fontFamily: 'monospace',
-                color: '#ffffff',
-                outline: 'none',
+                position: 'absolute',
+                inset: 0,
+                opacity: 0,
+                width: '100%',
+                height: '100%',
+                cursor: 'pointer',
               }}
             />
-            <button type="submit" className="option-chip" style={{ fontSize: 11, padding: '4px 9px' }}>
-              {t.apply}
-            </button>
-          </form>
+          </button>
         </div>
       )}
 

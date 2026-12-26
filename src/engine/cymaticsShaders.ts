@@ -1,16 +1,13 @@
-export const CYMATICS_VERTEX_SHADER = /* glsl */ `
-  attribute float aAccent;
-
+const CYMATICS_UNIFORMS_GLSL = /* glsl */ `
   uniform float uTime;
   uniform vec4 uFreqs;      // up to 4 active frequencies (Hz)
   uniform vec4 uWeights;    // active weights for each frequency
   uniform int uMirror;      // 0 = off, 1 = two, 2 = four
-  uniform int uShapeType;   // 0..18 exact container shape index
+  uniform int uShapeType;   // 0..20 exact container shape index
   uniform float uBeatPulse;
   uniform float uSubEnergy;
   uniform float uMidEnergy;
   uniform float uHighEnergy;
-  uniform float uPointScale;
   uniform vec3 uMetricScale;
   uniform int uGradientIters;
   uniform sampler2D uWaveTex;
@@ -21,10 +18,9 @@ export const CYMATICS_VERTEX_SHADER = /* glsl */ `
   uniform float uAudioActive;
   uniform sampler2D uCustomSdfTex;
   uniform float uHasCustomSdf;
+`;
 
-  varying float vIntensity;
-  varying float vDepth;
-  varying float vAccent;
+const CYMATICS_MATH_GLSL = /* glsl */ `
 
   // Approximate Bessel function J_n(x) for integer-like order n (0..6) on circular Chladni plates
   float besselJ(float n, float x) {
@@ -367,24 +363,24 @@ export const CYMATICS_VERTEX_SHADER = /* glsl */ `
       return p;
     }
     if (shapeType == 20) {
-      // Ħal Saflieni Hypogeum (Malta): Main Oval Hall + Oracle Room + Resonator Niche corridor
+      // Ħal Saflieni Hypogeum (Malta): Main Oval Hall + Oracle Room + Resonator Niche (strict cos dome profile)
       float floorY = -0.36;
-      if (p.x < -0.50) {
-        p.x = clamp(p.x, -0.80, -0.50);
-        p.y = clamp(p.y, floorY + 0.05, floorY + 0.33);
-        p.z = clamp(p.z, -0.07, 0.15);
+      if (p.x < -0.56) {
+        p.x = clamp(p.x, -0.785, -0.56);
+        p.y = clamp(p.y, floorY + 0.06, floorY + 0.315);
+        p.z = clamp(p.z, -0.055, 0.135);
         return p;
       }
       bool isMain = p.x >= 0.0;
       float cx = isMain ? 0.28 : -0.28;
       float cz = isMain ? 0.0 : 0.04;
-      float rx = isMain ? 0.45 : 0.37;
-      float ry = isMain ? 0.54 : 0.46;
-      float rz = isMain ? 0.35 : 0.29;
+      float rx = isMain ? 0.455 : 0.375;
+      float ry = isMain ? 0.555 : 0.475;
+      float rz = isMain ? 0.355 : 0.295;
       float minY = isMain ? floorY : floorY + 0.02;
-      p.y = clamp(p.y, minY, minY + ry);
-      float yn = clamp((p.y - minY) / ry, 0.0, 1.0);
-      float shrink = sqrt(max(0.08, 1.0 - yn * yn * 0.72));
+      p.y = clamp(p.y, minY, minY + ry * 0.96);
+      float yn = clamp((p.y - minY) / ry, 0.0, 0.985);
+      float shrink = sqrt(max(0.015, 1.0 - yn * yn));
       vec2 rel = vec2((p.x - cx) / (rx * shrink), (p.z - cz) / (rz * shrink));
       float relLen = length(rel);
       if (relLen > 1.0) {
@@ -523,11 +519,13 @@ export const CYMATICS_VERTEX_SHADER = /* glsl */ `
     }
 
     if (uShapeType == 20) {
-      // HAL SAFLIENI HYPOGEUM: dual ovoid cavity coupling (Main Hall <-> Oracle Room resonator niche at ~70 & 114 Hz)
+      // HAL SAFLIENI HYPOGEUM: spherical & ovoid 3D standing vault eigenmodes inside Oracle Room & Main Hall (no flat planar curtains)
       float oracleDist = length(p - vec3(-0.28, -0.10, 0.04));
-      float nicheWave = sin(k * 2.4 * (p.x + 0.74) + uTime * 0.35 * uAudioActive);
-      float vaultHarm = cos(k * 1.9 * oracleDist) * cos(k * 1.2 * q.y);
-      return vaultHarm * 0.7 + nicheWave * 0.42;
+      float mainDist = length(p - vec3(0.28, -0.10, 0.0));
+      float oracleMode = sin(k * 2.15 * oracleDist) * cos(k * 1.15 * (p.y + 0.36));
+      float mainMode = sin(k * 1.95 * mainDist) * cos(k * 1.15 * (p.y + 0.36));
+      float crossArch = cos(k * 1.3 * uMetricScale.x * (p.x * 0.8)) * cos(k * 1.45 * uMetricScale.z * p.z);
+      return mix(oracleMode, mainMode, smoothstep(-0.1, 0.15, p.x)) * 0.65 + crossArch * 0.38;
     }
 
     // ALL OTHER 3D VOLUMES & MONUMENTS WITH METRIC CAVITY RATIOS (Lx : Ly : Lz)
@@ -560,60 +558,85 @@ export const CYMATICS_VERTEX_SHADER = /* glsl */ `
     }
     return analyticW;
   }
+`;
+
+export const CYMATICS_FIELD_GLSL = `${CYMATICS_UNIFORMS_GLSL}\n${CYMATICS_MATH_GLSL}`;
+
+export const CYMATICS_VERTEX_SHADER = /* glsl */ `
+  attribute float aAccent;
+  attribute vec2 aSimUv;
+
+  uniform float uPointScale;
+  uniform sampler2D uSimPosTex;
+  uniform float uUseSimFbo;
+
+  varying float vIntensity;
+  varying float vDepth;
+  varying float vAccent;
+
+  ${CYMATICS_FIELD_GLSL}
 
   void main() {
     vec3 p = position;
-    bool isFlatPlate = (uShapeType == 7 || uShapeType == 8);
-    bool isMeshModel = (uShapeType == 6 || uShapeType == 14 || uShapeType == 17);
+    float nodalSharpness = 0.5;
 
-    // Subtle acoustic wave drift ONLY while audio/music/sweep is active (stationary nodal lines when quiet)
-    float slowPhase = uTime * clamp(0.24 + freqToK(max(0.5, uFreqs.x)) * 0.055, 0.25, 0.85);
-    float baseAmp = isFlatPlate ? 0.0022 : (isMeshModel ? 0.0022 : 0.0038);
-    float waveAmp = baseAmp * uAudioActive * (0.35 + uMidEnergy * 1.8);
-    p += vec3(
-      sin(p.y * 4.0 + slowPhase) * waveAmp,
-      isFlatPlate ? 0.0 : cos(p.z * 4.0 + slowPhase * 0.9) * waveAmp,
-      sin(p.x * 4.0 + slowPhase * 1.1) * waveAmp
-    );
+    if (uUseSimFbo > 0.5) {
+      vec4 sim = texture2D(uSimPosTex, aSimUv);
+      p = sim.xyz;
+      nodalSharpness = clamp(sim.w, 0.0, 1.15);
+    } else {
+      bool isFlatPlate = (uShapeType == 7 || uShapeType == 8);
+      bool isMeshModel = (uShapeType == 6 || uShapeType == 14 || uShapeType == 17);
 
-    bool inNarrowShaft =
-      (uShapeType == 5 && p.y < -0.60) ||
-      (uShapeType == 10 && p.y < -0.58) ||
-      (uShapeType == 19 && p.y < -0.35 && p.y > -0.92);
+      // Subtle acoustic wave drift ONLY while audio/music/sweep is active (stationary nodal lines when quiet)
+      float slowPhase = uTime * clamp(0.24 + freqToK(max(0.5, uFreqs.x)) * 0.055, 0.25, 0.85);
+      float baseAmp = isFlatPlate ? 0.0022 : (isMeshModel ? 0.0022 : 0.0038);
+      float waveAmp = baseAmp * uAudioActive * (0.35 + uMidEnergy * 1.8);
+      p += vec3(
+        sin(p.y * 4.0 + slowPhase) * waveAmp,
+        isFlatPlate ? 0.0 : cos(p.z * 4.0 + slowPhase * 0.9) * waveAmp,
+        sin(p.x * 4.0 + slowPhase * 1.1) * waveAmp
+      );
 
-    // Gradient projection onto nodal zero-surfaces (W == 0), then STRICTLY clamp inside shape
-    float eps = 0.022;
-    float maxStep = isMeshModel ? 0.045 : (isFlatPlate ? 0.16 : 0.11);
-    for (int iter = 0; iter < 2; iter++) {
-      if (iter >= uGradientIters) break;
-      float w0 = combinedWave(p);
-      vec3 grad = vec3(
-        combinedWave(p + vec3(eps, 0.0, 0.0)) - w0,
-        isFlatPlate ? 0.0 : (combinedWave(p + vec3(0.0, eps, 0.0)) - w0),
-        combinedWave(p + vec3(0.0, 0.0, eps)) - w0
-      ) / eps;
-      if (inNarrowShaft) {
-        // Channel standing waves freely along vertical tube instead of pinning particles against X/Z walls
-        grad.xz *= 0.22;
+      bool inNarrowShaft =
+        (uShapeType == 5 && p.y < -0.60) ||
+        (uShapeType == 10 && p.y < -0.58) ||
+        (uShapeType == 19 && p.y < -0.35 && p.y > -0.92);
+
+      // Gradient projection onto nodal zero-surfaces (W == 0), then STRICTLY clamp inside shape
+      float eps = 0.022;
+      float maxStep = isMeshModel ? 0.045 : (isFlatPlate ? 0.16 : 0.11);
+      for (int iter = 0; iter < 2; iter++) {
+        if (iter >= uGradientIters) break;
+        float w0 = combinedWave(p);
+        vec3 grad = vec3(
+          combinedWave(p + vec3(eps, 0.0, 0.0)) - w0,
+          isFlatPlate ? 0.0 : (combinedWave(p + vec3(0.0, eps, 0.0)) - w0),
+          combinedWave(p + vec3(0.0, 0.0, eps)) - w0
+        ) / eps;
+        if (inNarrowShaft) {
+          // Channel standing waves freely along vertical tube instead of pinning particles against X/Z walls
+          grad.xz *= 0.22;
+        }
+
+        float gLen = length(grad) + 0.0001;
+        vec3 stepDir = grad / gLen;
+        float disp = clamp(w0 * 0.15, -maxStep, maxStep);
+        p -= stepDir * disp;
+        p = clampToContainer(p, uShapeType);
       }
 
-      float gLen = length(grad) + 0.0001;
-      vec3 stepDir = grad / gLen;
-      float disp = clamp(w0 * 0.15, -maxStep, maxStep);
-      p -= stepDir * disp;
+      float finalW = abs(combinedWave(p));
+      nodalSharpness = exp(-finalW * (isFlatPlate ? 5.8 : 4.2));
+
+      // Antinode vibration (real Chladni grain scatter off loud pressure antinodes only when audio drives it)
+      float antinode = clamp(1.0 - nodalSharpness, 0.0, 1.0);
+      float shimmer = sin(dot(position, vec3(37.2, 51.7, 29.3)) + uTime * 22.0)
+        * uAudioActive
+        * (uHighEnergy * 0.014 + uBeatPulse * 0.012 + antinode * 0.0025);
+      p += normalize(p + vec3(0.0001)) * shimmer;
       p = clampToContainer(p, uShapeType);
     }
-
-    float finalW = abs(combinedWave(p));
-    float nodalSharpness = exp(-finalW * (isFlatPlate ? 5.8 : 4.2));
-
-    // Antinode vibration (real Chladni grain scatter off loud pressure antinodes only when audio drives it)
-    float antinode = clamp(1.0 - nodalSharpness, 0.0, 1.0);
-    float shimmer = sin(dot(position, vec3(37.2, 51.7, 29.3)) + uTime * 22.0)
-      * uAudioActive
-      * (uHighEnergy * 0.014 + uBeatPulse * 0.012 + antinode * 0.0025);
-    p += normalize(p + vec3(0.0001)) * shimmer;
-    p = clampToContainer(p, uShapeType);
 
     float extraGlow = aAccent * (0.28 + uSubEnergy * 0.55);
     vIntensity = clamp(0.14 + nodalSharpness * 0.90 + extraGlow + uBeatPulse * 0.20, 0.08, 1.3);
@@ -622,7 +645,7 @@ export const CYMATICS_VERTEX_SHADER = /* glsl */ `
     vec4 mvPosition = modelViewMatrix * vec4(p, 1.0);
     vDepth = clamp((-mvPosition.z - 1.2) / 5.5, 0.0, 1.0);
 
-    float grainBoost = mix(0.82, 1.48, nodalSharpness);
+    float grainBoost = mix(0.82, 1.48, clamp(nodalSharpness, 0.0, 1.0));
     gl_PointSize = clamp((uPointScale * grainBoost) / max(0.75, -mvPosition.z), 1.0, 5.2);
     gl_Position = projectionMatrix * mvPosition;
   }

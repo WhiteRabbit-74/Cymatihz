@@ -955,30 +955,30 @@ function buildHypogeumData(count: number): SampledGeometryData {
   for (let i = 0; i < count; i++) {
     const zone = rand();
     if (zone < 0.42) {
-      // Main Oval Limestone Hall centered around (0.28, y, 0.0)
+      // Main Oval Limestone Hall centered around (0.28, y, 0.0) matching cos(p) dome curve
       const a = rand() * Math.PI * 2;
       const r = Math.cbrt(rand());
       const yNorm = rand();
-      const domeShrink = Math.sqrt(Math.max(0.08, 1 - yNorm * yNorm * 0.72));
-      positions[i * 3] = 0.28 + Math.cos(a) * r * 0.46 * domeShrink;
-      positions[i * 3 + 1] = floorY + yNorm * 0.56;
-      positions[i * 3 + 2] = Math.sin(a) * r * 0.36 * domeShrink;
+      const domeShrink = Math.sqrt(Math.max(0.0, 1 - yNorm * yNorm));
+      positions[i * 3] = 0.28 + Math.cos(a) * r * 0.44 * domeShrink;
+      positions[i * 3 + 1] = floorY + yNorm * 0.54;
+      positions[i * 3 + 2] = Math.sin(a) * r * 0.34 * domeShrink;
       accentWeights[i] = 0.35;
     } else if (zone < 0.80) {
-      // Oracle Room & acoustic ceiling vault around (-0.28, y, 0.04)
+      // Oracle Room & acoustic ceiling vault around (-0.28, y, 0.04) matching cos(p) dome curve
       const a = rand() * Math.PI * 2;
       const r = Math.cbrt(rand());
       const yNorm = rand();
-      const domeShrink = Math.sqrt(Math.max(0.1, 1 - yNorm * yNorm * 0.68));
-      positions[i * 3] = -0.28 + Math.cos(a) * r * 0.38 * domeShrink;
-      positions[i * 3 + 1] = floorY + 0.03 + yNorm * 0.48;
-      positions[i * 3 + 2] = 0.04 + Math.sin(a) * r * 0.30 * domeShrink;
+      const domeShrink = Math.sqrt(Math.max(0.0, 1 - yNorm * yNorm));
+      positions[i * 3] = -0.28 + Math.cos(a) * r * 0.36 * domeShrink;
+      positions[i * 3 + 1] = floorY + 0.03 + yNorm * 0.46;
+      positions[i * 3 + 2] = 0.04 + Math.sin(a) * r * 0.28 * domeShrink;
       accentWeights[i] = 0.85;
     } else {
-      // Connecting Holy of Holies passage & Oracle curved resonator niche (-0.72)
-      positions[i * 3] = -0.74 + rand() * 0.56;
-      positions[i * 3 + 1] = floorY + 0.06 + rand() * 0.28;
-      positions[i * 3 + 2] = (rand() * 2 - 1) * 0.14;
+      // Connecting Holy of Holies passage & Oracle curved resonator niche (-0.76..-0.58)
+      positions[i * 3] = -0.77 + rand() * 0.19;
+      positions[i * 3 + 1] = floorY + 0.06 + rand() * 0.25;
+      positions[i * 3 + 2] = 0.04 + (rand() * 2 - 1) * 0.09;
       accentWeights[i] = 1.0;
     }
   }

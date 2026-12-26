@@ -12,6 +12,7 @@ import {
   QualityPreset,
 } from '../types/cymatics';
 import { CYMATICS_FRAGMENT_SHADER, CYMATICS_VERTEX_SHADER } from './cymaticsShaders';
+import { ParticleSimFbo } from './particleSimFbo';
 import { WaveFieldFdtd } from './waveFieldFdtd';
 import {
   SampledGeometryData,
@@ -227,6 +228,8 @@ export const CymaticsCanvas: React.FC<CymaticsCanvasProps> = ({
       uAudioActive: { value: 0.0 },
       uCustomSdfTex: { value: dummySdfTex as THREE.Texture },
       uHasCustomSdf: { value: 0.0 },
+      uSimPosTex: { value: dummyWaveTex as THREE.Texture },
+      uUseSimFbo: { value: 0.0 },
       uColor: { value: new THREE.Color(stateRef.current.particleColor || '#ffffff') },
     };
 
@@ -251,8 +254,15 @@ export const CymaticsCanvas: React.FC<CymaticsCanvasProps> = ({
       uAudioActive: { value: 0.0 },
       uCustomSdfTex: { value: dummySdfTex as THREE.Texture },
       uHasCustomSdf: { value: 0.0 },
+      uSimPosTex: { value: dummyWaveTex as THREE.Texture },
+      uUseSimFbo: { value: 0.0 },
       uColor: { value: new THREE.Color(stateRef.current.particleColor || '#ffffff') },
     };
+
+    const particleSim = new ParticleSimFbo(renderer, uniforms);
+    let latestSampledPositions: ArrayLike<number> = [];
+    let latestSampledCount = 0;
+    let prevUseSim = false;
 
     const particleMat = new THREE.ShaderMaterial({
       uniforms,
@@ -331,9 +341,20 @@ export const CymaticsCanvas: React.FC<CymaticsCanvasProps> = ({
         if (!glbData) fdtd.setCustomVoxelMask(null);
       }
 
+      const simSide = particleSim.seedPositions(sampled.positions, count);
+      latestSampledPositions = sampled.positions;
+      latestSampledCount = count;
+
+      const simUvs = new Float32Array(count * 2);
+      for (let i = 0; i < count; i++) {
+        simUvs[i * 2] = ((i % simSide) + 0.5) / simSide;
+        simUvs[i * 2 + 1] = (Math.floor(i / simSide) + 0.5) / simSide;
+      }
+
       const geom = new THREE.BufferGeometry();
       geom.setAttribute('position', new THREE.BufferAttribute(sampled.positions, 3));
       geom.setAttribute('aAccent', new THREE.BufferAttribute(sampled.accentWeights, 1));
+      geom.setAttribute('aSimUv', new THREE.BufferAttribute(simUvs, 2));
       const points = new THREE.Points(geom, particleMat);
       scene.add(points);
       engineRefs.current.points = points;
@@ -349,6 +370,7 @@ export const CymaticsCanvas: React.FC<CymaticsCanvasProps> = ({
         const innerGeom = new THREE.BufferGeometry();
         innerGeom.setAttribute('position', new THREE.BufferAttribute(innerSampled.positions, 3));
         innerGeom.setAttribute('aAccent', new THREE.BufferAttribute(innerSampled.accentWeights, 1));
+        innerGeom.setAttribute('aSimUv', new THREE.BufferAttribute(new Float32Array(innerCount * 2), 2));
         const innerOrbPoints = new THREE.Points(innerGeom, innerOrbMat);
         scene.add(innerOrbPoints);
         engineRefs.current.innerOrbPoints = innerOrbPoints;
@@ -601,8 +623,10 @@ export const CymaticsCanvas: React.FC<CymaticsCanvasProps> = ({
       uniforms.uAudioActive.value = audioActiveVal;
 
       if (s.chordLayout === 'grid') {
-        // Keep each 2x2 Grid quadrant strictly independent (no cross-bleed from Melody's FDTD tank)
+        // Keep each 2x2 Grid quadrant strictly independent (no cross-bleed from Melody's FDTD/FBO tank)
         uniforms.uWaveEnabled.value = 0.0;
+        uniforms.uUseSimFbo.value = 0.0;
+        prevUseSim = false;
 
         renderer.setScissorTest(true);
         renderer.setClearColor(0x000000, 1);
@@ -726,6 +750,23 @@ export const CymaticsCanvas: React.FC<CymaticsCanvasProps> = ({
           uniforms.uWaveEnabled.value = 0.0;
         }
 
+        const useSimNow = activeTier !== 'low' && particleSim.supported;
+        if (useSimNow) {
+          if (!prevUseSim && latestSampledCount > 0) {
+            particleSim.seedPositions(latestSampledPositions, latestSampledCount);
+          }
+          const simTex = particleSim.step(dt);
+          if (simTex) {
+            uniforms.uSimPosTex.value = simTex;
+            uniforms.uUseSimFbo.value = 1.0;
+          } else {
+            uniforms.uUseSimFbo.value = 0.0;
+          }
+        } else {
+          uniforms.uUseSimFbo.value = 0.0;
+        }
+        prevUseSim = useSimNow;
+
         syncInnerUniforms();
         renderer.render(scene, camera);
       }
@@ -749,6 +790,7 @@ export const CymaticsCanvas: React.FC<CymaticsCanvasProps> = ({
       wireMat.dispose();
       accentWireMat.dispose();
       fdtd.dispose();
+      particleSim.dispose();
       dummyWaveTex.dispose();
       dummySdfTex.dispose();
       if (activeCustomSdfTex) activeCustomSdfTex.dispose();

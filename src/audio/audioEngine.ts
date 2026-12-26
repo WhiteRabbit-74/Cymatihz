@@ -46,6 +46,9 @@ export class CymaticsAudioEngine {
 
   private sourceType: MusicSourceType = 'none';
   private freqBins: Uint8Array<ArrayBuffer> = new Uint8Array(new ArrayBuffer(4096));
+  private prevFreqBins: Float32Array<ArrayBuffer> = new Float32Array(new ArrayBuffer(4096 * 4));
+  private timeBins: Float32Array<ArrayBuffer> = new Float32Array(new ArrayBuffer(8192 * 4));
+  private yinBuffer: Float32Array = new Float32Array(1200);
 
   private smoothSubFreq = 62;
   private smoothDomFreq = 160;
@@ -85,6 +88,8 @@ export class CymaticsAudioEngine {
     analyser.fftSize = 8192;
     analyser.smoothingTimeConstant = 0.72;
     this.freqBins = new Uint8Array(new ArrayBuffer(analyser.frequencyBinCount));
+    this.prevFreqBins = new Float32Array(new ArrayBuffer(analyser.frequencyBinCount * 4));
+    this.timeBins = new Float32Array(new ArrayBuffer(analyser.fftSize * 4));
 
     const reverbNode = ctx.createConvolver();
     reverbNode.buffer = this.buildMonumentImpulse(ctx, this.currentMonumentShape);
@@ -744,6 +749,84 @@ export class CymaticsAudioEngine {
     this.sourceType = 'none';
   }
 
+  /**
+   * Time-domain YIN fundamental frequency tracker (50-950 Hz) to eliminate harmonic bin jumping on melodic audio.
+   */
+  private detectPitchYin(sampleRate: number): { freqHz: number; confidence: number } {
+    if (!this.analyser || this.timeBins.length < 2048) {
+      return { freqHz: 0, confidence: 0 };
+    }
+    this.analyser.getFloatTimeDomainData(this.timeBins);
+    const start = this.timeBins.length - 2048;
+    const tauMin = Math.max(8, Math.floor(sampleRate / 950));
+    const tauMax = Math.min(1150, Math.ceil(sampleRate / 48));
+    const windowSize = 512;
+
+    let rmsSq = 0;
+    let dcMean = 0;
+    for (let i = 0; i < windowSize + tauMax; i++) {
+      const s = this.timeBins[start + i];
+      dcMean += s;
+      rmsSq += s * s;
+    }
+    const totalN = windowSize + tauMax;
+    dcMean /= totalN;
+    const rms = Math.sqrt(Math.max(0, rmsSq / totalN - dcMean * dcMean));
+    if (rms < 0.012) {
+      return { freqHz: 0, confidence: 0 };
+    }
+
+    const yin = this.yinBuffer;
+    yin[0] = 1;
+    let runningSum = 0;
+    let minTau = -1;
+    let globalMinVal = 10;
+    let globalMinTau = tauMin;
+
+    for (let tau = 1; tau <= tauMax; tau++) {
+      let diff = 0;
+      for (let j = 0; j < windowSize; j++) {
+        const a = this.timeBins[start + j] - dcMean;
+        const b = this.timeBins[start + j + tau] - dcMean;
+        const d = a - b;
+        diff += d * d;
+      }
+      runningSum += diff;
+      const cmnd = runningSum > 1e-8 ? (diff * tau) / runningSum : 1;
+      yin[tau] = cmnd;
+
+      if (tau >= tauMin) {
+        if (cmnd < globalMinVal) {
+          globalMinVal = cmnd;
+          globalMinTau = tau;
+        }
+        if (minTau < 0 && cmnd < 0.16) {
+          // Walk down into exact local valley
+          if (tau > tauMin && cmnd > yin[tau - 1]) {
+            minTau = tau - 1;
+          }
+        }
+      }
+    }
+
+    const bestTau = minTau >= tauMin ? minTau : globalMinVal < 0.25 ? globalMinTau : -1;
+    if (bestTau < tauMin || bestTau >= tauMax) {
+      return { freqHz: 0, confidence: 0 };
+    }
+
+    const y0 = yin[bestTau - 1];
+    const y1 = yin[bestTau];
+    const y2 = yin[bestTau + 1];
+    const denom = 2 * (y0 - 2 * y1 + y2);
+    const shift = Math.abs(denom) > 1e-5 ? (y0 - y2) / denom : 0;
+    const refinedTau = bestTau + Math.max(-0.5, Math.min(0.5, shift));
+
+    return {
+      freqHz: sampleRate / refinedTau,
+      confidence: Math.max(0, Math.min(1, 1 - yin[bestTau])),
+    };
+  }
+
   public sampleMusicFeatures(mode: MusicAnalysisMode, sensitivity: number): MusicFeatures {
     const isFilePaused = this.sourceType === 'file' && (!this.audioEl || this.audioEl.paused);
     const isDemoStopped = this.sourceType === 'demo' && !this.demoPlaying;
@@ -763,12 +846,27 @@ export class CymaticsAudioEngine {
       };
     }
 
-    this.analyser.smoothingTimeConstant = mode === 'clean' ? 0.72 : 0.35;
+    this.analyser.smoothingTimeConstant = mode === 'clean' ? 0.68 : 0.30;
     this.analyser.getByteFrequencyData(this.freqBins);
 
     const nyquist = this.ctx.sampleRate / 2;
     const binHz = nyquist / this.freqBins.length;
     const sens = Math.max(0.4, Math.min(2.2, sensitivity));
+
+    // Spectral Flux onset detector (kicks in 28-180 Hz + snappy transients in 1.5-6 kHz)
+    let spectralFluxLow = 0;
+    let spectralFluxHigh = 0;
+    const maxFluxBin = Math.min(this.freqBins.length - 1, Math.ceil(6500 / binHz));
+    for (let i = 1; i <= maxFluxBin; i++) {
+      const v = this.freqBins[i] / 255;
+      const posDiff = v - this.prevFreqBins[i];
+      if (posDiff > 0.015) {
+        const hz = i * binHz;
+        if (hz <= 185) spectralFluxLow += posDiff;
+        else if (hz >= 1500) spectralFluxHigh += posDiff;
+      }
+      this.prevFreqBins[i] = v;
+    }
 
     const energyInRange = (
       minHz: number,
@@ -829,15 +927,18 @@ export class CymaticsAudioEngine {
       }
     }
 
-    const alphaFreq = mode === 'clean' ? 0.12 : 0.36;
-    const alphaSubFreq = mode === 'clean' ? 0.10 : 0.28;
+    const alphaFreq = mode === 'clean' ? 0.14 : 0.34;
+    const alphaSubFreq = mode === 'clean' ? 0.12 : 0.28;
+    const yinPitch = this.detectPitchYin(this.ctx.sampleRate);
 
-    // Gate frequency updates by real band energy so silence/tail never chases random noise bins
+    // Gate frequency updates by real band energy & YIN fundamental confidence so notes lock without octave jitter
     if (sub.energy > 0.10) {
       const clampedSub = Math.max(32, Math.min(120, sub.peakHz));
       this.smoothSubFreq += (clampedSub - this.smoothSubFreq) * alphaSubFreq;
     }
-    if (pitchRange.energy > 0.08) {
+    if (yinPitch.confidence >= 0.74 && yinPitch.freqHz >= 50 && yinPitch.freqHz <= 950) {
+      this.smoothDomFreq += (yinPitch.freqHz - this.smoothDomFreq) * Math.max(0.18, alphaFreq);
+    } else if (pitchRange.energy > 0.08) {
       this.smoothDomFreq += (pitchRange.peakHz - this.smoothDomFreq) * alphaFreq;
     }
     if (secVal > 0.10) {
@@ -864,8 +965,10 @@ export class CymaticsAudioEngine {
     this.smoothHigh = envFollow(this.smoothHigh, high.energy);
 
     this.avgSub = this.avgSub * 0.94 + sub.energy * 0.06;
-    const diff = Math.max(0, sub.energy - this.avgSub * 1.14);
-    this.beatPulse = Math.max(this.beatPulse * 0.86, Math.min(1.4, diff * 3.8));
+    const diff = Math.max(0, sub.energy - this.avgSub * 1.12);
+    const fluxImpulse = Math.min(1.0, spectralFluxLow * 0.18 + spectralFluxHigh * 0.028) * sens;
+    const onsetEnergy = Math.max(diff * 3.6, fluxImpulse);
+    this.beatPulse = Math.max(this.beatPulse * 0.85, Math.min(1.45, onsetEnergy));
 
     const overall = Math.min(1, this.smoothSub * 0.42 + this.smoothMid * 0.38 + this.smoothHigh * 0.2);
 

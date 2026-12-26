@@ -1,0 +1,340 @@
+import * as THREE from 'three';
+import { CYMATICS_FIELD_GLSL } from './cymaticsShaders';
+
+const QUAD_VERT = /* glsl */ `
+  varying vec2 vUv;
+  void main() {
+    vUv = uv;
+    gl_Position = vec4(position.xy, 0.0, 1.0);
+  }
+`;
+
+const SEED_FRAG = /* glsl */ `
+  precision highp float;
+  uniform sampler2D uSeedTex;
+  varying vec2 vUv;
+  void main() {
+    gl_FragColor = texture2D(uSeedTex, vUv);
+  }
+`;
+
+const VEL_FRAG = /* glsl */ `
+  precision highp float;
+
+  uniform sampler2D uPosTex;
+  uniform sampler2D uVelTex;
+  uniform float uDt;
+  varying vec2 vUv;
+
+  ${CYMATICS_FIELD_GLSL}
+
+  vec3 hash33(vec3 p3) {
+    p3 = fract(p3 * vec3(0.1031, 0.1030, 0.0973));
+    p3 += dot(p3, p3.yxz + 33.33);
+    return fract((p3.xxy + p3.yxx) * p3.zyx);
+  }
+
+  void main() {
+    vec4 posSample = texture2D(uPosTex, vUv);
+    vec4 velSample = texture2D(uVelTex, vUv);
+    vec3 p = posSample.xyz;
+    vec3 v = velSample.xyz;
+
+    bool isFlatPlate = (uShapeType == 7 || uShapeType == 8);
+    bool inNarrowShaft =
+      (uShapeType == 5 && p.y < -0.60) ||
+      (uShapeType == 10 && p.y < -0.58) ||
+      (uShapeType == 19 && p.y < -0.35 && p.y > -0.92);
+
+    float eps = 0.020;
+    float w0 = combinedWave(p);
+    vec3 grad = vec3(
+      combinedWave(p + vec3(eps, 0.0, 0.0)) - w0,
+      isFlatPlate ? 0.0 : (combinedWave(p + vec3(0.0, eps, 0.0)) - w0),
+      combinedWave(p + vec3(0.0, 0.0, eps)) - w0
+    ) / eps;
+
+    if (inNarrowShaft) {
+      grad.xz *= 0.22;
+    }
+
+    float gLen = length(grad) + 0.0001;
+    vec3 stepDir = grad / gLen;
+
+    // Acoustic radiation force -W * grad(W) accelerates grains smoothly toward nodal surfaces (W == 0)
+    float clampedW = clamp(w0, -1.6, 1.6);
+    float driveScale = mix(1.55, 2.35, uAudioActive);
+    vec3 fNodal = -clampedW * stepDir * driveScale;
+
+    // Physical antinode vibration & beat impulse agitation so drums/808 scatter sand off loud antinodes
+    float absW = abs(w0);
+    float antinode = smoothstep(0.04, 0.65, absW);
+    vec3 rnd = hash33(p * 17.3 + vec3(vUv * 39.1, fract(uTime) * 19.7)) * 2.0 - 1.0;
+    if (isFlatPlate) rnd.y = 0.0;
+
+    float kineticAmp = uAudioActive * (0.28 + uBeatPulse * 2.15 + uHighEnergy * 1.25 + uMidEnergy * 0.55);
+    vec3 fScatter = rnd * kineticAmp * (0.04 + antinode * 0.58);
+
+    // Viscous friction & damping tuned so grains settle sharply without oscillating past nodes
+    float drag = mix(0.68, 0.78, uAudioActive);
+    vec3 vNext = (v + (fNodal + fScatter) * uDt) * drag;
+    if (isFlatPlate) vNext.y = 0.0;
+
+    float speed = length(vNext);
+    if (speed > 2.4) {
+      vNext *= (2.4 / speed);
+    }
+
+    gl_FragColor = vec4(vNext, clamp(absW, 0.0, 2.5));
+  }
+`;
+
+const POS_FRAG = /* glsl */ `
+  precision highp float;
+
+  uniform sampler2D uPosTex;
+  uniform sampler2D uVelTex;
+  uniform float uDt;
+  varying vec2 vUv;
+
+  ${CYMATICS_FIELD_GLSL}
+
+  void main() {
+    vec4 posSample = texture2D(uPosTex, vUv);
+    vec4 velSample = texture2D(uVelTex, vUv);
+    vec3 p = posSample.xyz + velSample.xyz * uDt;
+    p = clampToContainer(p, uShapeType);
+
+    bool isFlatPlate = (uShapeType == 7 || uShapeType == 8);
+    float absW = abs(combinedWave(p));
+    float nodalSharpness = exp(-absW * (isFlatPlate ? 5.6 : 4.1));
+    float speedGlow = clamp(length(velSample.xyz) * 0.24, 0.0, 0.22);
+
+    gl_FragColor = vec4(p, clamp(nodalSharpness + speedGlow, 0.0, 1.25));
+  }
+`;
+
+/**
+ * Stateful WebGL2 Ping-Pong FBO particle simulator (position + velocity with inertia,
+ * Chladni radiation drift, beat scatter, and exact boundary clamping).
+ */
+export class ParticleSimFbo {
+  public readonly supported: boolean;
+  private renderer: THREE.WebGLRenderer;
+  private side = 192;
+  private ping = 0;
+
+  private posA: THREE.WebGLRenderTarget;
+  private posB: THREE.WebGLRenderTarget;
+  private velA: THREE.WebGLRenderTarget;
+  private velB: THREE.WebGLRenderTarget;
+
+  private orthoScene: THREE.Scene;
+  private orthoCam: THREE.OrthographicCamera;
+  private quadMesh: THREE.Mesh;
+
+  private seedMat: THREE.ShaderMaterial;
+  private velMat: THREE.ShaderMaterial;
+  private posMat: THREE.ShaderMaterial;
+
+  constructor(
+    renderer: THREE.WebGLRenderer,
+    sharedUniforms: Record<string, THREE.IUniform>
+  ) {
+    this.renderer = renderer;
+    const isWebGL2 = renderer.capabilities.isWebGL2;
+    const hasVertexTex = (renderer.capabilities.maxVertexTextures ?? 0) > 0;
+    const hasFloatRt = Boolean(renderer.extensions.get('EXT_color_buffer_float'));
+    const hasHalfRt = Boolean(renderer.extensions.get('EXT_color_buffer_half_float'));
+    this.supported = isWebGL2 && hasVertexTex && (hasFloatRt || hasHalfRt);
+
+    const texType = hasFloatRt ? THREE.FloatType : THREE.HalfFloatType;
+    const rtOpts: THREE.RenderTargetOptions = {
+      type: texType,
+      format: THREE.RGBAFormat,
+      minFilter: THREE.NearestFilter,
+      magFilter: THREE.NearestFilter,
+      wrapS: THREE.ClampToEdgeWrapping,
+      wrapT: THREE.ClampToEdgeWrapping,
+      depthBuffer: false,
+      stencilBuffer: false,
+    };
+
+    this.posA = new THREE.WebGLRenderTarget(this.side, this.side, rtOpts);
+    this.posB = new THREE.WebGLRenderTarget(this.side, this.side, rtOpts);
+    this.velA = new THREE.WebGLRenderTarget(this.side, this.side, rtOpts);
+    this.velB = new THREE.WebGLRenderTarget(this.side, this.side, rtOpts);
+
+    const dummySeed = new THREE.DataTexture(new Float32Array(4), 1, 1, THREE.RGBAFormat, THREE.FloatType);
+    dummySeed.minFilter = THREE.NearestFilter;
+    dummySeed.magFilter = THREE.NearestFilter;
+    dummySeed.needsUpdate = true;
+
+    this.seedMat = new THREE.ShaderMaterial({
+      uniforms: { uSeedTex: { value: dummySeed } },
+      vertexShader: QUAD_VERT,
+      fragmentShader: SEED_FRAG,
+      depthTest: false,
+      depthWrite: false,
+    });
+
+    const cloneShared = (): Record<string, THREE.IUniform> => ({
+      uTime: sharedUniforms.uTime,
+      uFreqs: sharedUniforms.uFreqs,
+      uWeights: sharedUniforms.uWeights,
+      uMirror: sharedUniforms.uMirror,
+      uShapeType: sharedUniforms.uShapeType,
+      uBeatPulse: sharedUniforms.uBeatPulse,
+      uSubEnergy: sharedUniforms.uSubEnergy,
+      uMidEnergy: sharedUniforms.uMidEnergy,
+      uHighEnergy: sharedUniforms.uHighEnergy,
+      uMetricScale: sharedUniforms.uMetricScale,
+      uGradientIters: sharedUniforms.uGradientIters,
+      uWaveTex: sharedUniforms.uWaveTex,
+      uWaveEnabled: sharedUniforms.uWaveEnabled,
+      uGridN: sharedUniforms.uGridN,
+      uTilesX: sharedUniforms.uTilesX,
+      uTilesY: sharedUniforms.uTilesY,
+      uAudioActive: sharedUniforms.uAudioActive,
+      uCustomSdfTex: sharedUniforms.uCustomSdfTex,
+      uHasCustomSdf: sharedUniforms.uHasCustomSdf,
+    });
+
+    this.velMat = new THREE.ShaderMaterial({
+      uniforms: {
+        ...cloneShared(),
+        uPosTex: { value: this.posA.texture },
+        uVelTex: { value: this.velA.texture },
+        uDt: { value: 0.016 },
+      },
+      vertexShader: QUAD_VERT,
+      fragmentShader: VEL_FRAG,
+      depthTest: false,
+      depthWrite: false,
+    });
+
+    this.posMat = new THREE.ShaderMaterial({
+      uniforms: {
+        ...cloneShared(),
+        uPosTex: { value: this.posA.texture },
+        uVelTex: { value: this.velB.texture },
+        uDt: { value: 0.016 },
+      },
+      vertexShader: QUAD_VERT,
+      fragmentShader: POS_FRAG,
+      depthTest: false,
+      depthWrite: false,
+    });
+
+    this.orthoScene = new THREE.Scene();
+    this.orthoCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+    this.quadMesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.velMat);
+    this.orthoScene.add(this.quadMesh);
+    dummySeed.dispose();
+  }
+
+  public getSide(): number {
+    return this.side;
+  }
+
+  public getPositionTexture(): THREE.Texture {
+    return this.ping === 0 ? this.posA.texture : this.posB.texture;
+  }
+
+  public seedPositions(positions: ArrayLike<number>, count: number): number {
+    const nextSide = Math.max(8, Math.ceil(Math.sqrt(count)));
+    if (nextSide !== this.side) {
+      this.side = nextSide;
+      this.posA.setSize(nextSide, nextSide);
+      this.posB.setSize(nextSide, nextSide);
+      this.velA.setSize(nextSide, nextSide);
+      this.velB.setSize(nextSide, nextSide);
+    }
+
+    if (!this.supported) return this.side;
+
+    const totalTexels = this.side * this.side;
+    const rgba = new Float32Array(totalTexels * 4);
+    for (let i = 0; i < count; i++) {
+      rgba[i * 4] = positions[i * 3];
+      rgba[i * 4 + 1] = positions[i * 3 + 1];
+      rgba[i * 4 + 2] = positions[i * 3 + 2];
+      rgba[i * 4 + 3] = 0.5;
+    }
+
+    const seedTex = new THREE.DataTexture(rgba, this.side, this.side, THREE.RGBAFormat, THREE.FloatType);
+    seedTex.minFilter = THREE.NearestFilter;
+    seedTex.magFilter = THREE.NearestFilter;
+    seedTex.wrapS = THREE.ClampToEdgeWrapping;
+    seedTex.wrapT = THREE.ClampToEdgeWrapping;
+    seedTex.needsUpdate = true;
+
+    const prevTarget = this.renderer.getRenderTarget();
+    const prevScissor = this.renderer.getScissorTest();
+    this.renderer.setScissorTest(false);
+
+    this.seedMat.uniforms.uSeedTex.value = seedTex;
+    this.quadMesh.material = this.seedMat;
+    this.renderer.setRenderTarget(this.posA);
+    this.renderer.render(this.orthoScene, this.orthoCam);
+    this.renderer.setRenderTarget(this.posB);
+    this.renderer.render(this.orthoScene, this.orthoCam);
+
+    this.renderer.setRenderTarget(this.velA);
+    this.renderer.clearColor();
+    this.renderer.setRenderTarget(this.velB);
+    this.renderer.clearColor();
+
+    this.renderer.setRenderTarget(prevTarget);
+    this.renderer.setScissorTest(prevScissor);
+    seedTex.dispose();
+    this.ping = 0;
+
+    return this.side;
+  }
+
+  public step(dt: number): THREE.Texture | null {
+    if (!this.supported) return null;
+
+    const clampedDt = Math.max(0.004, Math.min(0.026, dt));
+    const prevTarget = this.renderer.getRenderTarget();
+    const prevScissor = this.renderer.getScissorTest();
+    this.renderer.setScissorTest(false);
+
+    const posSrc = this.ping === 0 ? this.posA : this.posB;
+    const posDst = this.ping === 0 ? this.posB : this.posA;
+    const velSrc = this.ping === 0 ? this.velA : this.velB;
+    const velDst = this.ping === 0 ? this.velB : this.velA;
+
+    this.velMat.uniforms.uPosTex.value = posSrc.texture;
+    this.velMat.uniforms.uVelTex.value = velSrc.texture;
+    this.velMat.uniforms.uDt.value = clampedDt;
+    this.quadMesh.material = this.velMat;
+    this.renderer.setRenderTarget(velDst);
+    this.renderer.render(this.orthoScene, this.orthoCam);
+
+    this.posMat.uniforms.uPosTex.value = posSrc.texture;
+    this.posMat.uniforms.uVelTex.value = velDst.texture;
+    this.posMat.uniforms.uDt.value = clampedDt;
+    this.quadMesh.material = this.posMat;
+    this.renderer.setRenderTarget(posDst);
+    this.renderer.render(this.orthoScene, this.orthoCam);
+
+    this.ping = 1 - this.ping;
+    this.renderer.setRenderTarget(prevTarget);
+    this.renderer.setScissorTest(prevScissor);
+
+    return posDst.texture;
+  }
+
+  public dispose(): void {
+    this.posA.dispose();
+    this.posB.dispose();
+    this.velA.dispose();
+    this.velB.dispose();
+    this.quadMesh.geometry.dispose();
+    this.seedMat.dispose();
+    this.velMat.dispose();
+    this.posMat.dispose();
+  }
+}

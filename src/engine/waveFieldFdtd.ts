@@ -336,19 +336,19 @@ function sampleMonumentVoxel(
       if (y < floorY || y > 0.24) return { wall: 1, sponge: 0 };
       // Main Oval Hall around (0.28, y, 0.0)
       const yn1 = Math.max(0, (y - floorY) / 0.58);
-      const s1 = Math.sqrt(Math.max(0.06, 1 - yn1 * yn1 * 0.72));
+      const s1 = Math.sqrt(Math.max(0.01, 1 - yn1 * yn1));
       const inMain =
         yn1 <= 1 && Math.hypot((x - 0.28) / (0.48 * s1), z / (0.38 * s1)) <= 1.0;
       // Oracle Room around (-0.28, y, 0.04)
       const yn2 = Math.max(0, (y - (floorY + 0.02)) / 0.50);
-      const s2 = Math.sqrt(Math.max(0.08, 1 - yn2 * yn2 * 0.68));
+      const s2 = Math.sqrt(Math.max(0.01, 1 - yn2 * yn2));
       const inOracle =
         y >= floorY + 0.02 &&
         yn2 <= 1 &&
         Math.hypot((x + 0.28) / (0.40 * s2), (z - 0.04) / (0.32 * s2)) <= 1.0;
       // Resonator Niche & connecting corridor
       const inNicheOrCorridor =
-        x >= -0.80 && x <= 0.05 && Math.abs(z - 0.04) <= 0.14 && y >= floorY + 0.03 && y <= floorY + 0.34;
+        x >= -0.80 && x <= 0.05 && Math.abs(z - 0.04) <= 0.11 && y >= floorY + 0.04 && y <= floorY + 0.33;
       return { wall: inMain || inOracle || inNicheOrCorridor ? 0 : 1, sponge: 0 };
     }
     default: {
