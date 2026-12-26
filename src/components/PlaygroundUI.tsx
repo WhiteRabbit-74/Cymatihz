@@ -272,6 +272,17 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
   }, [state.scale, state.tuningHz]);
 
   useEffect(() => {
+    const onEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setOpenDrawer('none');
+        setShowKeyboardDock(false);
+      }
+    };
+    window.addEventListener('keydown', onEsc);
+    return () => window.removeEventListener('keydown', onEsc);
+  }, []);
+
+  useEffect(() => {
     if (!showKeyboardDock) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (
@@ -1695,7 +1706,13 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
         {state.mode !== 'music' && (
           <button
             className={`pill-btn ${showKeyboardDock ? 'active' : ''}`}
-            onClick={() => setShowKeyboardDock((v) => !v)}
+            onClick={() => {
+              setShowKeyboardDock((v) => {
+                const next = !v;
+                if (next) setOpenDrawer('none');
+                return next;
+              });
+            }}
             style={{
               display: 'flex',
               alignItems: 'center',
@@ -1715,7 +1732,7 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
       </div>
 
       {/* FLOATING CYMATICS MORPH SLIDER & PLAYABLE KEYS DOCK */}
-      {showKeyboardDock && state.mode !== 'music' && (
+      {showKeyboardDock && openDrawer === 'none' && state.mode !== 'music' && (
         <div
           className="glass-panel"
           style={{
@@ -1935,7 +1952,7 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
         </div>
       )}
 
-      {state.mode === 'music' && musicSource === 'none' && (
+      {state.mode === 'music' && musicSource === 'none' && openDrawer === 'none' && (
         <div
           className="glass-panel"
           style={{

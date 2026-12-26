@@ -108,6 +108,7 @@ export const CymaticsCanvas: React.FC<CymaticsCanvasProps> = ({
     wireframe?: THREE.LineSegments;
     accentWireframe?: THREE.LineSegments;
     rebuildGeometry?: (shape: ContainerShape, count: number, glb: SampledGeometryData | null) => void;
+    resetCameraDrag?: () => void;
   }>({});
 
   useEffect(() => {
@@ -283,6 +284,11 @@ export const CymaticsCanvas: React.FC<CymaticsCanvasProps> = ({
     let lastX = 0;
     let lastY = 0;
 
+    engineRefs.current.resetCameraDrag = () => {
+      dragOffsetTheta = 0;
+      dragOffsetPhi = 0;
+    };
+
     const onPointerDown = (e: PointerEvent) => {
       if (stateRef.current.locked) return;
       isDragging = true;
@@ -441,8 +447,14 @@ export const CymaticsCanvas: React.FC<CymaticsCanvasProps> = ({
             uniforms.uHighEnergy.value = idx === 3 ? bandE : 0;
           } else {
             const f = chordFreqs[idx % chordFreqs.length];
-            uniforms.uFreqs.value.set(f, 0, 0, 0);
-            uniforms.uWeights.value.set(1, 0, 0, 0);
+            if (chordFreqs.length === 1) {
+              const ov = getInstrumentVisualOvertones(f, s.instrument);
+              uniforms.uFreqs.value.set(...ov.freqs);
+              uniforms.uWeights.value.set(...ov.weights);
+            } else {
+              uniforms.uFreqs.value.set(f, 0, 0, 0);
+              uniforms.uWeights.value.set(1, 0, 0, 0);
+            }
             uniforms.uBeatPulse.value = 0;
             uniforms.uSubEnergy.value = 0;
             uniforms.uMidEnergy.value = 0;
@@ -546,6 +558,10 @@ export const CymaticsCanvas: React.FC<CymaticsCanvasProps> = ({
     const count = GRAINS_COUNT_MAP[state.grains];
     engineRefs.current.rebuildGeometry?.(state.shape, count, customGlbData);
   }, [state.shape, state.grains, customGlbData]);
+
+  useEffect(() => {
+    engineRefs.current.resetCameraDrag?.();
+  }, [state.angle]);
 
   return (
     <div

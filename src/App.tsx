@@ -105,6 +105,15 @@ export function App() {
     }
   }, [state.mode, isSweeping]);
 
+  // Pause/stop music playback cleanly when leaving Music mode
+  useEffect(() => {
+    if (state.mode !== 'music' && musicSource !== 'none') {
+      audioEngine.stopAllMusic();
+      setMusicSource('none');
+      setIsTrackPlaying(false);
+    }
+  }, [state.mode, musicSource, audioEngine]);
+
   useEffect(() => {
     if (!isSweeping || state.mode !== 'freqs') return;
     let rafId = 0;

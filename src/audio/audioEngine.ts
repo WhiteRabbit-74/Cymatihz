@@ -16,6 +16,7 @@ interface ActiveVoice {
 
 export class CymaticsAudioEngine {
   private ctx: AudioContext | null = null;
+  private masterGain: GainNode | null = null;
   private synthGain: GainNode | null = null;
   private musicOutGain: GainNode | null = null;
   private reverbSend: GainNode | null = null;
@@ -97,6 +98,7 @@ export class CymaticsAudioEngine {
     compressor.connect(recordDest);
 
     this.ctx = ctx;
+    this.masterGain = masterGain;
     this.synthGain = synthGain;
     this.musicOutGain = musicOutGain;
     this.reverbSend = reverbSend;
@@ -368,8 +370,11 @@ export class CymaticsAudioEngine {
     env.gain.exponentialRampToValueAtTime(0.0001, now + dur);
 
     filter.connect(env);
-    env.connect(ctx.destination);
-    if (this.recordDest) env.connect(this.recordDest);
+    if (this.masterGain) {
+      env.connect(this.masterGain);
+    } else {
+      env.connect(ctx.destination);
+    }
     if (reverb && this.reverbSend) {
       env.connect(this.reverbSend);
     }

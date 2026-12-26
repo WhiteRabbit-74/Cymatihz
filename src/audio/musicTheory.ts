@@ -703,6 +703,49 @@ export function parseHashState(): Partial<CymaticsState> {
   const mode = params.get('mode');
   if (mode === 'freqs' || mode === 'mysteries' || mode === 'music') out.mode = mode;
 
+  const angle = params.get('angle');
+  if (
+    angle === 'symmetrical' ||
+    angle === 'front' ||
+    angle === 'above' ||
+    angle === 'edge' ||
+    angle === 'high' ||
+    angle === 'threeQuarter'
+  ) {
+    out.angle = angle;
+  }
+
+  const inst = params.get('inst');
+  if (
+    inst === 'bowl' ||
+    inst === 'tanpura' ||
+    inst === 'handpan' ||
+    inst === 'bansuri' ||
+    inst === 'piano' ||
+    inst === 'pure' ||
+    inst === 'koto' ||
+    inst === 'synth' ||
+    inst === 'pluck'
+  ) {
+    out.instrument = inst;
+  }
+
+  const chord = params.get('chord');
+  if (chord && chord in CHORD_INTERVALS) {
+    out.chord = chord as ChordName;
+  }
+
+  const scale = params.get('scale');
+  if (scale && scale in SCALES) {
+    out.scale = scale as ScaleName;
+  }
+
+  const mystery = params.get('mystery');
+  if (mystery) out.mysteryId = mystery;
+
+  const inner = params.get('inner');
+  if (inner === '0' || inner === '1') out.innerOrbInsideShapes = inner === '1';
+
   return out;
 }
 
@@ -712,6 +755,12 @@ export function serializeStateToHash(state: CymaticsState): string {
   params.set('f', state.freqHz.toFixed(2));
   if (state.tuningHz !== DEFAULT_STATE.tuningHz) params.set('tuning', String(state.tuningHz));
   params.set('shape', state.shape);
+  if (state.angle !== DEFAULT_STATE.angle) params.set('angle', state.angle);
+  if (state.instrument !== DEFAULT_STATE.instrument) params.set('inst', state.instrument);
+  if (state.chord !== DEFAULT_STATE.chord) params.set('chord', state.chord);
+  if (state.scale !== DEFAULT_STATE.scale) params.set('scale', state.scale);
+  if (state.mode === 'mysteries') params.set('mystery', state.mysteryId);
+  if (!state.innerOrbInsideShapes) params.set('inner', '0');
   params.set('mirror', state.mirror);
   params.set('orbit', state.orbit);
   params.set('grains', state.grains);
