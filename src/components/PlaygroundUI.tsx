@@ -245,7 +245,7 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
   const idleTimerRef = useRef<number | null>(null);
   const last3dViewRef = useRef<{ angle: CameraAngle; orbit: OrbitMode }>({
     angle: state.angle === 'above' ? 'symmetrical' : state.angle,
-    orbit: state.orbit === 'still' ? 'sway' : state.orbit,
+    orbit: state.orbit,
   });
 
   useEffect(() => {
@@ -328,14 +328,30 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [showKeyboardDock, playableKeys, onTriggerKeyNote]);
 
+  const focusedBandIdx =
+    state.chordLayout === 'grid' && typeof state.gridFocusBand === 'number'
+      ? state.gridFocusBand
+      : null;
+  const bandLabels = [t.bandSub, t.bandMel, t.bandHarm, t.bandHigh];
   const activeFreqDisplay =
     musicFeatures.active
-      ? `${formatNoteAndFreq(musicFeatures.dominantFreq, state.tuningHz)} · Harm ${Math.round(
-          musicFeatures.harmonicFreq
-        )} Hz`
+      ? focusedBandIdx !== null
+        ? `${bandLabels[focusedBandIdx]} · ${formatNoteAndFreq(
+            musicFeatures.bandFreqs[focusedBandIdx],
+            state.tuningHz
+          )}`
+        : `${formatNoteAndFreq(musicFeatures.dominantFreq, state.tuningHz)} · Harm ${Math.round(
+            musicFeatures.harmonicFreq
+          )} Hz`
       : formatNoteAndFreq(state.freqHz, state.tuningHz);
-  const activeNotePart = formatNoteAndFreq(musicFeatures.dominantFreq, state.tuningHz);
-  const activeHarmPart = `Harm ${Math.round(musicFeatures.harmonicFreq)} Hz`;
+  const activeNotePart =
+    focusedBandIdx !== null
+      ? formatNoteAndFreq(musicFeatures.bandFreqs[focusedBandIdx], state.tuningHz)
+      : formatNoteAndFreq(musicFeatures.dominantFreq, state.tuningHz);
+  const activeHarmPart =
+    focusedBandIdx !== null
+      ? bandLabels[focusedBandIdx]
+      : `Harm ${Math.round(musicFeatures.harmonicFreq)} Hz`;
   const isMusicPlayingNow =
     musicFeatures.active ||
     musicSource === 'demo' ||
@@ -1521,7 +1537,7 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
                             : p.angle,
                         orbit:
                           p.shape === 'chladni_circle' || p.shape === 'chladni_square'
-                            ? 'sway'
+                            ? last3dViewRef.current.orbit
                             : p.orbit,
                       }))
                     }
@@ -1539,7 +1555,7 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
                           chordLayout: 'grid',
                           shape: wasPlate ? 'sphere' : p.shape,
                           angle: wasPlate ? 'symmetrical' : p.angle,
-                          orbit: wasPlate ? 'sway' : p.orbit,
+                          orbit: wasPlate ? last3dViewRef.current.orbit : p.orbit,
                         };
                       })
                     }
@@ -1799,8 +1815,6 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
                                     : prev.angle,
                                   orbit: isTargetPlate
                                     ? 'still'
-                                    : prev.orbit === 'still'
-                                    ? 'sway'
                                     : prev.orbit,
                                 };
                               })

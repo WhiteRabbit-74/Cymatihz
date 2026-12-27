@@ -512,22 +512,24 @@ const CYMATICS_MATH_GLSL = /* glsl */ `
       q = abs(q);
     }
 
-    // CHLADNI CIRCULAR CYMATICS PLATE (Connected center-to-rim radial rings + Bessel azimuthal mandala)
+    // CHLADNI CIRCULAR CYMATICS PLATE (True Chladni radial * angular product eigenmode superposition)
     if (uShapeType == 7) {
       float r = length(q.xz);
       float theta = atan(q.z, q.x);
-      float kp = clamp((k - 7.8) * 1.15 + 3.2, 2.6, 14.5);
-      float kr = kp * 1.58 * r;
-      float radialRing = sin(kr);
-      float segCont = clamp((kp - 3.2) * 0.34, 0.0, 3.0);
-      float orderIdx = floor(segCont);
-      float m0 = (orderIdx + 1.0) * 2.0; // strictly even symmetric integers: 2, 4, 6, 8
+      float nCont = clamp((k - 7.4) * 0.62 + 1.4, 1.2, 6.5);
+      float mCont = clamp((k - 7.4) * 0.42 + 1.0, 1.0, 4.0);
+      float n0 = floor(nCont);
+      float n1 = n0 + 1.0;
+      float nt = smoothstep(0.0, 1.0, fract(nCont));
+      float m0 = floor(mCont) * 2.0;
       float m1 = min(8.0, m0 + 2.0);
-      float mt = smoothstep(0.0, 1.0, fract(segCont));
-      float innerEnv = sin(kr * 0.52 + 0.42);
-      float star0 = (innerEnv * 0.75 + besselJ(m0, kr) * 1.15) * cos(m0 * theta);
-      float star1 = (innerEnv * 0.75 + besselJ(m1, kr) * 1.15) * cos(m1 * theta);
-      return radialRing * 0.62 + mix(star0, star1, mt) * 0.88;
+      float mt = smoothstep(0.0, 1.0, fract(mCont));
+      float pi = 3.14159265;
+      float rad0 = mix(sin(n0 * pi * r * 1.04), sin(n1 * pi * r * 1.04), nt);
+      float ang0 = mix(cos(m0 * theta), cos(m1 * theta), mt);
+      float radAlt = sin((n0 + 1.0) * pi * r * 0.84);
+      float angAlt = cos((m0 + 2.0) * theta);
+      return rad0 * ang0 * 1.15 + radAlt * angAlt * 0.52;
     }
 
     // CHLADNI SQUARE CYMATICS PLATE (Continuous crossfaded Chladni eigenmodes)
@@ -706,6 +708,29 @@ export const CYMATICS_VERTEX_SHADER = /* glsl */ `
       vec4 sim = texture2D(uSimPosTex, aSimUv);
       p = sim.xyz;
       nodalSharpness = clamp(sim.w, 0.0, 1.15);
+
+      bool isFlatPlate = (uShapeType == 7 || uShapeType == 8);
+      if (uAudioActive > 0.01) {
+        // Real-time audio-gated micro-vibration & beat scatter so Med/High react as vividly as Low
+        float phase = dot(position, vec3(37.2, 51.7, 29.3)) + uTime * 21.0;
+        float antinode = clamp(1.0 - nodalSharpness, 0.0, 1.0);
+        float liveKick = uBeatPulse * 0.022 + uSubEnergy * 0.011;
+        float liveTreble = uHighEnergy * 0.018 + uMidEnergy * 0.008;
+        float vibAmp = uAudioActive * (liveTreble + liveKick * (0.45 + antinode * 0.85));
+        if (isFlatPlate) {
+          float rr = length(p.xz) + 0.0001;
+          vec2 rad = p.xz / rr;
+          float ripple = sin(rr * 15.0 - uTime * 11.0) * uAudioActive * (uBeatPulse * 0.016 + uSubEnergy * 0.008);
+          vec2 tang = vec2(-rad.y, rad.x);
+          p.xz += rad * (sin(phase) * vibAmp + ripple) + tang * (cos(phase * 0.77) * vibAmp * 0.65);
+        } else {
+          vec3 dir = normalize(p + vec3(0.0001));
+          p += dir * (sin(phase) * vibAmp);
+          p.x += cos(phase * 0.71) * vibAmp * 0.55;
+          p.z += sin(phase * 0.83) * vibAmp * 0.55;
+        }
+        p = clampToContainer(p, uShapeType);
+      }
     } else {
       bool isFlatPlate = (uShapeType == 7 || uShapeType == 8);
       bool isMeshModel = (uShapeType == 6 || uShapeType == 14 || uShapeType == 17);

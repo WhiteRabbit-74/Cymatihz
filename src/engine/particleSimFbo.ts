@@ -61,38 +61,40 @@ const VEL_FRAG = /* glsl */ `
     float gLen = length(grad) + 0.0001;
     vec3 stepDir = grad / gLen;
 
-    // Acoustic radiation force -W * grad(W) accelerates grains smoothly toward nodal surfaces (W == 0)
+    // Acoustic radiation force -W * grad(W) normalized across refresh rates (60Hz / 120Hz / 144Hz)
     float clampedW = clamp(w0, -1.6, 1.6);
-    float driveScale = mix(1.55, 2.35, uAudioActive);
+    float energyDrive = clamp(uSubEnergy * 2.2 + uMidEnergy * 2.0 + uBeatPulse * 1.6, 0.0, 4.5);
+    float driveScale = mix(6.8, 11.2 + energyDrive, uAudioActive);
     vec3 fNodal = -clampedW * stepDir * driveScale;
 
-    // Physical antinode vibration & beat impulse agitation so drums/808 scatter sand off loud antinodes
+    // Physical antinode vibration & beat impulse agitation so drums/808 & Sensitivity scatter sand clearly
     float absW = abs(w0);
     float antinode = smoothstep(0.04, 0.65, absW);
     vec3 rnd = hash33(p * 17.3 + vec3(vUv * 39.1, fract(uTime) * 19.7)) * 2.0 - 1.0;
     if (isFlatPlate) rnd.y = 0.0;
 
-    float kineticAmp = uAudioActive * (0.28 + uBeatPulse * 2.15 + uHighEnergy * 1.25 + uMidEnergy * 0.55);
+    float kineticAmp = uAudioActive * (0.10 + uBeatPulse * 3.4 + uHighEnergy * 2.15 + uMidEnergy * 1.15 + uSubEnergy * 1.05);
     float radialRipple = 0.0;
     vec2 radialDir = vec2(0.0);
     if (isFlatPlate) {
       float rr = length(p.xz) + 0.0001;
       radialDir = p.xz / rr;
-      radialRipple = sin(rr * 13.0 - uTime * 7.5) * uBeatPulse * 0.36 * uAudioActive;
+      radialRipple = sin(rr * 13.0 - uTime * 8.5) * (uBeatPulse * 1.05 + uSubEnergy * 0.65 + uMidEnergy * 0.35) * uAudioActive;
     }
-    vec3 fScatter = rnd * kineticAmp * (isFlatPlate ? (0.015 + antinode * 0.16) : (0.04 + antinode * 0.58));
+    vec3 fScatter = rnd * kineticAmp * (isFlatPlate ? (0.10 + antinode * 0.44) : (0.045 + antinode * 0.34));
     if (isFlatPlate) {
       fScatter.xz += radialDir * radialRipple;
     }
 
-    // Viscous friction & damping tuned so grains settle sharply without oscillating past nodes
-    float drag = mix(0.68, 0.78, uAudioActive);
+    // Time-independent exponential damping so 120Hz/144Hz/240Hz GPUs converge just as fast as 60Hz
+    float dtNorm = clamp(uDt * 60.0, 0.25, 2.5);
+    float drag = pow(mix(0.76, 0.84, uAudioActive), dtNorm);
     vec3 vNext = (v + (fNodal + fScatter) * uDt) * drag;
     if (isFlatPlate) vNext.y = 0.0;
 
     float speed = length(vNext);
-    if (speed > 2.4) {
-      vNext *= (2.4 / speed);
+    if (speed > 3.2) {
+      vNext *= (3.2 / speed);
     }
 
     gl_FragColor = vec4(vNext, clamp(absW, 0.0, 2.5));

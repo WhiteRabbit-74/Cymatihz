@@ -149,9 +149,9 @@ export interface MusicFeatures {
 }
 
 export const GRAINS_COUNT_MAP: Record<GrainsLevel, number> = {
-  few: 15000,
-  some: 36000,
-  more: 65000,
+  few: 18000,
+  some: 48000,
+  more: 76000,
   many: 110000,
 };
 
@@ -202,8 +202,8 @@ export const DEFAULT_STATE: CymaticsState = {
   chord: 'Single',
   grains: 'some',
   quality: 'auto',
-  mirror: 'four',
-  orbit: 'sway',
+  mirror: 'off',
+  orbit: 'still',
   shape: 'sphere',
   angle: 'symmetrical',
   chordLayout: 'layers',

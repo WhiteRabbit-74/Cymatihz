@@ -278,6 +278,7 @@ export const CymaticsCanvas: React.FC<CymaticsCanvasProps> = ({
     let latestSampledPositions: ArrayLike<number> = [];
     let latestSampledCount = 0;
     let prevUseSim = false;
+    let prevFocusBand: number | null = null;
 
     const particleMat = new THREE.ShaderMaterial({
       uniforms,
@@ -546,10 +547,10 @@ export const CymaticsCanvas: React.FC<CymaticsCanvasProps> = ({
         applyTier(target);
       } else {
         const ms = rawDelta * 1000;
-        if (ms > 1 && ms < 250) {
+        if (ms > 1 && ms < 80) {
           avgFrameMs = avgFrameMs * 0.92 + ms * 0.08;
           autoSampleCount++;
-          if (autoSampleCount > 45 && avgFrameMs > 29 && activeTier !== 'low') {
+          if (autoSampleCount > 90 && avgFrameMs > 44 && activeTier !== 'low') {
             autoDowngraded = true;
             applyTier('low');
           } else if (!autoDowngraded && fdtd.supported && activeTier !== 'medium') {
@@ -645,6 +646,7 @@ export const CymaticsCanvas: React.FC<CymaticsCanvasProps> = ({
         uniforms.uWaveEnabled.value = 0.0;
         uniforms.uUseSimFbo.value = 0.0;
         prevUseSim = false;
+        prevFocusBand = null;
 
         renderer.setScissorTest(true);
         renderer.setClearColor(0x000000, 1);
@@ -780,7 +782,7 @@ export const CymaticsCanvas: React.FC<CymaticsCanvasProps> = ({
           uniforms.uHighEnergy.value = 0;
         }
 
-        if (activeTier !== 'low' && fdtd.supported) {
+        if (activeTier !== 'low' && fdtd.supported && focusBand === null) {
           const wTex = fdtd.step(
             t,
             uniforms.uFreqs.value,
@@ -805,7 +807,7 @@ export const CymaticsCanvas: React.FC<CymaticsCanvasProps> = ({
 
         const useSimNow = activeTier !== 'low' && particleSim.supported;
         if (useSimNow) {
-          if (!prevUseSim && latestSampledCount > 0) {
+          if ((!prevUseSim || focusBand !== prevFocusBand) && latestSampledCount > 0) {
             particleSim.seedPositions(latestSampledPositions, latestSampledCount);
           }
           const simTex = particleSim.step(dt);
@@ -819,6 +821,7 @@ export const CymaticsCanvas: React.FC<CymaticsCanvasProps> = ({
           uniforms.uUseSimFbo.value = 0.0;
         }
         prevUseSim = useSimNow;
+        prevFocusBand = focusBand;
 
         syncInnerUniforms();
         renderer.render(scene, camera);
