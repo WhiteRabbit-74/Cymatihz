@@ -427,6 +427,10 @@ export class CymaticsAudioEngine {
     pulse: boolean;
   }): void {
     if (!params.enabled) {
+      if (this.pulseInterval !== null) {
+        clearInterval(this.pulseInterval);
+        this.pulseInterval = null;
+      }
       if (this.synthGain && this.ctx) {
         this.synthGain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.06);
       }

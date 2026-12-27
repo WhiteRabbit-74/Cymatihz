@@ -412,6 +412,9 @@ export function App() {
       }
       setLastImpulseAt(performance.now());
       if (preset) {
+        const isPlate =
+          preset.recommendedShape === 'chladni_circle' ||
+          preset.recommendedShape === 'chladni_square';
         setState((prev) => ({
           ...prev,
           mode: 'mysteries',
@@ -420,6 +423,7 @@ export function App() {
           shape: preset.recommendedShape,
           chord: 'Single',
           soundOn: true,
+          ...(isPlate ? { angle: 'above', orbit: 'still', chordLayout: 'layers' } : {}),
         }));
       } else {
         setState((prev) => ({ ...prev, soundOn: !prev.soundOn }));

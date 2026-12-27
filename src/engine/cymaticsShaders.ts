@@ -18,31 +18,62 @@ const CYMATICS_UNIFORMS_GLSL = /* glsl */ `
   uniform float uAudioActive;
   uniform sampler2D uCustomSdfTex;
   uniform float uHasCustomSdf;
+  uniform sampler2D uCircleModesTex;
+  uniform sampler2D uSquareModesTex;
+  uniform vec4 uChladniModeIdx;
+  uniform vec4 uChladniModeWeight;
+  uniform vec4 uChladniModeM;
+  uniform float uChladniResonance;
+  uniform sampler2D uPlateWaveTex;
+  uniform float uPlateWaveActive;
 `;
 
 const CYMATICS_MATH_GLSL = /* glsl */ `
 
-  // Approximate Bessel function J_n(x) for integer-like order n (0..6) on circular Chladni plates
-  float besselJ(float n, float x) {
-    float ax = abs(x);
-    // Series expansion accurate for small-to-mid x, blended smoothly into Hankel asymptotic
-    float halfX = ax * 0.5;
-    float term = 1.0;
-    float factN = 1.0;
-    for (int k = 1; k <= 10; k++) {
-      if (float(k) <= n + 0.1) factN *= float(k);
-    }
-    term = pow(max(0.00001, halfX), n) / factN;
-    float sum = term;
-    float negHalfX2 = -(halfX * halfX);
-    for (int m = 1; m <= 7; m++) {
-      term *= negHalfX2 / (float(m) * (float(m) + n));
-      sum += term;
-    }
-    float safeX = max(0.35, ax);
-    float hankel = sqrt(2.0 / (3.14159265 * safeX)) * cos(ax - n * 1.5707963 - 0.78539816);
-    float blend = smoothstep(4.2, 6.2, ax);
-    return mix(sum, hankel, blend);
+  // Linearly interpolate exact Kirchhoff circular plate radial eigenmode R_{mn}(r) scaled to container rim (r <= 0.95)
+  float sampleCircleModeRadial(float r, float modeIdx) {
+    float x = clamp(r / 0.95, 0.0, 1.0) * 127.0;
+    float x0 = floor(x);
+    float x1 = min(127.0, x0 + 1.0);
+    float tx = x - x0;
+    float v = (clamp(modeIdx, 0.0, 23.0) + 0.5) / 24.0;
+    float s0 = texture2D(uCircleModesTex, vec2((x0 + 0.5) / 128.0, v)).r;
+    float s1 = texture2D(uCircleModesTex, vec2((x1 + 0.5) / 128.0, v)).r;
+    return mix(s0, s1, tx);
+  }
+
+  // Bilinearly interpolate exact Rayleigh-Ritz square plate eigenmode aligned to container edge (|xz| <= 0.92)
+  float sampleSquareModeGrid(vec2 xz, float modeIdx) {
+    float tileX = mod(clamp(modeIdx, 0.0, 31.0), 8.0);
+    float tileY = floor(clamp(modeIdx, 0.0, 31.0) / 8.0);
+    vec2 local = clamp((xz / 0.92) * 0.5 + 0.5, 0.0, 1.0) * 47.0;
+    float x0 = floor(local.x);
+    float y0 = floor(local.y);
+    float x1 = min(47.0, x0 + 1.0);
+    float y1 = min(47.0, y0 + 1.0);
+    vec2 f = local - vec2(x0, y0);
+    vec2 atlas = vec2(384.0, 192.0);
+    vec2 base = vec2(tileX * 48.0, tileY * 48.0);
+    float c00 = texture2D(uSquareModesTex, (base + vec2(x0, y0) + 0.5) / atlas).r;
+    float c10 = texture2D(uSquareModesTex, (base + vec2(x1, y0) + 0.5) / atlas).r;
+    float c01 = texture2D(uSquareModesTex, (base + vec2(x0, y1) + 0.5) / atlas).r;
+    float c11 = texture2D(uSquareModesTex, (base + vec2(x1, y1) + 0.5) / atlas).r;
+    return mix(mix(c00, c10, f.x), mix(c01, c11, f.x), f.y);
+  }
+
+  // Bilinearly sample instantaneous 2D Wave PDE height (.r) from 256x256 ping-pong FBO
+  float samplePlateWaveRipple(vec2 xz) {
+    vec2 g = clamp(xz * 0.5 + 0.5, 0.0, 1.0) * 255.0;
+    float x0 = floor(g.x);
+    float y0 = floor(g.y);
+    float x1 = min(255.0, x0 + 1.0);
+    float y1 = min(255.0, y0 + 1.0);
+    vec2 f = g - vec2(x0, y0);
+    float e00 = texture2D(uPlateWaveTex, (vec2(x0, y0) + 0.5) / 256.0).r;
+    float e10 = texture2D(uPlateWaveTex, (vec2(x1, y0) + 0.5) / 256.0).r;
+    float e01 = texture2D(uPlateWaveTex, (vec2(x0, y1) + 0.5) / 256.0).r;
+    float e11 = texture2D(uPlateWaveTex, (vec2(x1, y1) + 0.5) / 256.0).r;
+    return mix(mix(e00, e10, f.x), mix(e01, e11, f.x), f.y);
   }
 
   vec2 fetchSliceBilinear(float fx, float fy, float iz) {
@@ -512,44 +543,26 @@ const CYMATICS_MATH_GLSL = /* glsl */ `
       q = abs(q);
     }
 
-    // CHLADNI CIRCULAR CYMATICS PLATE (True Chladni radial * angular product eigenmode superposition)
+    // CHLADNI CIRCULAR CYMATICS PLATE (Exact Kirchhoff-Love free-edge eigenmodes: R_{mn}(r) * cos(m*theta))
     if (uShapeType == 7) {
       float r = length(q.xz);
       float theta = atan(q.z, q.x);
-      float nCont = clamp((k - 7.4) * 0.62 + 1.4, 1.2, 6.5);
-      float mCont = clamp((k - 7.4) * 0.42 + 1.0, 1.0, 4.0);
-      float n0 = floor(nCont);
-      float n1 = n0 + 1.0;
-      float nt = smoothstep(0.0, 1.0, fract(nCont));
-      float m0 = floor(mCont) * 2.0;
-      float m1 = min(8.0, m0 + 2.0);
-      float mt = smoothstep(0.0, 1.0, fract(mCont));
-      float pi = 3.14159265;
-      float rad0 = mix(sin(n0 * pi * r * 1.04), sin(n1 * pi * r * 1.04), nt);
-      float ang0 = mix(cos(m0 * theta), cos(m1 * theta), mt);
-      float radAlt = sin((n0 + 1.0) * pi * r * 0.84);
-      float angAlt = cos((m0 + 2.0) * theta);
-      return rad0 * ang0 * 1.15 + radAlt * angAlt * 0.52;
+      float w = 0.0;
+      w += uChladniModeWeight.x * sampleCircleModeRadial(r, uChladniModeIdx.x) * cos(uChladniModeM.x * theta);
+      w += uChladniModeWeight.y * sampleCircleModeRadial(r, uChladniModeIdx.y) * cos(uChladniModeM.y * theta);
+      w += uChladniModeWeight.z * sampleCircleModeRadial(r, uChladniModeIdx.z) * cos(uChladniModeM.z * theta);
+      w += uChladniModeWeight.w * sampleCircleModeRadial(r, uChladniModeIdx.w) * cos(uChladniModeM.w * theta);
+      return w;
     }
 
-    // CHLADNI SQUARE CYMATICS PLATE (Continuous crossfaded Chladni eigenmodes)
+    // CHLADNI SQUARE CYMATICS PLATE (Exact D4 Rayleigh-Ritz Kirchhoff free-edge eigenmodes)
     if (uShapeType == 8) {
-      float nCont = 1.0 + clamp((k - 6.0) * 0.44, 0.0, 6.5);
-      float mCont = 2.0 + clamp((k - 6.0) * 0.62, 0.0, 7.5);
-      float n0 = floor(nCont);
-      float n1 = n0 + 1.0;
-      float nt = smoothstep(0.0, 1.0, fract(nCont));
-      float m0 = floor(mCont);
-      float m1 = m0 + 1.0;
-      float mt = smoothstep(0.0, 1.0, fract(mCont));
-      float pi = 3.14159265;
-      float px = q.x * 1.08;
-      float pz = q.z * 1.08;
-      float cnx = mix(cos(n0 * pi * px), cos(n1 * pi * px), nt);
-      float cnz = mix(cos(n0 * pi * pz), cos(n1 * pi * pz), nt);
-      float cmx = mix(cos(m0 * pi * px), cos(m1 * pi * px), mt);
-      float cmz = mix(cos(m0 * pi * pz), cos(m1 * pi * pz), mt);
-      return cnx * cmz - cmx * cnz;
+      float w = 0.0;
+      w += uChladniModeWeight.x * sampleSquareModeGrid(q.xz, uChladniModeIdx.x);
+      w += uChladniModeWeight.y * sampleSquareModeGrid(q.xz, uChladniModeIdx.y);
+      w += uChladniModeWeight.z * sampleSquareModeGrid(q.xz, uChladniModeIdx.z);
+      w += uChladniModeWeight.w * sampleSquareModeGrid(q.xz, uChladniModeIdx.w);
+      return w;
     }
 
     float r = length(q) + 0.0001;
@@ -674,6 +687,17 @@ const CYMATICS_MATH_GLSL = /* glsl */ `
     }
     float analyticW = totalW / sumWeight;
 
+    // On 2D Chladni plates in Music mode, modulate exact multi-band Kirchhoff modes with live 256x256 2D Wave PDE ripples
+    if ((uShapeType == 7 || uShapeType == 8) && uPlateWaveActive > 0.5) {
+      vec3 q = p;
+      if (uMirror == 1) q.x = abs(q.x);
+      else if (uMirror == 2) q = abs(q);
+      float waveU = samplePlateWaveRipple(q.xz);
+      float edgeR = uShapeType == 7 ? length(q.xz) : max(abs(q.x), abs(q.z));
+      float centerFade = smoothstep(0.02, 0.94, edgeR);
+      return analyticW * 0.84 + waveU * (0.14 + 0.14 * uBeatPulse) * (1.0 - 0.55 * centerFade);
+    }
+
     if (uShapeType != 7 && uShapeType != 8 && uWaveEnabled > 0.5 && uAudioActive > 0.05) {
       vec2 fdtd = sampleWaveAtlas(p);
       // Couple real wall-reflected standing RMS energy + live acoustic traveling wave while audio plays on 3D containers
@@ -774,14 +798,24 @@ export const CYMATICS_VERTEX_SHADER = /* glsl */ `
       }
 
       float finalW = abs(combinedWave(p));
-      nodalSharpness = exp(-finalW * (isFlatPlate ? 5.8 : 4.2));
+      float plateSharpScale = (uShapeType == 7 || uShapeType == 8)
+        ? (uPlateWaveActive > 0.5 ? 4.4 : mix(2.4, 6.2, uChladniResonance))
+        : 4.2;
+      nodalSharpness = exp(-finalW * plateSharpScale);
 
-      // Antinode vibration (real Chladni grain scatter off loud pressure antinodes only when audio drives it)
+      // Antinode vibration (real Chladni grain scatter off loud antinodes or between plate resonances)
       float antinode = clamp(1.0 - nodalSharpness, 0.0, 1.0);
+      float offRes = ((uShapeType == 7 || uShapeType == 8) && uPlateWaveActive < 0.5)
+        ? (1.0 - uChladniResonance) * 0.014
+        : 0.0;
       float shimmer = sin(dot(position, vec3(37.2, 51.7, 29.3)) + uTime * 22.0)
         * uAudioActive
-        * (uHighEnergy * 0.014 + uBeatPulse * 0.012 + antinode * 0.0025);
-      p += normalize(p + vec3(0.0001)) * shimmer;
+        * (uHighEnergy * 0.014 + uBeatPulse * 0.012 + antinode * 0.0025 + offRes);
+      if (isFlatPlate) {
+        p.xz += normalize(p.xz + vec2(0.0001)) * shimmer;
+      } else {
+        p += normalize(p + vec3(0.0001)) * shimmer;
+      }
       p = clampToContainer(p, uShapeType);
     }
 

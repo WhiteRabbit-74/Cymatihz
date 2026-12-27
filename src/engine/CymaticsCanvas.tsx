@@ -12,7 +12,13 @@ import {
   QualityPreset,
 } from '../types/cymatics';
 import { CYMATICS_FRAGMENT_SHADER, CYMATICS_VERTEX_SHADER } from './cymaticsShaders';
+import {
+  computeChladniModalState,
+  getCircleModesTexture,
+  getSquareModesTexture,
+} from './chladniPhysics';
 import { ParticleSimFbo } from './particleSimFbo';
+import { PlateWave2DFbo } from './plateWave2d';
 import { WaveFieldFdtd } from './waveFieldFdtd';
 import {
   SampledGeometryData,
@@ -185,11 +191,15 @@ export const CymaticsCanvas: React.FC<CymaticsCanvasProps> = ({
       preserveDrawingBuffer: true,
     });
     const fdtd = new WaveFieldFdtd(renderer, 32);
+    const plateWave2d = new PlateWave2DFbo(renderer);
+    const circleModesTex = getCircleModesTexture();
+    const squareModesTex = getSquareModesTexture();
     const dummyWaveTex = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1, THREE.RGBAFormat);
     dummyWaveTex.needsUpdate = true;
     const dummySdfTex = new THREE.DataTexture(new Uint8Array([128, 128, 128, 0]), 1, 1, THREE.RGBAFormat);
     dummySdfTex.needsUpdate = true;
     let activeCustomSdfTex: THREE.DataTexture | null = null;
+    let prevMusicPlateActive = false;
 
     const getDprCap = (tier: Exclude<QualityPreset, 'auto'>) => {
       const native = window.devicePixelRatio || 1;
@@ -243,6 +253,14 @@ export const CymaticsCanvas: React.FC<CymaticsCanvasProps> = ({
       uAudioActive: { value: 0.0 },
       uCustomSdfTex: { value: dummySdfTex as THREE.Texture },
       uHasCustomSdf: { value: 0.0 },
+      uCircleModesTex: { value: circleModesTex as THREE.Texture },
+      uSquareModesTex: { value: squareModesTex as THREE.Texture },
+      uChladniModeIdx: { value: new THREE.Vector4(0, 1, 2, 3) },
+      uChladniModeWeight: { value: new THREE.Vector4(1, 0, 0, 0) },
+      uChladniModeM: { value: new THREE.Vector4(2, 0, 3, 1) },
+      uChladniResonance: { value: 1.0 },
+      uPlateWaveTex: { value: dummyWaveTex as THREE.Texture },
+      uPlateWaveActive: { value: 0.0 },
       uSimPosTex: { value: dummyWaveTex as THREE.Texture },
       uUseSimFbo: { value: 0.0 },
       uColor: { value: new THREE.Color(stateRef.current.particleColor || '#ffffff') },
@@ -269,6 +287,14 @@ export const CymaticsCanvas: React.FC<CymaticsCanvasProps> = ({
       uAudioActive: { value: 0.0 },
       uCustomSdfTex: { value: dummySdfTex as THREE.Texture },
       uHasCustomSdf: { value: 0.0 },
+      uCircleModesTex: { value: circleModesTex as THREE.Texture },
+      uSquareModesTex: { value: squareModesTex as THREE.Texture },
+      uChladniModeIdx: { value: new THREE.Vector4(0, 1, 2, 3) },
+      uChladniModeWeight: { value: new THREE.Vector4(1, 0, 0, 0) },
+      uChladniModeM: { value: new THREE.Vector4(2, 0, 3, 1) },
+      uChladniResonance: { value: 1.0 },
+      uPlateWaveTex: { value: dummyWaveTex as THREE.Texture },
+      uPlateWaveActive: { value: 0.0 },
       uSimPosTex: { value: dummyWaveTex as THREE.Texture },
       uUseSimFbo: { value: 0.0 },
       uColor: { value: new THREE.Color(stateRef.current.particleColor || '#ffffff') },
@@ -565,6 +591,9 @@ export const CymaticsCanvas: React.FC<CymaticsCanvasProps> = ({
         if (fdtd.supported) {
           fdtd.rebuildWallMask(s.shape);
         }
+        if (plateWave2d.supported) {
+          plateWave2d.reset();
+        }
       }
 
       zoomOffset += (targetZoomOffset - zoomOffset) * 0.12;
@@ -644,9 +673,11 @@ export const CymaticsCanvas: React.FC<CymaticsCanvasProps> = ({
       if (s.chordLayout === 'grid' && focusBand === null) {
         // Keep each 2x2 Grid quadrant strictly independent (no cross-bleed from Melody's FDTD/FBO tank)
         uniforms.uWaveEnabled.value = 0.0;
+        uniforms.uPlateWaveActive.value = 0.0;
         uniforms.uUseSimFbo.value = 0.0;
         prevUseSim = false;
         prevFocusBand = null;
+        prevMusicPlateActive = false;
 
         renderer.setScissorTest(true);
         renderer.setClearColor(0x000000, 1);
@@ -696,6 +727,18 @@ export const CymaticsCanvas: React.FC<CymaticsCanvasProps> = ({
             uniforms.uSubEnergy.value = 0;
             uniforms.uMidEnergy.value = 0;
             uniforms.uHighEnergy.value = 0;
+          }
+
+          if (plate) {
+            const modal = computeChladniModalState(
+              s.shape as 'chladni_circle' | 'chladni_square',
+              [uniforms.uFreqs.value.x, uniforms.uFreqs.value.y, uniforms.uFreqs.value.z, uniforms.uFreqs.value.w],
+              [uniforms.uWeights.value.x, uniforms.uWeights.value.y, uniforms.uWeights.value.z, uniforms.uWeights.value.w]
+            );
+            uniforms.uChladniModeIdx.value.set(...modal.modeIdx);
+            uniforms.uChladniModeWeight.value.set(...modal.modeWeight);
+            uniforms.uChladniModeM.value.set(...modal.modeM);
+            uniforms.uChladniResonance.value = modal.resonance;
           }
 
           syncInnerUniforms();
@@ -782,7 +825,81 @@ export const CymaticsCanvas: React.FC<CymaticsCanvasProps> = ({
           uniforms.uHighEnergy.value = 0;
         }
 
-        if (activeTier !== 'low' && fdtd.supported && focusBand === null) {
+        // Drive 2D Chladni plates:
+        // - Freqs / Mysteries: exact Kirchhoff-Love / Rayleigh-Ritz single/chord eigenmodes with Lorentzian Q=13 resonance
+        // - Music: Multi-band Kirchhoff eigenmode superposition (Bass+Melody+Harm+Air) coupled with live 256x256 2D radial Wave PDE ripples
+        const useMusicWave2d = plate && (s.mode === 'music' || isMusicActive);
+        if (useMusicWave2d) {
+          if (!prevMusicPlateActive || !hasMusicSrc) {
+            if (plateWave2d.supported) plateWave2d.reset();
+          }
+          if (hasMusicSrc && musicFeat && isMusicActive) {
+            if (plateWave2d.supported) {
+              const pwTex = plateWave2d.step(
+                s.shape === 'chladni_circle',
+                dt,
+                t,
+                musicFeat.subEnergy,
+                musicFeat.midEnergy,
+                musicFeat.highEnergy,
+                musicFeat.beatPulse,
+                musicFeat.bandFreqs[0],
+                musicFeat.bandFreqs[1],
+                musicFeat.bandFreqs[3],
+                audioActiveVal
+              );
+              if (pwTex) uniforms.uPlateWaveTex.value = pwTex;
+            }
+            const modal = computeChladniModalState(
+              s.shape as 'chladni_circle' | 'chladni_square',
+              [
+                musicFeat.bandFreqs[0] * 1.15,
+                musicFeat.bandFreqs[1],
+                musicFeat.bandFreqs[2],
+                musicFeat.bandFreqs[3] * 1.65,
+              ],
+              [
+                0.35 + musicFeat.subEnergy * 1.25,
+                0.25 + musicFeat.midEnergy * 1.45,
+                0.15 + musicFeat.midEnergy * 0.90,
+                0.10 + musicFeat.highEnergy * 1.35,
+              ],
+              8.0
+            );
+            uniforms.uChladniModeIdx.value.set(...modal.modeIdx);
+            uniforms.uChladniModeWeight.value.set(...modal.modeWeight);
+            uniforms.uChladniModeM.value.set(...modal.modeM);
+            uniforms.uChladniResonance.value = Math.min(1.0, 0.72 + musicFeat.overallEnergy * 0.35);
+          } else {
+            const modal = computeChladniModalState(
+              s.shape as 'chladni_circle' | 'chladni_square',
+              [uniforms.uFreqs.value.x, 0, 0, 0],
+              [1, 0, 0, 0]
+            );
+            uniforms.uChladniModeIdx.value.set(...modal.modeIdx);
+            uniforms.uChladniModeWeight.value.set(...modal.modeWeight);
+            uniforms.uChladniModeM.value.set(...modal.modeM);
+            uniforms.uChladniResonance.value = 0.95;
+          }
+          uniforms.uPlateWaveActive.value = hasMusicSrc && plateWave2d.supported ? 1.0 : 0.0;
+          prevMusicPlateActive = true;
+        } else {
+          uniforms.uPlateWaveActive.value = 0.0;
+          prevMusicPlateActive = false;
+          if (plate) {
+            const modal = computeChladniModalState(
+              s.shape as 'chladni_circle' | 'chladni_square',
+              [uniforms.uFreqs.value.x, uniforms.uFreqs.value.y, uniforms.uFreqs.value.z, uniforms.uFreqs.value.w],
+              [uniforms.uWeights.value.x, uniforms.uWeights.value.y, uniforms.uWeights.value.z, uniforms.uWeights.value.w]
+            );
+            uniforms.uChladniModeIdx.value.set(...modal.modeIdx);
+            uniforms.uChladniModeWeight.value.set(...modal.modeWeight);
+            uniforms.uChladniModeM.value.set(...modal.modeM);
+            uniforms.uChladniResonance.value = modal.resonance;
+          }
+        }
+
+        if (activeTier !== 'low' && fdtd.supported && focusBand === null && !plate) {
           const wTex = fdtd.step(
             t,
             uniforms.uFreqs.value,
@@ -846,6 +963,7 @@ export const CymaticsCanvas: React.FC<CymaticsCanvasProps> = ({
       wireMat.dispose();
       accentWireMat.dispose();
       fdtd.dispose();
+      plateWave2d.dispose();
       particleSim.dispose();
       dummyWaveTex.dispose();
       dummySdfTex.dispose();

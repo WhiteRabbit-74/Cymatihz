@@ -73,7 +73,8 @@ const VEL_FRAG = /* glsl */ `
     vec3 rnd = hash33(p * 17.3 + vec3(vUv * 39.1, fract(uTime) * 19.7)) * 2.0 - 1.0;
     if (isFlatPlate) rnd.y = 0.0;
 
-    float kineticAmp = uAudioActive * (0.10 + uBeatPulse * 3.4 + uHighEnergy * 2.15 + uMidEnergy * 1.15 + uSubEnergy * 1.05);
+    float offRes = (isFlatPlate && uPlateWaveActive < 0.5) ? (1.0 - uChladniResonance) * 0.85 : 0.0;
+    float kineticAmp = uAudioActive * (0.10 + offRes + uBeatPulse * 3.4 + uHighEnergy * 2.15 + uMidEnergy * 1.15 + uSubEnergy * 1.05);
     float radialRipple = 0.0;
     vec2 radialDir = vec2(0.0);
     if (isFlatPlate) {
@@ -81,7 +82,7 @@ const VEL_FRAG = /* glsl */ `
       radialDir = p.xz / rr;
       radialRipple = sin(rr * 13.0 - uTime * 8.5) * (uBeatPulse * 1.05 + uSubEnergy * 0.65 + uMidEnergy * 0.35) * uAudioActive;
     }
-    vec3 fScatter = rnd * kineticAmp * (isFlatPlate ? (0.10 + antinode * 0.44) : (0.045 + antinode * 0.34));
+    vec3 fScatter = rnd * kineticAmp * (isFlatPlate ? (0.10 + antinode * 0.44 + offRes * 0.28) : (0.045 + antinode * 0.34));
     if (isFlatPlate) {
       fScatter.xz += radialDir * radialRipple;
     }
@@ -119,7 +120,10 @@ const POS_FRAG = /* glsl */ `
 
     bool isFlatPlate = (uShapeType == 7 || uShapeType == 8);
     float absW = abs(combinedWave(p));
-    float nodalSharpness = exp(-absW * (isFlatPlate ? 5.6 : 4.1));
+    float sharpK = isFlatPlate
+      ? (uPlateWaveActive > 0.5 ? 4.4 : mix(2.4, 6.2, uChladniResonance))
+      : 4.1;
+    float nodalSharpness = exp(-absW * sharpK);
     float speedGlow = clamp(length(velSample.xyz) * 0.24, 0.0, 0.22);
 
     gl_FragColor = vec4(p, clamp(nodalSharpness + speedGlow, 0.0, 1.25));
@@ -210,6 +214,14 @@ export class ParticleSimFbo {
       uAudioActive: sharedUniforms.uAudioActive,
       uCustomSdfTex: sharedUniforms.uCustomSdfTex,
       uHasCustomSdf: sharedUniforms.uHasCustomSdf,
+      uCircleModesTex: sharedUniforms.uCircleModesTex,
+      uSquareModesTex: sharedUniforms.uSquareModesTex,
+      uChladniModeIdx: sharedUniforms.uChladniModeIdx,
+      uChladniModeWeight: sharedUniforms.uChladniModeWeight,
+      uChladniModeM: sharedUniforms.uChladniModeM,
+      uChladniResonance: sharedUniforms.uChladniResonance,
+      uPlateWaveTex: sharedUniforms.uPlateWaveTex,
+      uPlateWaveActive: sharedUniforms.uPlateWaveActive,
     });
 
     this.velMat = new THREE.ShaderMaterial({

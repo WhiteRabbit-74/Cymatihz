@@ -69,6 +69,7 @@ import {
   QualityPreset,
   ScaleName,
 } from '../types/cymatics';
+import { computeChladniModalState } from '../engine/chladniPhysics';
 
 interface PlaygroundUIProps {
   state: CymaticsState;
@@ -326,7 +327,7 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [showKeyboardDock, playableKeys, onTriggerKeyNote]);
+  }, [showKeyboardDock, state.mode, musicSource, musicFeatures.active, playableKeys, onTriggerKeyNote]);
 
   const focusedBandIdx =
     state.chordLayout === 'grid' && typeof state.gridFocusBand === 'number'
@@ -362,6 +363,14 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
     state.mode === 'mysteries'
       ? [state.freqHz]
       : getChordFrequencies(state.freqHz, state.chord, state.scale, state.tuningHz);
+  const plateModalInfo =
+    state.shape === 'chladni_circle' || state.shape === 'chladni_square'
+      ? computeChladniModalState(
+          state.shape,
+          [chordFreqs[0] ?? state.freqHz, chordFreqs[1] ?? 0, chordFreqs[2] ?? 0, chordFreqs[3] ?? 0],
+          [1, chordFreqs.length > 1 ? 0.72 : 0, chordFreqs.length > 2 ? 0.62 : 0, chordFreqs.length > 3 ? 0.52 : 0]
+        )
+      : null;
   const activeMystery = allMysteries.find((m) => m.id === state.mysteryId) ?? allMysteries[0];
   const activeMysteryCopy = getMysteryCopy(activeMystery);
   const filteredMysteries = allMysteries.filter((m) => {
@@ -576,7 +585,17 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
                 <span>· {shapeLabels[state.shape]}</span>
               </>
             ) : state.mode === 'mysteries' ? (
-              `${activeMysteryCopy.subtitle} · ${shapeLabels[state.shape]}`
+              plateModalInfo ? (
+                `${activeMysteryCopy.subtitle} · Al 300×1mm ${plateModalInfo.dominantLabel} (${Math.round(
+                  plateModalInfo.dominantFreqHz
+                )} Hz · ${Math.round(plateModalInfo.resonance * 100)}%)`
+              ) : (
+                `${activeMysteryCopy.subtitle} · ${shapeLabels[state.shape]}`
+              )
+            ) : plateModalInfo ? (
+              `${shapeLabels[state.shape]} · Al 300×1mm ${plateModalInfo.dominantLabel} (${Math.round(
+                plateModalInfo.dominantFreqHz
+              )} Hz · ${Math.round(plateModalInfo.resonance * 100)}%)`
             ) : (
               `${shapeLabels[state.shape]} · ${state.instrument} · A4 = ${state.tuningHz} Hz`
             )}
