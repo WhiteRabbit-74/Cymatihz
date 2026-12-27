@@ -508,6 +508,7 @@ export const UI_STRINGS = {
     mysteriesUsePresetFreq: 'Ascolta Frequenza Preset',
     plateMediumMetal: 'Alluminio (Kirchhoff)',
     plateMediumFluid: 'Fluido (CymaScope)',
+    plateMediumSectionTitle: 'MATERIALE PIASTRA CERCHIO',
     plateMediumTooltip:
       'Fisica piastra circolare: lamina metallica (Kirchhoff) vs fluido risonante (CymaScope Bessel)',
     sourcesOpenLink: 'Fonte',
@@ -646,6 +647,7 @@ export const UI_STRINGS = {
     mysteriesUsePresetFreq: 'Listen Preset Hz',
     plateMediumMetal: 'Aluminum (Kirchhoff)',
     plateMediumFluid: 'Fluid (CymaScope)',
+    plateMediumSectionTitle: 'CIRCLE PLATE MEDIUM',
     plateMediumTooltip:
       'Circular plate physics: rigid metal eigenmodes (Kirchhoff) vs fluid Faraday ripples (CymaScope Bessel)',
     sourcesOpenLink: 'Source',

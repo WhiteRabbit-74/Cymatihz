@@ -102,7 +102,7 @@ export const IntroParticles: React.FC<IntroParticlesProps> = ({ onDismiss }) => 
       if (!octx) return;
 
       const mainSize = Math.max(42, Math.min(126, Math.floor(width * 0.095)));
-      const subSize = Math.max(13, Math.floor(mainSize * 0.22));
+      const subSize = Math.max(17, Math.floor(mainSize * 0.25));
       const cx = width * 0.5;
       const cy = height * 0.44;
 
@@ -111,10 +111,10 @@ export const IntroParticles: React.FC<IntroParticlesProps> = ({ onDismiss }) => 
       octx.textAlign = 'center';
       octx.textBaseline = 'middle';
       octx.font = `700 ${mainSize}px "Cormorant Garamond", Georgia, serif`;
-      octx.fillText('CYMATIHZ', cx, cy - subSize * 0.65);
+      octx.fillText('CYMATIHZ', cx, cy - subSize * 0.62);
 
-      octx.font = `700 ${Math.max(15, subSize + 2)}px "Inter", system-ui, sans-serif`;
-      octx.fillText('O  R  B  S', cx, cy + mainSize * 0.60);
+      octx.font = `700 ${subSize}px "Inter", system-ui, sans-serif`;
+      octx.fillText('O  R  B  S', cx, cy + mainSize * 0.58);
 
       const img = octx.getImageData(0, 0, width, height).data;
       const step = width >= 1100 ? 4 : 3;
@@ -124,9 +124,9 @@ export const IntroParticles: React.FC<IntroParticlesProps> = ({ onDismiss }) => 
         for (let x = 0; x < width; x += step) {
           const idx = (y * width + x) * 4 + 3;
           const a = img[idx];
-          if (a > 80) {
-            const ox = x + (Math.random() - 0.5) * 1.2;
-            const oy = y + (Math.random() - 0.5) * 1.2;
+          if (a > 55) {
+            const ox = x + (Math.random() - 0.5) * 1.1;
+            const oy = y + (Math.random() - 0.5) * 1.1;
             next.push({
               x: ox + (Math.random() - 0.5) * 80,
               y: oy + (Math.random() - 0.5) * 80,
@@ -134,8 +134,8 @@ export const IntroParticles: React.FC<IntroParticlesProps> = ({ onDismiss }) => 
               oy,
               vx: 0,
               vy: 0,
-              size: step >= 4 ? 1.65 : 1.4,
-              baseAlpha: Math.min(1, (a / 255) * (0.86 + Math.random() * 0.14)),
+              size: step >= 4 ? 1.85 : 1.55,
+              baseAlpha: Math.min(1, (a / 255) * (0.9 + Math.random() * 0.1)),
             });
           }
         }
@@ -160,6 +160,20 @@ export const IntroParticles: React.FC<IntroParticlesProps> = ({ onDismiss }) => 
       rafId = requestAnimationFrame(render);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, width, height);
+
+      // Subtle soft halo behind the title so background sphere stays softly visible without clashing with O R B S
+      const rad = ctx.createRadialGradient(
+        width * 0.5,
+        height * 0.45,
+        10,
+        width * 0.5,
+        height * 0.45,
+        Math.max(180, Math.min(width, height) * 0.36)
+      );
+      rad.addColorStop(0, 'rgba(0, 0, 0, 0.58)');
+      rad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      ctx.fillStyle = rad;
+      ctx.fillRect(0, 0, width, height);
 
       const ptr = pointerRef.current;
       const repelRadius = 105;

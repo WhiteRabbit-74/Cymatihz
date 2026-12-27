@@ -648,6 +648,7 @@ export function App() {
         state={state}
         setState={setState}
         effectiveQuality={effectiveQuality}
+        introVisible={showIntro}
         allMysteries={allMysteries}
         customMysteries={customMysteries}
         onAddCustomMystery={handleAddCustomMystery}

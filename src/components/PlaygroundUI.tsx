@@ -78,6 +78,7 @@ interface PlaygroundUIProps {
   state: CymaticsState;
   setState: React.Dispatch<React.SetStateAction<CymaticsState>>;
   effectiveQuality: Exclude<QualityPreset, 'auto'>;
+  introVisible?: boolean;
   allMysteries: MysteryPreset[];
   customMysteries: MysteryPreset[];
   onAddCustomMystery: (preset: Omit<MysteryPreset, 'id' | 'isCustom'>) => void;
@@ -168,6 +169,7 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
   state,
   setState,
   effectiveQuality,
+  introVisible = false,
   allMysteries,
   customMysteries,
   onAddCustomMystery,
@@ -476,9 +478,14 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
     if (!wasPlate && isPlate) {
       last3dViewRef.current = { angle: state.angle, orbit: state.orbit };
     }
+    const hasActiveMusic = musicSource !== 'none' || musicFeatures.active;
+    const leavingMysteryShape =
+      state.mode === 'mysteries' && sh !== activeMystery.recommendedShape;
+
     setState((p) => ({
       ...p,
       shape: sh,
+      ...(leavingMysteryShape ? { mode: hasActiveMusic ? 'music' : 'freqs' } : {}),
       ...(isPlate
         ? { angle: 'above', orbit: 'still' }
         : wasPlate && p.angle === 'above' && p.orbit === 'still'
@@ -572,7 +579,8 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
         </div>
       )}
 
-      {/* TOP-LEFT: Frequency / Mode Readout */}
+      {/* TOP-LEFT: Frequency / Mode Readout (hidden cleanly behind initial intro wordmark) */}
+      {!introVisible && (
       <div
         className={uiVisibleClass}
         style={{ position: 'fixed', top: 20, left: 24, zIndex: 30, maxWidth: '54vw' }}
@@ -683,6 +691,7 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
           </div>
         )}
       </div>
+      )}
 
       {/* TOP-RIGHT: IT/EN Language Switch, Admin Studio, Tuning 440/432, Record, Sound */}
       <div
@@ -847,8 +856,8 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
         )}
       </div>
 
-      {/* TOP-RIGHT CONTEXT STACK: Plate Medium + 4-Orb Isolation (never collide) */}
-      {(state.shape === 'chladni_circle' || state.chordLayout === 'grid') && (
+      {/* TOP-RIGHT CONTEXT STACK: 4-Orb Isolation (Plate Medium lives inside Shapes drawer) */}
+      {state.chordLayout === 'grid' && (
         <div
           className={uiVisibleClass}
           style={{
@@ -863,77 +872,44 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
             maxWidth: 'calc(100vw - 48px)',
           }}
         >
-          {state.shape === 'chladni_circle' && (
-            <div
-              className="glass-panel"
-              title={t.plateMediumTooltip}
-              style={{
-                padding: '4px 7px',
-                display: 'flex',
-                alignItems: 'center',
-                gap: 4,
-                flexWrap: 'wrap',
-              }}
-            >
-              {(
-                [
-                  { id: 'metal' as const, label: t.plateMediumMetal },
-                  { id: 'fluid' as const, label: t.plateMediumFluid },
-                ]
-              ).map((med) => (
-                <button
-                  key={med.id}
-                  type="button"
-                  className={`option-chip ${state.plateMedium === med.id ? 'active' : ''}`}
-                  onClick={() => setState((p) => ({ ...p, plateMedium: med.id }))}
-                  style={{ fontSize: 10, padding: '3px 8px' }}
-                >
-                  {med.label}
-                </button>
-              ))}
-            </div>
-          )}
-
-          {state.chordLayout === 'grid' && (
-            <div
-              className="glass-panel"
-              style={{
-                padding: '4px 7px',
-                display: 'flex',
-                alignItems: 'center',
-                gap: 4,
-                flexWrap: 'wrap',
-              }}
-            >
-              {(
-                isMusicPlayingNow || musicSource !== 'none'
-                  ? [
-                      { id: 'all' as const, label: t.gridAllBands },
-                      { id: 0 as const, label: t.gridSubOnly },
-                      { id: 1 as const, label: t.gridMelOnly },
-                      { id: 2 as const, label: t.gridHarmOnly },
-                      { id: 3 as const, label: t.gridHighOnly },
-                    ]
-                  : [
-                      { id: 'all' as const, label: t.gridAllBands },
-                      { id: 0 as const, label: `${t.gridNoteLabel} 1` },
-                      { id: 1 as const, label: `${t.gridNoteLabel} 2` },
-                      { id: 2 as const, label: `${t.gridNoteLabel} 3` },
-                      { id: 3 as const, label: `${t.gridNoteLabel} 4` },
-                    ]
-              ).map((band) => (
-                <button
-                  key={String(band.id)}
-                  type="button"
-                  className={`option-chip ${state.gridFocusBand === band.id ? 'active' : ''}`}
-                  onClick={() => setState((p) => ({ ...p, gridFocusBand: band.id }))}
-                  style={{ fontSize: 10, padding: '3px 7px' }}
-                >
-                  {band.label}
-                </button>
-              ))}
-            </div>
-          )}
+          <div
+            className="glass-panel"
+            style={{
+              padding: '4px 7px',
+              display: 'flex',
+              alignItems: 'center',
+              gap: 4,
+              flexWrap: 'wrap',
+            }}
+          >
+            {(
+              isMusicPlayingNow || musicSource !== 'none'
+                ? [
+                    { id: 'all' as const, label: t.gridAllBands },
+                    { id: 0 as const, label: t.gridSubOnly },
+                    { id: 1 as const, label: t.gridMelOnly },
+                    { id: 2 as const, label: t.gridHarmOnly },
+                    { id: 3 as const, label: t.gridHighOnly },
+                  ]
+                : [
+                    { id: 'all' as const, label: t.gridAllBands },
+                    { id: 0 as const, label: `${t.gridNoteLabel} 1` },
+                    { id: 1 as const, label: `${t.gridNoteLabel} 2` },
+                    { id: 2 as const, label: `${t.gridNoteLabel} 3` },
+                    { id: 3 as const, label: `${t.gridNoteLabel} 4` },
+                  ]
+            ).map((band) => (
+              <button
+                key={String(band.id)}
+                type="button"
+                className={`option-chip ${state.gridFocusBand === band.id ? 'active' : ''}`}
+                onClick={() => setState((p) => ({ ...p, gridFocusBand: band.id }))}
+                style={{ fontSize: 10, padding: '3px 7px' }}
+              >
+                {band.label}
+              </button>
+            ))}
+          </div>
         </div>
       )}
 
@@ -2279,6 +2255,54 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
                 onClick={() => selectShape(sh)}
               >
                 {shapeLabels[sh]}
+              </button>
+            ))}
+          </div>
+
+          <div
+            style={{
+              fontSize: 11,
+              color: 'rgba(255,255,255,0.45)',
+              letterSpacing: '0.08em',
+              marginTop: 4,
+            }}
+            title={t.plateMediumTooltip}
+          >
+            {t.plateMediumSectionTitle}
+          </div>
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+            {(
+              [
+                { id: 'metal' as const, label: t.plateMediumMetal },
+                { id: 'fluid' as const, label: t.plateMediumFluid },
+              ]
+            ).map((med) => (
+              <button
+                key={med.id}
+                type="button"
+                className={`option-chip ${
+                  state.shape === 'chladni_circle' && state.plateMedium === med.id ? 'active' : ''
+                }`}
+                onClick={() => {
+                  const wasPlate =
+                    state.shape === 'chladni_circle' || state.shape === 'chladni_square';
+                  if (!wasPlate) {
+                    last3dViewRef.current = { angle: state.angle, orbit: state.orbit };
+                  }
+                  const hasActiveMusic = musicSource !== 'none' || musicFeatures.active;
+                  const leavingMystery =
+                    state.mode === 'mysteries' && activeMystery.recommendedShape !== 'chladni_circle';
+                  setState((p) => ({
+                    ...p,
+                    shape: 'chladni_circle',
+                    plateMedium: med.id,
+                    angle: 'above',
+                    orbit: 'still',
+                    ...(leavingMystery ? { mode: hasActiveMusic ? 'music' : 'freqs' } : {}),
+                  }));
+                }}
+              >
+                {med.label}
               </button>
             ))}
           </div>

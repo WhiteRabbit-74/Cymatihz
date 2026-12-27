@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { CYMATICS_FIELD_GLSL } from './cymaticsShaders';
+import { probeFloatRenderTargetType, verifyRenderTargetComplete } from './fboGuard';
 
 const QUAD_VERT = /* glsl */ `
   varying vec2 vUv;
@@ -166,11 +167,9 @@ export class ParticleSimFbo {
     this.activeShapeIdx = initialShapeIdx;
     const isWebGL2 = renderer.capabilities.isWebGL2;
     const hasVertexTex = (renderer.capabilities.maxVertexTextures ?? 0) > 0;
-    const hasFloatRt = Boolean(renderer.extensions.get('EXT_color_buffer_float'));
-    const hasHalfRt = Boolean(renderer.extensions.get('EXT_color_buffer_half_float'));
-    this.supported = isWebGL2 && hasVertexTex && (hasFloatRt || hasHalfRt);
+    const probedType = probeFloatRenderTargetType(renderer, true);
 
-    const texType = hasFloatRt ? THREE.FloatType : THREE.HalfFloatType;
+    const texType = probedType ?? THREE.HalfFloatType;
     const rtOpts: THREE.RenderTargetOptions = {
       type: texType,
       format: THREE.RGBAFormat,
@@ -186,6 +185,13 @@ export class ParticleSimFbo {
     this.posB = new THREE.WebGLRenderTarget(this.side, this.side, rtOpts);
     this.velA = new THREE.WebGLRenderTarget(this.side, this.side, rtOpts);
     this.velB = new THREE.WebGLRenderTarget(this.side, this.side, rtOpts);
+
+    this.supported =
+      isWebGL2 &&
+      hasVertexTex &&
+      probedType !== null &&
+      verifyRenderTargetComplete(renderer, this.posA) &&
+      verifyRenderTargetComplete(renderer, this.velA);
 
     const dummySeed = new THREE.DataTexture(new Float32Array(4), 1, 1, THREE.RGBAFormat, THREE.FloatType);
     dummySeed.minFilter = THREE.NearestFilter;

@@ -24,6 +24,7 @@ import {
 import { ParticleSimFbo } from './particleSimFbo';
 import { PlateWave2DFbo } from './plateWave2d';
 import { WaveFieldFdtd } from './waveFieldFdtd';
+import { probeFloatRenderTargetType } from './fboGuard';
 import {
   SampledGeometryData,
   buildContainerSamples,
@@ -152,6 +153,8 @@ export const CymaticsCanvas: React.FC<CymaticsCanvasProps> = ({
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [draggingCursor, setDraggingCursor] = useState(false);
+  const [webglError, setWebglError] = useState<'init_failed' | 'context_lost' | null>(null);
+  const [retryNonce, setRetryNonce] = useState(0);
 
   const stateRef = useRef(state);
   stateRef.current = state;
@@ -188,20 +191,25 @@ export const CymaticsCanvas: React.FC<CymaticsCanvasProps> = ({
     const container = containerRef.current;
     if (!container) return;
 
-    const renderer = new THREE.WebGLRenderer({
-      antialias: true,
-      alpha: false,
-      powerPreference: 'high-performance',
-      preserveDrawingBuffer: true,
-    });
+    setWebglError(null);
+    let renderer: THREE.WebGLRenderer;
+    try {
+      renderer = new THREE.WebGLRenderer({
+        antialias: true,
+        alpha: false,
+        powerPreference: 'high-performance',
+        preserveDrawingBuffer: true,
+      });
+    } catch {
+      setWebglError('init_failed');
+      onEffectiveQualityChangeRef.current?.('low');
+      return;
+    }
     const isWebGL2 = renderer.capabilities.isWebGL2;
     const hasVertexTex = (renderer.capabilities.maxVertexTextures ?? 0) > 0;
-    const hasFloatRt = Boolean(
-      renderer.extensions.get('EXT_color_buffer_float') ||
-        renderer.extensions.get('EXT_color_buffer_half_float')
-    );
-    const fboHardwareSupported = isWebGL2 && hasFloatRt;
-    const simHardwareSupported = isWebGL2 && hasVertexTex && hasFloatRt;
+    const probedFboType = probeFloatRenderTargetType(renderer, false);
+    const fboHardwareSupported = isWebGL2 && probedFboType !== null;
+    const simHardwareSupported = isWebGL2 && hasVertexTex && probedFboType !== null;
 
     let fdtd: WaveFieldFdtd | null = null;
     let plateWave2d: PlateWave2DFbo | null = null;
@@ -583,6 +591,29 @@ export const CymaticsCanvas: React.FC<CymaticsCanvasProps> = ({
 
     const applyTier = (nextTier: Exclude<QualityPreset, 'auto'>) => {
       if (nextTier === activeTier) return;
+      if (nextTier !== 'low') {
+        const f = ensureFdtd(stateRef.current.shape);
+        const sim = ensureParticleSim();
+        if (!f || !f.supported || !sim || !sim.supported) {
+          autoDowngraded = true;
+          activeTier = 'low';
+          uniforms.uWaveEnabled.value = 0.0;
+          uniforms.uUseSimFbo.value = 0.0;
+          uniforms.uPlateWaveActive.value = 0.0;
+          onEffectiveQualityChangeRef.current?.('low');
+          return;
+        }
+        f.setResolution(nextTier === 'high' ? 48 : 32);
+        if (latestSampledCount > 0) {
+          sim.seedPositions(latestSampledPositions, latestSampledCount);
+        }
+      } else {
+        if (fdtd && fdtd.supported) {
+          fdtd.reset();
+        }
+        uniforms.uWaveEnabled.value = 0.0;
+        uniforms.uUseSimFbo.value = 0.0;
+      }
       activeTier = nextTier;
       dpr = getDprCap(activeTier);
       renderer.setPixelRatio(dpr);
@@ -593,18 +624,6 @@ export const CymaticsCanvas: React.FC<CymaticsCanvasProps> = ({
       innerOrbUniforms.uPointScale.value = 2.6 * dpr;
       uniforms.uGradientIters.value = activeTier === 'low' ? 1 : 2;
       innerOrbUniforms.uGradientIters.value = activeTier === 'low' ? 1 : 2;
-      if (activeTier !== 'low') {
-        const f = ensureFdtd(stateRef.current.shape);
-        if (f && f.supported) {
-          f.setResolution(activeTier === 'high' ? 48 : 32);
-        }
-        const sim = ensureParticleSim();
-        if (sim && sim.supported && latestSampledCount > 0) {
-          sim.seedPositions(latestSampledPositions, latestSampledCount);
-        }
-      } else if (fdtd && fdtd.supported) {
-        fdtd.reset();
-      }
       if (plateWave2d && plateWave2d.supported) {
         plateWave2d.reset();
       }
@@ -620,9 +639,11 @@ export const CymaticsCanvas: React.FC<CymaticsCanvasProps> = ({
       uniforms.uUseSimFbo.value = 0.0;
       uniforms.uPlateWaveActive.value = 0.0;
       onEffectiveQualityChangeRef.current?.('low');
+      setWebglError('context_lost');
     };
     const onContextRestored = () => {
       contextLost = false;
+      setWebglError(null);
     };
     domEl.addEventListener('webglcontextlost', onContextLost);
     domEl.addEventListener('webglcontextrestored', onContextRestored);
@@ -658,10 +679,16 @@ export const CymaticsCanvas: React.FC<CymaticsCanvasProps> = ({
         if (ms > 1 && ms < 120) {
           avgFrameMs = avgFrameMs * 0.92 + ms * 0.08;
           autoSampleCount++;
-          if (autoSampleCount > 90 && avgFrameMs > 44 && activeTier !== 'low') {
+          if (autoSampleCount > 90 && avgFrameMs > 38 && activeTier !== 'low') {
             autoDowngraded = true;
             applyTier('low');
-          } else if (autoSampleCount >= 45 && avgFrameMs < 38 && !autoDowngraded && fboHardwareSupported && activeTier === 'low') {
+          } else if (
+            autoSampleCount >= 60 &&
+            avgFrameMs < 22 &&
+            !autoDowngraded &&
+            simHardwareSupported &&
+            activeTier === 'low'
+          ) {
             applyTier('medium');
           }
         }
@@ -1079,7 +1106,7 @@ export const CymaticsCanvas: React.FC<CymaticsCanvasProps> = ({
       if (activeCustomSdfTex) activeCustomSdfTex.dispose();
       renderer.dispose();
     };
-  }, [audioEngine, canvasRefOut]);
+  }, [audioEngine, canvasRefOut, retryNonce]);
 
   useEffect(() => {
     const count = GRAINS_COUNT_MAP[state.grains];
@@ -1090,15 +1117,89 @@ export const CymaticsCanvas: React.FC<CymaticsCanvasProps> = ({
     engineRefs.current.resetCameraDrag?.();
   }, [state.angle]);
 
+  const isEn = state.language === 'en';
+
   return (
     <div
-      ref={containerRef}
       style={{
         position: 'fixed',
         inset: 0,
         background: '#000000',
         cursor: state.locked ? 'default' : draggingCursor ? 'grabbing' : 'grab',
       }}
-    />
+    >
+      <div
+        ref={containerRef}
+        style={{
+          position: 'absolute',
+          inset: 0,
+        }}
+      />
+      {webglError && (
+        <div
+          style={{
+            position: 'absolute',
+            inset: 0,
+            zIndex: 60,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: 20,
+            background: 'rgba(0, 0, 0, 0.88)',
+            color: '#ffffff',
+          }}
+        >
+          <div
+            className="glass-panel"
+            style={{
+              maxWidth: 440,
+              padding: 20,
+              border: '1px solid rgba(245, 158, 11, 0.45)',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 10,
+              fontSize: 13,
+              lineHeight: 1.5,
+            }}
+          >
+            <div className="font-serif-display" style={{ fontSize: 19, color: '#fbbf24' }}>
+              {isEn
+                ? webglError === 'context_lost'
+                  ? 'GPU Context Lost (WebGL paused)'
+                  : 'WebGL / GPU Disabled by Browser'
+                : webglError === 'context_lost'
+                ? 'Contesto GPU perso (WebGL interrotto)'
+                : 'WebGL / GPU disabilitato dal browser'}
+            </div>
+            <div style={{ color: 'rgba(255,255,255,0.82)', fontSize: 12 }}>
+              {isEn
+                ? 'Your browser blocked or reset the 3D GPU process (for example Brave "GPU crash limit reached" or disabled Hardware Acceleration).'
+                : 'Il browser ha bloccato o riavviato il processo GPU 3D (es. su Brave "GPU crash limit reached" oppure accelerazione hardware disattivata).'}
+            </div>
+            <ul style={{ margin: 0, paddingLeft: 18, color: 'rgba(255,255,255,0.7)', fontSize: 12 }}>
+              <li>
+                {isEn
+                  ? 'Close ALL Brave / browser windows and reopen.'
+                  : 'Chiudi TUTTE le finestre di Brave / browser e riapri.'}
+              </li>
+              <li>
+                {isEn
+                  ? 'Check Settings → System → Use graphics acceleration when available.'
+                  : 'Controlla Impostazioni → Sistema → Usa accelerazione grafica.'}
+              </li>
+            </ul>
+            <div style={{ display: 'flex', gap: 8, marginTop: 4 }}>
+              <button
+                type="button"
+                className="option-chip active"
+                onClick={() => setRetryNonce((n) => n + 1)}
+              >
+                {isEn ? 'Retry 3D Engine' : 'Riprova Motore 3D'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
   );
 };

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { ContainerShape } from '../types/cymatics';
+import { probeFloatRenderTargetType, verifyRenderTargetComplete } from './fboGuard';
 
 export type FdtdResolution = 32 | 48;
 
@@ -469,18 +470,11 @@ export class WaveFieldFdtd {
 
     const isWebGL2 = renderer.capabilities.isWebGL2;
     const hasVertexTex = (renderer.capabilities.maxVertexTextures ?? 0) > 0;
-    const hasFloatFbo =
-      isWebGL2 &&
-      hasVertexTex &&
-      Boolean(
-        renderer.extensions.get('EXT_color_buffer_float') ||
-          renderer.extensions.get('EXT_color_buffer_half_float')
-      );
-    this.supported = hasFloatFbo;
+    const probedType = probeFloatRenderTargetType(renderer, false);
 
     const layout = ATLAS_LAYOUTS[this.resolution];
     const rtOpts: THREE.RenderTargetOptions = {
-      type: THREE.HalfFloatType,
+      type: probedType ?? THREE.HalfFloatType,
       format: THREE.RGBAFormat,
       minFilter: THREE.NearestFilter,
       magFilter: THREE.NearestFilter,
@@ -492,6 +486,12 @@ export class WaveFieldFdtd {
 
     this.rtA = new THREE.WebGLRenderTarget(layout.width, layout.height, rtOpts);
     this.rtB = new THREE.WebGLRenderTarget(layout.width, layout.height, rtOpts);
+    this.supported =
+      isWebGL2 &&
+      hasVertexTex &&
+      probedType !== null &&
+      verifyRenderTargetComplete(renderer, this.rtA) &&
+      verifyRenderTargetComplete(renderer, this.rtB);
 
     this.wallTex = new THREE.DataTexture(
       new Uint8Array(layout.width * layout.height * 4),

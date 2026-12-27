@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { probeFloatRenderTargetType, verifyRenderTargetComplete } from './fboGuard';
 
 const WAVE2D_VERT = /* glsl */ `
   varying vec2 vUv;
@@ -132,11 +133,8 @@ export class PlateWave2DFbo {
   constructor(renderer: THREE.WebGLRenderer) {
     this.renderer = renderer;
     const isWebGL2 = renderer.capabilities.isWebGL2;
-    const hasFloatRt = Boolean(renderer.extensions.get('EXT_color_buffer_float'));
-    const hasHalfRt = Boolean(renderer.extensions.get('EXT_color_buffer_half_float'));
-    this.supported = isWebGL2 && (hasFloatRt || hasHalfRt);
-
-    const texType = hasFloatRt ? THREE.FloatType : THREE.HalfFloatType;
+    const probedType = probeFloatRenderTargetType(renderer, true);
+    const texType = probedType ?? THREE.HalfFloatType;
     const opts: THREE.RenderTargetOptions = {
       type: texType,
       format: THREE.RGBAFormat,
@@ -150,6 +148,11 @@ export class PlateWave2DFbo {
 
     this.rtA = new THREE.WebGLRenderTarget(this.resolution, this.resolution, opts);
     this.rtB = new THREE.WebGLRenderTarget(this.resolution, this.resolution, opts);
+    this.supported =
+      isWebGL2 &&
+      probedType !== null &&
+      verifyRenderTargetComplete(renderer, this.rtA) &&
+      verifyRenderTargetComplete(renderer, this.rtB);
 
     this.mat = new THREE.ShaderMaterial({
       uniforms: {
@@ -179,6 +182,7 @@ export class PlateWave2DFbo {
   }
 
   public reset(): void {
+    if (!this.supported) return;
     const prevTarget = this.renderer.getRenderTarget();
     const prevClearCol = this.renderer.getClearColor(new THREE.Color());
     const prevClearAlpha = this.renderer.getClearAlpha();
