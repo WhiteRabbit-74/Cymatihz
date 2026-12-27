@@ -31,50 +31,17 @@ const CYMATICS_UNIFORMS_GLSL = /* glsl */ `
 
 const CYMATICS_MATH_GLSL = /* glsl */ `
 
-  // Bessel function of the first kind J_m(x) for circular Faraday liquid / CymaScope eigenmodes
+  // Loop-free Bessel lookup J_m(x) sampled from rows 24..32 of uCircleModesTex (x in [0, 30])
   float besselJ(float mFloat, float xRaw) {
-    float x = abs(xRaw);
+    float x = clamp(abs(xRaw) / 30.0, 0.0, 1.0) * 127.0;
+    float x0 = floor(x);
+    float x1 = min(127.0, x0 + 1.0);
+    float tx = x - x0;
     float m = floor(clamp(mFloat, 0.0, 8.0) + 0.5);
-    if (x < 0.0005) return m < 0.5 ? 1.0 : 0.0;
-    if (x <= 8.5) {
-      float halfX = 0.5 * x;
-      float factM = 1.0;
-      for (int k = 1; k <= 8; k++) {
-        if (float(k) <= m + 0.1) factM *= float(k);
-      }
-      float term = pow(halfX, m) / factM;
-      float halfX2 = halfX * halfX;
-      float sum = 0.0;
-      for (int s = 0; s < 15; s++) {
-        sum += term;
-        float sf = float(s) + 1.0;
-        term = -term * halfX2 / (sf * (m + sf));
-      }
-      return sum;
-    }
-    float amp = sqrt(0.63661977236 / x);
-    float invX = 1.0 / x;
-    float invX2 = invX * invX;
-    float invX3 = invX2 * invX;
-    float chi0 = x - 0.78539816339;
-    float p0 = 1.0 - 0.0703125 * invX2;
-    float q0 = -0.125 * invX + 0.0732421875 * invX3;
-    float j0 = amp * (p0 * cos(chi0) - q0 * sin(chi0));
-    if (m < 0.5) return j0;
-    float chi1 = x - 2.35619449019;
-    float p1 = 1.0 + 0.1171875 * invX2;
-    float q1 = 0.375 * invX - 0.1025390625 * invX3;
-    float j1 = amp * (p1 * cos(chi1) - q1 * sin(chi1));
-    if (m < 1.5) return j1;
-    float jPrev = j0;
-    float jCurr = j1;
-    for (int k = 1; k < 8; k++) {
-      if (float(k) >= m - 0.1) break;
-      float jNext = (2.0 * float(k) * invX) * jCurr - jPrev;
-      jPrev = jCurr;
-      jCurr = jNext;
-    }
-    return jCurr;
+    float v = (24.0 + m + 0.5) / 33.0;
+    float s0 = texture2D(uCircleModesTex, vec2((x0 + 0.5) / 128.0, v)).r;
+    float s1 = texture2D(uCircleModesTex, vec2((x1 + 0.5) / 128.0, v)).r;
+    return mix(s0, s1, tx);
   }
 
   // Linearly interpolate exact Kirchhoff circular plate radial eigenmode R_{mn}(r) scaled to container rim (r <= 0.95)
@@ -83,7 +50,7 @@ const CYMATICS_MATH_GLSL = /* glsl */ `
     float x0 = floor(x);
     float x1 = min(127.0, x0 + 1.0);
     float tx = x - x0;
-    float v = (clamp(modeIdx, 0.0, 23.0) + 0.5) / 24.0;
+    float v = (clamp(modeIdx, 0.0, 23.0) + 0.5) / 33.0;
     float s0 = texture2D(uCircleModesTex, vec2((x0 + 0.5) / 128.0, v)).r;
     float s1 = texture2D(uCircleModesTex, vec2((x1 + 0.5) / 128.0, v)).r;
     return mix(s0, s1, tx);
@@ -193,16 +160,21 @@ const CYMATICS_MATH_GLSL = /* glsl */ `
 
   // Strict analytical boundary containment so particles NEVER escape any shape
   vec3 clampToContainer(vec3 p, int shapeType) {
+#if !defined(ACTIVE_SHAPE) || ACTIVE_SHAPE == 0
     if (shapeType == 0) {
       // Sphere (Orb)
       float r = length(p);
       if (r > 0.96) p *= (0.96 / r);
       return p;
     }
+#endif
+#if !defined(ACTIVE_SHAPE) || ACTIVE_SHAPE == 1
     if (shapeType == 1) {
       // Cube
       return clamp(p, vec3(-0.86), vec3(0.86));
     }
+#endif
+#if !defined(ACTIVE_SHAPE) || ACTIVE_SHAPE == 2
     if (shapeType == 2) {
       // Cylinder
       p.y = clamp(p.y, -0.86, 0.86);
@@ -210,6 +182,8 @@ const CYMATICS_MATH_GLSL = /* glsl */ `
       if (r > 0.84) p.xz *= (0.84 / r);
       return p;
     }
+#endif
+#if !defined(ACTIVE_SHAPE) || ACTIVE_SHAPE == 3
     if (shapeType == 3) {
       // Regular Pyramid
       p.y = clamp(p.y, -0.84, 0.84);
@@ -217,6 +191,8 @@ const CYMATICS_MATH_GLSL = /* glsl */ `
       p.xz = clamp(p.xz, vec2(-hs), vec2(hs));
       return p;
     }
+#endif
+#if !defined(ACTIVE_SHAPE) || ACTIVE_SHAPE == 4
     if (shapeType == 4) {
       // Torus (R = 0.66, tube <= 0.31)
       float R = 0.66;
@@ -227,6 +203,8 @@ const CYMATICS_MATH_GLSL = /* glsl */ `
       if (d > 0.31) offset *= (0.31 / d);
       return ringPt + offset;
     }
+#endif
+#if !defined(ACTIVE_SHAPE) || ACTIVE_SHAPE == 5
     if (shapeType == 5) {
       // Cheops Pyramid (wireframe baseHalf=0.94, baseY=-0.62, apexY=0.60) + 0.15-wide shaft
       float baseY = -0.62;
@@ -241,6 +219,8 @@ const CYMATICS_MATH_GLSL = /* glsl */ `
       p.xz = clamp(p.xz, vec2(-hs), vec2(hs));
       return p;
     }
+#endif
+#if !defined(ACTIVE_SHAPE) || ACTIVE_SHAPE == 7
     if (shapeType == 7) {
       // Circular Chladni Cymatics Plate (flat horizontal sand disc)
       p.y = clamp(p.y, -0.014, 0.014);
@@ -248,12 +228,16 @@ const CYMATICS_MATH_GLSL = /* glsl */ `
       if (r > 0.95) p.xz *= (0.95 / r);
       return p;
     }
+#endif
+#if !defined(ACTIVE_SHAPE) || ACTIVE_SHAPE == 8
     if (shapeType == 8) {
       // Square Chladni Cymatics Plate
       p.y = clamp(p.y, -0.014, 0.014);
       p.xz = clamp(p.xz, vec2(-0.92), vec2(0.92));
       return p;
     }
+#endif
+#if !defined(ACTIVE_SHAPE) || ACTIVE_SHAPE == 9
     if (shapeType == 9) {
       // Bent Pyramid (Dahshur): wireframe base=0.94, bend=0.62
       float baseY = -0.62;
@@ -271,6 +255,8 @@ const CYMATICS_MATH_GLSL = /* glsl */ `
       p.xz = clamp(p.xz, vec2(-hs), vec2(hs));
       return p;
     }
+#endif
+#if !defined(ACTIVE_SHAPE) || ACTIVE_SHAPE == 10
     if (shapeType == 10) {
       // Step Pyramid of Djoser (Saqqara): 6 mastaba tiers + 0.18-wide shaft + 0.34 vault
       float baseY = -0.58;
@@ -291,6 +277,8 @@ const CYMATICS_MATH_GLSL = /* glsl */ `
       p.z = clamp(p.z, -hs * 0.91, hs * 0.91);
       return p;
     }
+#endif
+#if !defined(ACTIVE_SHAPE) || ACTIVE_SHAPE == 11
     if (shapeType == 11) {
       // Dome / Pantheon Rotunda (floorY=-0.58, springY=-0.05, R=0.90)
       float floorY = -0.58;
@@ -307,6 +295,8 @@ const CYMATICS_MATH_GLSL = /* glsl */ `
       }
       return p;
     }
+#endif
+#if !defined(ACTIVE_SHAPE) || ACTIVE_SHAPE == 12
     if (shapeType == 12) {
       // Gobekli Tepe Enclosure D
       float r = length(p.xz);
@@ -315,6 +305,8 @@ const CYMATICS_MATH_GLSL = /* glsl */ `
       p.y = clamp(p.y, -0.55, maxH);
       return p;
     }
+#endif
+#if !defined(ACTIVE_SHAPE) || ACTIVE_SHAPE == 13
     if (shapeType == 13) {
       // Red Pyramid (Dahshur 43°22'): wireframe baseHalf=1.02
       float baseY = -0.56;
@@ -324,6 +316,8 @@ const CYMATICS_MATH_GLSL = /* glsl */ `
       p.xz = clamp(p.xz, vec2(-hs), vec2(hs));
       return p;
     }
+#endif
+#if !defined(ACTIVE_SHAPE) || ACTIVE_SHAPE == 14
     if (shapeType == 14) {
       // Giza Plateau (3 Pyramids): clamp strictly inside nearest pyramid wireframe
       float baseY = -0.52;
@@ -347,6 +341,8 @@ const CYMATICS_MATH_GLSL = /* glsl */ `
       p.xz = center + clamp(p.xz - center, vec2(-hs), vec2(hs));
       return p;
     }
+#endif
+#if !defined(ACTIVE_SHAPE) || ACTIVE_SHAPE == 15
     if (shapeType == 15) {
       // Newgrange Mound & Passage (strictly inside 0.94/0.66 dome)
       float floorY = -0.48;
@@ -357,6 +353,8 @@ const CYMATICS_MATH_GLSL = /* glsl */ `
       p.y = min(p.y, maxY);
       return p;
     }
+#endif
+#if !defined(ACTIVE_SHAPE) || ACTIVE_SHAPE == 16
     if (shapeType == 16) {
       // Step Pyramid (Kukulcan): 9 authentic Maya terraces matching wireframe & FDTD mask
       float baseY = -0.64;
@@ -367,6 +365,8 @@ const CYMATICS_MATH_GLSL = /* glsl */ `
       p.xz = clamp(p.xz, vec2(-hs), vec2(hs));
       return p;
     }
+#endif
+#if !defined(ACTIVE_SHAPE) || ACTIVE_SHAPE == 17
     if (shapeType == 17) {
       // Merkaba: exact half-space projection onto union of TetA and TetB (slightly inside 0.68 wireframe)
       float s = 0.65;
@@ -382,24 +382,22 @@ const CYMATICS_MATH_GLSL = /* glsl */ `
       if (maxA <= 0.0 || maxB <= 0.0) return p;
 
       if (maxA <= maxB) {
-        for (int k = 0; k < 2; k++) {
-          float d0 = dot(p, n0) - off; if (d0 > 0.0) p -= n0 * d0;
-          float d1 = dot(p, n1) - off; if (d1 > 0.0) p -= n1 * d1;
-          float d2 = dot(p, n2) - off; if (d2 > 0.0) p -= n2 * d2;
-          float d3 = dot(p, n3) - off; if (d3 > 0.0) p -= n3 * d3;
-        }
+        float d0 = dot(p, n0) - off; if (d0 > 0.0) p -= n0 * d0;
+        float d1 = dot(p, n1) - off; if (d1 > 0.0) p -= n1 * d1;
+        float d2 = dot(p, n2) - off; if (d2 > 0.0) p -= n2 * d2;
+        float d3 = dot(p, n3) - off; if (d3 > 0.0) p -= n3 * d3;
       } else {
         vec3 q = -p;
-        for (int k = 0; k < 2; k++) {
-          float d0 = dot(q, n0) - off; if (d0 > 0.0) q -= n0 * d0;
-          float d1 = dot(q, n1) - off; if (d1 > 0.0) q -= n1 * d1;
-          float d2 = dot(q, n2) - off; if (d2 > 0.0) q -= n2 * d2;
-          float d3 = dot(q, n3) - off; if (d3 > 0.0) q -= n3 * d3;
-        }
+        float d0 = dot(q, n0) - off; if (d0 > 0.0) q -= n0 * d0;
+        float d1 = dot(q, n1) - off; if (d1 > 0.0) q -= n1 * d1;
+        float d2 = dot(q, n2) - off; if (d2 > 0.0) q -= n2 * d2;
+        float d3 = dot(q, n3) - off; if (d3 > 0.0) q -= n3 * d3;
         p = -q;
       }
       return p;
     }
+#endif
+#if !defined(ACTIVE_SHAPE) || ACTIVE_SHAPE == 18
     if (shapeType == 18) {
       // Megalith Stonehenge (pillars up to y=0.12, lintels up to y=0.20)
       p.y = clamp(p.y, -0.55, 0.18);
@@ -407,6 +405,8 @@ const CYMATICS_MATH_GLSL = /* glsl */ `
       if (r > 0.95) p.xz *= (0.95 / r);
       return p;
     }
+#endif
+#if !defined(ACTIVE_SHAPE) || ACTIVE_SHAPE == 19
     if (shapeType == 19) {
       // Khafre (Malanga SAR Study):
       // Above baseY=-0.35 -> strictly inside 0.84 pyramid slope
@@ -440,6 +440,8 @@ const CYMATICS_MATH_GLSL = /* glsl */ `
       p.xz = clamp(p.xz, vec2(-hs), vec2(hs));
       return p;
     }
+#endif
+#if !defined(ACTIVE_SHAPE) || ACTIVE_SHAPE == 20
     if (shapeType == 20) {
       // Ħal Saflieni Hypogeum (Malta): Main Oval Hall + Oracle Room + Resonator Niche (strict cos dome profile)
       float floorY = -0.36;
@@ -468,6 +470,8 @@ const CYMATICS_MATH_GLSL = /* glsl */ `
       }
       return p;
     }
+#endif
+#if !defined(ACTIVE_SHAPE) || ACTIVE_SHAPE == 21
     if (shapeType == 21) {
       // Chavín de Huántar (Peru): cross-corridors + taller Lanzón sanctum
       p.y = clamp(p.y, -0.26, 0.36);
@@ -486,6 +490,8 @@ const CYMATICS_MATH_GLSL = /* glsl */ `
       }
       return p;
     }
+#endif
+#if !defined(ACTIVE_SHAPE) || ACTIVE_SHAPE == 22
     if (shapeType == 22) {
       // Epidaurus Theatre: Orchestra (r<=0.34) + 55-step semicircular limestone cavea (z<=0.04)
       float baseY = -0.46;
@@ -504,6 +510,8 @@ const CYMATICS_MATH_GLSL = /* glsl */ `
       p.y = clamp(p.y, seatFloor, seatFloor + 0.34);
       return p;
     }
+#endif
+#if !defined(ACTIVE_SHAPE) || ACTIVE_SHAPE == 23
     if (shapeType == 23) {
       // Hagia Sophia: central 31.8m pendentive dome + East/West axial semidomes
       float floorY = -0.56;
@@ -530,6 +538,8 @@ const CYMATICS_MATH_GLSL = /* glsl */ `
       if (dl > maxR) p.xz = vec2(cx, 0.0) + d * (maxR / dl);
       return p;
     }
+#endif
+#if !defined(ACTIVE_SHAPE) || ACTIVE_SHAPE == 24
     if (shapeType == 24) {
       // Pisa Baptistery: marble cylinder + hemispherical upper dome (cos profile)
       float floorY = -0.58;
@@ -544,6 +554,8 @@ const CYMATICS_MATH_GLSL = /* glsl */ `
       if (r > maxR) p.xz *= (maxR / r);
       return p;
     }
+#endif
+#if !defined(ACTIVE_SHAPE) || ACTIVE_SHAPE == 25
     if (shapeType == 25) {
       // Gol Gumbaz: square hall below drumY=0.16, circular 37m whispering dome above
       float floorY = -0.62;
@@ -561,19 +573,21 @@ const CYMATICS_MATH_GLSL = /* glsl */ `
       }
       return p;
     }
-    // Custom GLB (6): true 3D SDF projection back inside the voxelized mesh volume
+#endif
+    // Custom GLB (6): true 3D SDF projection back inside the voxelized mesh volume (single fast step)
+#if !defined(ACTIVE_SHAPE) || ACTIVE_SHAPE == 6
     if (shapeType == 6 && uHasCustomSdf > 0.5) {
       p = clamp(p, vec3(-1.12), vec3(1.12));
-      for (int sIter = 0; sIter < 3; sIter++) {
-        vec4 sdf = sampleCustomSdf(p);
-        if (sdf.w <= 0.002) break;
+      vec4 sdf = sampleCustomSdf(p);
+      if (sdf.w > 0.002) {
         float gLen = length(sdf.xyz);
         if (gLen > 0.01) {
-          p -= (sdf.xyz / gLen) * min(sdf.w + 0.018, 0.28);
+          p -= (sdf.xyz / gLen) * min(sdf.w + 0.018, 0.34);
         }
       }
       return p;
     }
+#endif
     float r = length(p);
     if (r > 0.96) p *= (0.96 / r);
     return p;
@@ -593,6 +607,7 @@ const CYMATICS_MATH_GLSL = /* glsl */ `
     // CHLADNI CIRCULAR CYMATICS PLATE:
     //   uPlateMedium < 0.5 -> Aluminum / Steel Kirchhoff free-edge eigenmodes: R_{mn}(r) * cos(m*theta)
     //   uPlateMedium >= 0.5 -> Fluid / CymaScope Faraday surface waves: concentric Bessel J_0 + symmetric petal J_m(k*r)*cos(m*theta)
+#if !defined(ACTIVE_SHAPE) || ACTIVE_SHAPE == 7
     if (uShapeType == 7) {
       float r = length(q.xz);
       float theta = atan(q.z, q.x);
@@ -616,8 +631,10 @@ const CYMATICS_MATH_GLSL = /* glsl */ `
       w += uChladniModeWeight.w * sampleCircleModeRadial(r, uChladniModeIdx.w) * cos(uChladniModeM.w * theta);
       return w;
     }
+#endif
 
     // CHLADNI SQUARE CYMATICS PLATE (Exact D4 Rayleigh-Ritz Kirchhoff free-edge eigenmodes)
+#if !defined(ACTIVE_SHAPE) || ACTIVE_SHAPE == 8
     if (uShapeType == 8) {
       float w = 0.0;
       w += uChladniModeWeight.x * sampleSquareModeGrid(q.xz, uChladniModeIdx.x);
@@ -626,9 +643,11 @@ const CYMATICS_MATH_GLSL = /* glsl */ `
       w += uChladniModeWeight.w * sampleSquareModeGrid(q.xz, uChladniModeIdx.w);
       return w;
     }
+#endif
 
     float r = length(q) + 0.0001;
 
+#if !defined(ACTIVE_SHAPE) || ACTIVE_SHAPE == 0 || ACTIVE_SHAPE == 11
     if (uShapeType == 0 || uShapeType == 11) {
       // SPHERE (ORB) & PANTHEON HEMISPHERICAL ROTUNDA (continuous eigenmode interpolation)
       float radial = sin(k * 2.15 * r);
@@ -647,7 +666,9 @@ const CYMATICS_MATH_GLSL = /* glsl */ `
         cos((k * 0.65) * q.x * uMetricScale.x) * cos((k * 0.85) * q.y * uMetricScale.y) * cos(k * q.z * uMetricScale.z);
       return radial * 0.46 + harm * 0.64 + chladni * 0.48;
     }
+#endif
 
+#if !defined(ACTIVE_SHAPE) || ACTIVE_SHAPE == 5
     if (uShapeType == 5) {
       // CHEOPS PYRAMID: King's Chamber metric eigenmodes + 117 Hz node above, vertical standing waves in lower shaft
       if (p.y < -0.60) {
@@ -666,7 +687,9 @@ const CYMATICS_MATH_GLSL = /* glsl */ `
       float crucifix = (axisBeam + crossBar * 0.85) * res117;
       return mix(boxModes * 0.65 + radial * 0.35, 0.02 - crucifix * 0.9, res117 * 0.58);
     }
+#endif
 
+#if !defined(ACTIVE_SHAPE) || ACTIVE_SHAPE == 12 || ACTIVE_SHAPE == 18
     if (uShapeType == 12 || uShapeType == 18) {
       // GOBEKLI TEPE (12 T-pillars + twins) & STONEHENGE (sarsen circle acoustic scattering)
       float ringR = length(q.xz);
@@ -676,21 +699,27 @@ const CYMATICS_MATH_GLSL = /* glsl */ `
       float baseMode = cos(k * uMetricScale.x * q.x) * cos(k * uMetricScale.y * q.y) * cos(k * uMetricScale.z * q.z);
       return baseMode * 0.55 + ringWave + pillarScatter;
     }
+#endif
 
+#if !defined(ACTIVE_SHAPE) || ACTIVE_SHAPE == 16
     if (uShapeType == 16) {
       // KUKULCAN (Bragg staircase reflection / stepped pyramid acoustic modes)
       float stairDiff = cos(k * (abs(q.z) + q.y * 1.15) * 2.2) - cos(k * (abs(q.x) + q.y * 1.15) * 2.2);
       float coreMode = cos(k * uMetricScale.x * q.x) * cos(k * uMetricScale.y * q.y) * cos(k * uMetricScale.z * q.z);
       return stairDiff * 0.65 + coreMode * 0.45;
     }
+#endif
 
+#if !defined(ACTIVE_SHAPE) || ACTIVE_SHAPE == 19
     if (uShapeType == 19) {
       // KHAFRE MALANGA: vertical waveguide modes in the 5 shafts + horizontal cavity modes above/below
       float shaftWave = sin(k * 2.2 * p.y) * cos(k * 1.4 * length(q.xz));
       float box = cos(k * uMetricScale.x * q.x) * cos(k * uMetricScale.y * q.y) * cos(k * uMetricScale.z * q.z);
       return mix(box * 0.8 + sin(k * 1.6 * r) * 0.3, shaftWave, step(p.y, -0.34) * 0.72);
     }
+#endif
 
+#if !defined(ACTIVE_SHAPE) || ACTIVE_SHAPE == 20
     if (uShapeType == 20) {
       // HAL SAFLIENI HYPOGEUM: spherical & ovoid 3D standing vault eigenmodes inside Oracle Room & Main Hall (no flat planar curtains)
       float oracleDist = length(p - vec3(-0.28, -0.10, 0.04));
@@ -700,12 +729,16 @@ const CYMATICS_MATH_GLSL = /* glsl */ `
       float crossArch = cos(k * 1.3 * uMetricScale.x * (p.x * 0.8)) * cos(k * 1.45 * uMetricScale.z * p.z);
       return mix(oracleMode, mainMode, smoothstep(-0.1, 0.15, p.x)) * 0.65 + crossArch * 0.38;
     }
+#endif
 
+#if !defined(ACTIVE_SHAPE) || ACTIVE_SHAPE == 21
     if (uShapeType == 21) {
       // CHAVIN DE HUANTAR: labyrinth duct waveguide resonance
       float arms = cos(k * 2.1 * q.x) * cos(k * 1.45 * q.y) + cos(k * 2.1 * q.z) * cos(k * 1.45 * q.y);
       return arms * 0.52 + cos(k * 1.8 * r) * 0.36;
     }
+#endif
+#if !defined(ACTIVE_SHAPE) || ACTIVE_SHAPE == 22
     if (uShapeType == 22) {
       // EPIDAURUS: corrugated concentric tiered limestone grating scattering (~500 Hz threshold)
       float radialR = length(q.xz);
@@ -713,12 +746,16 @@ const CYMATICS_MATH_GLSL = /* glsl */ `
       float theta = atan(q.z, q.x);
       return grating + cos(k * radialR * 1.4) * cos(6.0 * theta) * 0.35;
     }
+#endif
+#if !defined(ACTIVE_SHAPE) || ACTIVE_SHAPE == 23 || ACTIVE_SHAPE == 24
     if (uShapeType == 23 || uShapeType == 24) {
       // HAGIA SOPHIA & PISA BAPTISTERY: deep marble vault spherical harmonic eigenmodes
       float radial = sin(k * 2.0 * r);
       float crossH = cos(k * q.x * uMetricScale.x) * cos(k * q.y * uMetricScale.y) * cos(k * q.z * uMetricScale.z);
       return radial * 0.45 + crossH * 0.65;
     }
+#endif
+#if !defined(ACTIVE_SHAPE) || ACTIVE_SHAPE == 25
     if (uShapeType == 25) {
       // GOL GUMBAZ: circular whispering-gallery perimeter modes along dome drum + vault standing waves
       float ringR = length(q.xz);
@@ -726,6 +763,7 @@ const CYMATICS_MATH_GLSL = /* glsl */ `
       float creep = cos(k * 1.85 * abs(ringR - 0.54)) * cos(8.0 * theta);
       return creep * 0.58 + sin(k * 1.9 * r) * 0.42;
     }
+#endif
 
     // ALL OTHER 3D VOLUMES & MONUMENTS WITH METRIC CAVITY RATIOS (Lx : Ly : Lz)
     float a = k * 0.95 * uMetricScale.x;
@@ -738,31 +776,41 @@ const CYMATICS_MATH_GLSL = /* glsl */ `
   }
 
   float combinedWave(vec3 p) {
-    float totalW = 0.0;
-    float sumWeight = 0.0001;
-    for (int i = 0; i < 4; i++) {
-      float w = uWeights[i];
-      if (w > 0.001) {
-        totalW += w * waveField(p, uFreqs[i]);
-        sumWeight += w;
+#if !defined(ACTIVE_SHAPE) || ACTIVE_SHAPE == 7 || ACTIVE_SHAPE == 8
+    // 2D Chladni plates already pre-blend their 4 eigenmodes / Fluid Bessel harmonics inside waveField -> evaluate ONCE
+    if (uShapeType == 7 || uShapeType == 8) {
+      float analyticPlate = waveField(p, uFreqs.x);
+      if (uPlateWaveActive > 0.5) {
+        vec3 q = p;
+        if (uMirror == 1) q.x = abs(q.x);
+        else if (uMirror == 2) q = abs(q);
+        float waveU = samplePlateWaveRipple(q.xz);
+        float edgeR = uShapeType == 7 ? length(q.xz) : max(abs(q.x), abs(q.z));
+        float centerFade = smoothstep(0.02, 0.94, edgeR);
+        return analyticPlate * 0.90 + waveU * (0.08 + 0.10 * uBeatPulse) * (1.0 - 0.55 * centerFade);
       }
+      return analyticPlate;
+    }
+#endif
+
+    float totalW = uWeights.x * waveField(p, uFreqs.x);
+    float sumWeight = max(0.0001, uWeights.x);
+    if (uWeights.y > 0.001) {
+      totalW += uWeights.y * waveField(p, uFreqs.y);
+      sumWeight += uWeights.y;
+    }
+    if (uWeights.z > 0.001) {
+      totalW += uWeights.z * waveField(p, uFreqs.z);
+      sumWeight += uWeights.z;
+    }
+    if (uWeights.w > 0.001) {
+      totalW += uWeights.w * waveField(p, uFreqs.w);
+      sumWeight += uWeights.w;
     }
     float analyticW = totalW / sumWeight;
 
-    // On 2D Chladni plates in Music mode, modulate exact multi-band Kirchhoff modes with live 256x256 2D Wave PDE ripples
-    if ((uShapeType == 7 || uShapeType == 8) && uPlateWaveActive > 0.5) {
-      vec3 q = p;
-      if (uMirror == 1) q.x = abs(q.x);
-      else if (uMirror == 2) q = abs(q);
-      float waveU = samplePlateWaveRipple(q.xz);
-      float edgeR = uShapeType == 7 ? length(q.xz) : max(abs(q.x), abs(q.z));
-      float centerFade = smoothstep(0.02, 0.94, edgeR);
-      return analyticW * 0.90 + waveU * (0.08 + 0.10 * uBeatPulse) * (1.0 - 0.55 * centerFade);
-    }
-
-    if (uShapeType != 7 && uShapeType != 8 && uWaveEnabled > 0.5 && uAudioActive > 0.05) {
+    if (uWaveEnabled > 0.5 && uAudioActive > 0.05) {
       vec2 fdtd = sampleWaveAtlas(p);
-      // Couple real wall-reflected standing RMS energy while keeping sharp 3D spherical/monument nodal structure
       float fdtdNodal = (fdtd.y - 0.14) * 2.4 + fdtd.x * 0.14;
       return mix(analyticW, analyticW * 0.72 + fdtdNodal * 0.42, 0.36 * uAudioActive);
     }
@@ -833,28 +881,23 @@ export const CYMATICS_VERTEX_SHADER = /* glsl */ `
         (uShapeType == 10 && p.y < -0.58) ||
         (uShapeType == 19 && p.y < -0.35 && p.y > -0.92);
 
-      // Gradient projection onto nodal zero-surfaces (W == 0), then STRICTLY clamp inside shape
-      float eps = 0.022;
-      float maxStep = isMeshModel ? 0.045 : (isFlatPlate ? 0.16 : 0.11);
-      for (int iter = 0; iter < 2; iter++) {
-        if (iter >= uGradientIters) break;
-        float w0 = combinedWave(p);
-        vec3 grad = vec3(
-          combinedWave(p + vec3(eps, 0.0, 0.0)) - w0,
-          isFlatPlate ? 0.0 : (combinedWave(p + vec3(0.0, eps, 0.0)) - w0),
-          combinedWave(p + vec3(0.0, 0.0, eps)) - w0
-        ) / eps;
-        if (inNarrowShaft) {
-          // Channel standing waves freely along vertical tube instead of pinning particles against X/Z walls
-          grad.xz *= 0.22;
-        }
-
-        float gLen = length(grad) + 0.0001;
-        vec3 stepDir = grad / gLen;
-        float disp = clamp(w0 * 0.15, -maxStep, maxStep);
-        p -= stepDir * disp;
-        p = clampToContainer(p, uShapeType);
+      // Single fast Newton projection step (eliminates 2x DX11 FXC unroll bloat on Low/Grid)
+      float eps = 0.024;
+      float maxStep = isMeshModel ? 0.065 : (isFlatPlate ? 0.22 : 0.14);
+      float w0 = combinedWave(p);
+      vec3 grad = vec3(
+        combinedWave(p + vec3(eps, 0.0, 0.0)) - w0,
+        isFlatPlate ? 0.0 : (combinedWave(p + vec3(0.0, eps, 0.0)) - w0),
+        combinedWave(p + vec3(0.0, 0.0, eps)) - w0
+      ) / eps;
+      if (inNarrowShaft) {
+        grad.xz *= 0.22;
       }
+      float gLen = length(grad) + 0.0001;
+      vec3 stepDir = grad / gLen;
+      float disp = clamp(w0 * 0.18, -maxStep, maxStep);
+      p -= stepDir * disp;
+      p = clampToContainer(p, uShapeType);
 
       float finalW = abs(combinedWave(p));
       float plateSharpScale = (uShapeType == 7 || uShapeType == 8)
@@ -916,5 +959,64 @@ export const CYMATICS_FRAGMENT_SHADER = /* glsl */ `
     }
 
     gl_FragColor = vec4(col, clamp(alpha * 0.75, 0.0, 1.0));
+  }
+`;
+
+// Dedicated ultra-lightweight Sphere-only shader for Inner Orb inside monuments (no 25-monument/Bessel/SDF bloat)
+export const INNER_ORB_VERTEX_SHADER = /* glsl */ `
+  attribute float aAccent;
+
+  uniform float uTime;
+  uniform vec4 uFreqs;
+  uniform vec4 uWeights;
+  uniform int uMirror;
+  uniform float uBeatPulse;
+  uniform float uSubEnergy;
+  uniform float uHighEnergy;
+  uniform float uPointScale;
+  uniform float uAudioActive;
+
+  varying float vIntensity;
+  varying float vDepth;
+  varying float vAccent;
+
+  float innerWave(vec3 p, float f) {
+    float safeF = max(0.05, f);
+    float k = safeF < 1.0 ? 1.6 + safeF * 1.8 : 2.4 + log2(safeF) * 1.38;
+    vec3 q = uMirror == 1 ? vec3(abs(p.x), p.y, p.z) : (uMirror == 2 ? abs(p) : p);
+    float r = length(q) + 0.0001;
+    float radial = sin(k * 2.15 * r);
+    float chladni = cos(k * q.x) * cos(k * 0.65 * q.y) * cos(k * 0.85 * q.z)
+                  - cos(k * 0.65 * q.x) * cos(k * 0.85 * q.y) * cos(k * q.z);
+    return radial * 0.55 + chladni * 0.45;
+  }
+
+  void main() {
+    vec3 p = position;
+    float w0 = innerWave(p, uFreqs.x);
+    float eps = 0.024;
+    vec3 grad = vec3(
+      innerWave(p + vec3(eps, 0.0, 0.0), uFreqs.x) - w0,
+      innerWave(p + vec3(0.0, eps, 0.0), uFreqs.x) - w0,
+      innerWave(p + vec3(0.0, 0.0, eps), uFreqs.x) - w0
+    ) / eps;
+    p -= (grad / (length(grad) + 0.0001)) * clamp(w0 * 0.16, -0.11, 0.11);
+    float pr = length(p);
+    if (pr > 0.96) p *= (0.96 / pr);
+
+    float finalW = abs(innerWave(p, uFreqs.x));
+    float nodal = exp(-finalW * 4.8);
+    if (uAudioActive > 0.01) {
+      float phase = dot(position, vec3(37.2, 51.7, 29.3)) + uTime * 21.0;
+      p += normalize(p + vec3(0.0001)) * sin(phase) * uAudioActive * (uBeatPulse * 0.012 + uHighEnergy * 0.008);
+    }
+    vIntensity = clamp(0.14 + nodal * 0.92 + aAccent * (0.28 + uSubEnergy * 0.55) + uBeatPulse * 0.18, 0.08, 1.35);
+    vDepth = 0.0;
+    vAccent = aAccent;
+
+    vec4 mvPosition = modelViewMatrix * vec4(p, 1.0);
+    vDepth = clamp((-mvPosition.z - 1.2) / 5.5, 0.0, 1.0);
+    gl_PointSize = clamp((uPointScale * mix(0.85, 1.45, nodal)) / max(0.75, -mvPosition.z), 1.0, 5.2);
+    gl_Position = projectionMatrix * mvPosition;
   }
 `;

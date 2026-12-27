@@ -631,13 +631,17 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
                 <span>· {shapeLabels[state.shape]}</span>
               </>
             ) : state.mode === 'mysteries' ? (
-              plateModalInfo ? (
+              state.shape === 'chladni_circle' && state.plateMedium === 'fluid' ? (
+                `${activeMysteryCopy.subtitle} · ${t.plateMediumFluid} · Bessel Jₘ(kr)`
+              ) : plateModalInfo ? (
                 `${activeMysteryCopy.subtitle} · Al 300×1mm ${plateModalInfo.dominantLabel} (${Math.round(
                   plateModalInfo.dominantFreqHz
                 )} Hz · ${Math.round(plateModalInfo.resonance * 100)}%)`
               ) : (
                 `${activeMysteryCopy.subtitle} · ${shapeLabels[state.shape]}`
               )
+            ) : state.shape === 'chladni_circle' && state.plateMedium === 'fluid' ? (
+              `${shapeLabels[state.shape]} · ${t.plateMediumFluid} · Bessel Jₘ(kr)`
             ) : plateModalInfo ? (
               `${shapeLabels[state.shape]} · Al 300×1mm ${plateModalInfo.dominantLabel} (${Math.round(
                 plateModalInfo.dominantFreqHz

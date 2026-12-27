@@ -132,13 +132,14 @@ let cachedCircleTex: THREE.DataTexture | null = null;
 let cachedSquareTex: THREE.DataTexture | null = null;
 
 /**
- * Generates a 128 x 24 Float RGBA DataTexture holding normalized Kirchhoff free-edge radial
- * profiles R_{mn}(r) = J_m(lam * r) + (C/A) * I_m(lam * r) across r in [0, 1].
+ * Generates a 128 x 33 Float RGBA DataTexture:
+ *  - rows 0..23: Kirchhoff free-edge circular radial profiles R_{mn}(r) across r in [0, 1]
+ *  - rows 24..32: Cylindrical Bessel functions J_0(x)..J_8(x) across x in [0, 30] for fluid CymaScope mode
  */
 export function getCircleModesTexture(): THREE.DataTexture {
   if (cachedCircleTex) return cachedCircleTex;
   const W = 128;
-  const H = 24;
+  const H = 33;
   const data = new Float32Array(W * H * 4);
 
   for (let row = 0; row < CIRCLE_MODES.length; row++) {
@@ -157,6 +158,19 @@ export function getCircleModesTexture(): THREE.DataTexture {
       data[idx] = norm;
       data[idx + 1] = norm;
       data[idx + 2] = norm;
+      data[idx + 3] = 1.0;
+    }
+  }
+
+  for (let m = 0; m <= 8; m++) {
+    const row = 24 + m;
+    for (let i = 0; i < W; i++) {
+      const x = (i / (W - 1)) * 30.0;
+      const val = besselJ(m, x);
+      const idx = (row * W + i) * 4;
+      data[idx] = val;
+      data[idx + 1] = val;
+      data[idx + 2] = val;
       data[idx + 3] = 1.0;
     }
   }

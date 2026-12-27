@@ -633,22 +633,18 @@ export function App() {
       onDrop={handleDrop}
       style={{ position: 'fixed', inset: 0, background: '#000' }}
     >
-      {showIntro ? (
-        <IntroParticles lang={state.language} onEnter={() => setShowIntro(false)} />
-      ) : (
-        <>
-          <CymaticsCanvas
-            state={state}
-            audioEngine={audioEngine}
-            customGlbData={customGlbData}
-            isSweeping={isSweeping}
-            lastImpulseAt={lastImpulseAt}
-            onMusicFeatures={setMusicFeatures}
-            onPointerFreqChange={(f) => setState((p) => ({ ...p, freqHz: f }))}
-            onEffectiveQualityChange={setEffectiveQuality}
-            canvasRefOut={canvasRef}
-          />
-          <PlaygroundUI
+      <CymaticsCanvas
+        state={state}
+        audioEngine={audioEngine}
+        customGlbData={customGlbData}
+        isSweeping={isSweeping}
+        lastImpulseAt={lastImpulseAt}
+        onMusicFeatures={setMusicFeatures}
+        onPointerFreqChange={(f) => setState((p) => ({ ...p, freqHz: f }))}
+        onEffectiveQualityChange={setEffectiveQuality}
+        canvasRefOut={canvasRef}
+      />
+      <PlaygroundUI
         state={state}
         setState={setState}
         effectiveQuality={effectiveQuality}
@@ -690,8 +686,7 @@ export function App() {
         onRandomize={handleRandomize}
         onShare={handleShare}
       />
-        </>
-      )}
+      {showIntro && <IntroParticles onDismiss={() => setShowIntro(false)} />}
     </div>
   );
 }

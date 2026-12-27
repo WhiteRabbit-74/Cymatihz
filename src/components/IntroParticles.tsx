@@ -1,10 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { UI_STRINGS } from '../i18n/translations';
-import { Language } from '../types/cymatics';
 
 interface IntroParticlesProps {
-  lang: Language;
-  onEnter: () => void;
+  onDismiss: () => void;
 }
 
 interface TextParticle {
@@ -27,7 +24,11 @@ interface SpaceParticle {
   alpha: number;
 }
 
-export const IntroParticles: React.FC<IntroParticlesProps> = ({ lang, onEnter }) => {
+/**
+ * Borderless magnetic Canvas 2D particle title ("CYMATIHZ ORBS") floating transparently
+ * over the already-live 3D playground so all controls & presets respond on frame 0.
+ */
+export const IntroParticles: React.FC<IntroParticlesProps> = ({ onDismiss }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const pointerRef = useRef<{ x: number; y: number; active: boolean }>({
     x: -9999,
@@ -35,24 +36,32 @@ export const IntroParticles: React.FC<IntroParticlesProps> = ({ lang, onEnter })
     active: false,
   });
   const [fadingOut, setFadingOut] = useState(false);
-  const t = UI_STRINGS[lang];
-
-  const triggerEnter = () => {
-    if (fadingOut) return;
-    setFadingOut(true);
-    window.setTimeout(() => onEnter(), 280);
-  };
 
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Enter' || e.key === ' ') {
-        e.preventDefault();
-        triggerEnter();
+    let timer = 0;
+    const triggerDismiss = () => {
+      setFadingOut((already) => {
+        if (already) return already;
+        timer = window.setTimeout(() => onDismiss(), 360);
+        return true;
+      });
+    };
+
+    const onPointerDown = () => triggerDismiss();
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' || e.key === 'Enter' || e.key === ' ') {
+        triggerDismiss();
       }
     };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  });
+
+    window.addEventListener('pointerdown', onPointerDown, { capture: true, passive: true });
+    window.addEventListener('keydown', onKeyDown, { passive: true });
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener('pointerdown', onPointerDown, true);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [onDismiss]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -76,38 +85,36 @@ export const IntroParticles: React.FC<IntroParticlesProps> = ({ lang, onEnter })
       canvas.style.width = `${width}px`;
       canvas.style.height = `${height}px`;
 
-      // Subtle slow space dust in background (low opacity so particle text reads effortlessly)
-      const starCount = Math.min(130, Math.max(55, Math.floor((width * height) / 14000)));
+      const starCount = Math.min(95, Math.max(45, Math.floor((width * height) / 16000)));
       spaceParticles = Array.from({ length: starCount }, () => ({
         x: Math.random() * width,
         y: Math.random() * height,
-        vx: (Math.random() - 0.5) * 0.22,
-        vy: (Math.random() - 0.5) * 0.22,
-        radius: 0.7 + Math.random() * 1.15,
-        alpha: 0.1 + Math.random() * 0.22,
+        vx: (Math.random() - 0.5) * 0.2,
+        vy: (Math.random() - 0.5) * 0.2,
+        radius: 0.7 + Math.random() * 1.1,
+        alpha: 0.08 + Math.random() * 0.18,
       }));
 
-      // Offscreen rasterization of borderless particle wordmark ("CYMATIHZ" + "O R B S")
       const off = document.createElement('canvas');
       off.width = width;
       off.height = height;
       const octx = off.getContext('2d');
       if (!octx) return;
 
-      const mainSize = Math.max(44, Math.min(136, Math.floor(width * 0.105)));
-      const subSize = Math.max(14, Math.floor(mainSize * 0.22));
+      const mainSize = Math.max(42, Math.min(126, Math.floor(width * 0.095)));
+      const subSize = Math.max(13, Math.floor(mainSize * 0.22));
       const cx = width * 0.5;
-      const cy = height * 0.45;
+      const cy = height * 0.44;
 
       octx.clearRect(0, 0, width, height);
       octx.fillStyle = '#ffffff';
       octx.textAlign = 'center';
       octx.textBaseline = 'middle';
-      octx.font = `600 ${mainSize}px "Cormorant Garamond", Georgia, serif`;
+      octx.font = `700 ${mainSize}px "Cormorant Garamond", Georgia, serif`;
       octx.fillText('CYMATIHZ', cx, cy - subSize * 0.65);
 
-      octx.font = `500 ${subSize}px "Inter", system-ui, sans-serif`;
-      octx.fillText('O  R  B  S', cx, cy + mainSize * 0.58);
+      octx.font = `700 ${Math.max(15, subSize + 2)}px "Inter", system-ui, sans-serif`;
+      octx.fillText('O  R  B  S', cx, cy + mainSize * 0.60);
 
       const img = octx.getImageData(0, 0, width, height).data;
       const step = width >= 1100 ? 4 : 3;
@@ -117,19 +124,18 @@ export const IntroParticles: React.FC<IntroParticlesProps> = ({ lang, onEnter })
         for (let x = 0; x < width; x += step) {
           const idx = (y * width + x) * 4 + 3;
           const a = img[idx];
-          if (a > 90) {
-            // Slight random sub-pixel jitter + initial inward scatter for soft magnetic settle
-            const ox = x + (Math.random() - 0.5) * 1.4;
-            const oy = y + (Math.random() - 0.5) * 1.4;
+          if (a > 80) {
+            const ox = x + (Math.random() - 0.5) * 1.2;
+            const oy = y + (Math.random() - 0.5) * 1.2;
             next.push({
-              x: ox + (Math.random() - 0.5) * 90,
-              y: oy + (Math.random() - 0.5) * 90,
+              x: ox + (Math.random() - 0.5) * 80,
+              y: oy + (Math.random() - 0.5) * 80,
               ox,
               oy,
               vx: 0,
               vy: 0,
-              size: step >= 4 ? 1.45 : 1.25,
-              baseAlpha: (a / 255) * (0.72 + Math.random() * 0.28),
+              size: step >= 4 ? 1.65 : 1.4,
+              baseAlpha: Math.min(1, (a / 255) * (0.86 + Math.random() * 0.14)),
             });
           }
         }
@@ -137,21 +143,28 @@ export const IntroParticles: React.FC<IntroParticlesProps> = ({ lang, onEnter })
       textParticles = next;
     };
 
+    const onMove = (e: PointerEvent) => {
+      pointerRef.current = { x: e.clientX, y: e.clientY, active: true };
+    };
+    const onLeave = () => {
+      pointerRef.current.active = false;
+    };
+
     buildParticles();
     window.addEventListener('resize', buildParticles);
+    window.addEventListener('pointermove', onMove, { passive: true });
+    window.addEventListener('pointerleave', onLeave, { passive: true });
 
     let rafId = 0;
     const render = () => {
       rafId = requestAnimationFrame(render);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.fillStyle = '#000000';
-      ctx.fillRect(0, 0, width, height);
+      ctx.clearRect(0, 0, width, height);
 
       const ptr = pointerRef.current;
       const repelRadius = 105;
       const repelR2 = repelRadius * repelRadius;
 
-      // Space backdrop particles
       for (let i = 0; i < spaceParticles.length; i++) {
         const s = spaceParticles[i];
         s.x += s.vx;
@@ -167,7 +180,7 @@ export const IntroParticles: React.FC<IntroParticlesProps> = ({ lang, onEnter })
           const d2 = dx * dx + dy * dy;
           if (d2 < repelR2 && d2 > 0.5) {
             const d = Math.sqrt(d2);
-            const push = ((repelRadius - d) / repelRadius) * 0.9;
+            const push = ((repelRadius - d) / repelRadius) * 0.85;
             s.x += (dx / d) * push;
             s.y += (dy / d) * push;
           }
@@ -179,10 +192,8 @@ export const IntroParticles: React.FC<IntroParticlesProps> = ({ lang, onEnter })
         ctx.fill();
       }
 
-      // Magnetic particle wordmark ("CYMATIHZ ORBS")
       for (let i = 0; i < textParticles.length; i++) {
         const p = textParticles[i];
-
         if (ptr.active) {
           const dx = p.x - ptr.x;
           const dy = p.y - ptr.y;
@@ -192,13 +203,11 @@ export const IntroParticles: React.FC<IntroParticlesProps> = ({ lang, onEnter })
             const force = ((repelRadius - d) / repelRadius) * 7.2;
             const nx = dx / d;
             const ny = dy / d;
-            // Radial push + subtle magnetic curl interference
             p.vx += nx * force - ny * force * 0.28;
             p.vy += ny * force + nx * force * 0.28;
           }
         }
 
-        // Magnetic return spring to resting letter anchor
         p.vx += (p.ox - p.x) * 0.068;
         p.vy += (p.oy - p.y) * 0.068;
         p.vx *= 0.81;
@@ -217,62 +226,25 @@ export const IntroParticles: React.FC<IntroParticlesProps> = ({ lang, onEnter })
     return () => {
       cancelAnimationFrame(rafId);
       window.removeEventListener('resize', buildParticles);
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerleave', onLeave);
     };
   }, []);
 
   return (
     <div
-      onPointerMove={(e) => {
-        pointerRef.current = { x: e.clientX, y: e.clientY, active: true };
-      }}
-      onPointerLeave={() => {
-        pointerRef.current.active = false;
-      }}
       style={{
         position: 'fixed',
         inset: 0,
-        zIndex: 80,
-        background: '#000000',
+        zIndex: 24,
+        background: 'transparent',
+        pointerEvents: 'none',
         opacity: fadingOut ? 0 : 1,
-        transition: 'opacity 280ms ease',
+        transition: 'opacity 360ms ease',
         userSelect: 'none',
       }}
     >
-      <canvas ref={canvasRef} onClick={triggerEnter} style={{ display: 'block', cursor: 'pointer' }} />
-
-      <div
-        style={{
-          position: 'fixed',
-          bottom: 44,
-          left: '50%',
-          transform: 'translateX(-50%)',
-          display: 'flex',
-          flexDirection: 'column',
-          alignItems: 'center',
-          gap: 12,
-          pointerEvents: 'auto',
-        }}
-      >
-        <button
-          type="button"
-          onClick={triggerEnter}
-          className="pill-btn"
-          style={{
-            padding: '8px 20px',
-            borderRadius: 999,
-            border: '1px solid rgba(255,255,255,0.22)',
-            background: 'rgba(255,255,255,0.06)',
-            color: '#ffffff',
-            fontSize: 13,
-            letterSpacing: '0.06em',
-          }}
-        >
-          {t.introEnterBtn}
-        </button>
-        <span style={{ fontSize: 11, color: 'rgba(255,255,255,0.42)', textAlign: 'center' }}>
-          {t.introHint}
-        </span>
-      </div>
+      <canvas ref={canvasRef} style={{ display: 'block' }} />
     </div>
   );
 };

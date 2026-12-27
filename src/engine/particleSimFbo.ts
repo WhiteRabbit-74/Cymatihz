@@ -155,12 +155,15 @@ export class ParticleSimFbo {
   private seedMat: THREE.ShaderMaterial;
   private velMat: THREE.ShaderMaterial;
   private posMat: THREE.ShaderMaterial;
+  private activeShapeIdx: number;
 
   constructor(
     renderer: THREE.WebGLRenderer,
-    sharedUniforms: Record<string, THREE.IUniform>
+    sharedUniforms: Record<string, THREE.IUniform>,
+    initialShapeIdx = 0
   ) {
     this.renderer = renderer;
+    this.activeShapeIdx = initialShapeIdx;
     const isWebGL2 = renderer.capabilities.isWebGL2;
     const hasVertexTex = (renderer.capabilities.maxVertexTextures ?? 0) > 0;
     const hasFloatRt = Boolean(renderer.extensions.get('EXT_color_buffer_float'));
@@ -229,6 +232,7 @@ export class ParticleSimFbo {
     });
 
     this.velMat = new THREE.ShaderMaterial({
+      defines: { ACTIVE_SHAPE: this.activeShapeIdx },
       uniforms: {
         ...cloneShared(),
         uPosTex: { value: this.posA.texture },
@@ -242,6 +246,7 @@ export class ParticleSimFbo {
     });
 
     this.posMat = new THREE.ShaderMaterial({
+      defines: { ACTIVE_SHAPE: this.activeShapeIdx },
       uniforms: {
         ...cloneShared(),
         uPosTex: { value: this.posA.texture },
@@ -263,6 +268,15 @@ export class ParticleSimFbo {
 
   public getSide(): number {
     return this.side;
+  }
+
+  public setActiveShape(shapeIdx: number): void {
+    if (this.activeShapeIdx === shapeIdx) return;
+    this.activeShapeIdx = shapeIdx;
+    this.velMat.defines = { ACTIVE_SHAPE: shapeIdx };
+    this.velMat.needsUpdate = true;
+    this.posMat.defines = { ACTIVE_SHAPE: shapeIdx };
+    this.posMat.needsUpdate = true;
   }
 
   public getPositionTexture(): THREE.Texture {
