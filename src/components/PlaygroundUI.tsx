@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Activity,
+  ArrowUpRight,
   BookOpen,
   Box,
   ChevronDown,
@@ -25,6 +26,8 @@ import {
   Pyramid,
   Settings2,
   Share2,
+  Shield,
+  SlidersHorizontal,
   Square,
   Trash2,
   Unlock,
@@ -212,10 +215,54 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
   const [idleHidden, setIdleHidden] = useState(false);
   const [showKeyboardDock, setShowKeyboardDock] = useState(false);
   const [openDrawer, setOpenDrawer] = useState<
-    'none' | 'options' | 'mode' | 'shapes' | 'color' | 'freqInput' | 'admin' | 'sources'
+    | 'none'
+    | 'options'
+    | 'mode'
+    | 'shapes'
+    | 'visuals'
+    | 'color'
+    | 'freqInput'
+    | 'admin'
+    | 'sources'
+    | 'update'
   >('none');
+  const [updateInfo, setUpdateInfo] = useState<{ current: string; latest: string } | null>(null);
+
+  useEffect(() => {
+    const parseVer = (v: string) =>
+      v
+        .replace(/^v/i, '')
+        .split('.')
+        .map((n) => parseInt(n, 10) || 0);
+    const isRemoteNewer = (remote: string, local: string) => {
+      const r = parseVer(remote);
+      const l = parseVer(local);
+      for (let i = 0; i < Math.max(r.length, l.length); i++) {
+        const rv = r[i] ?? 0;
+        const lv = l[i] ?? 0;
+        if (rv > lv) return true;
+        if (rv < lv) return false;
+      }
+      return false;
+    };
+
+    const controller = new AbortController();
+    fetch('https://raw.githubusercontent.com/WhiteRabbit-74/Cymatihz/main/package.json', {
+      signal: controller.signal,
+      cache: 'no-store',
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((pkg: { version?: string } | null) => {
+        if (pkg?.version && isRemoteNewer(pkg.version, __APP_VERSION__)) {
+          setUpdateInfo({ current: __APP_VERSION__, latest: pkg.version });
+        }
+      })
+      .catch(() => {
+        // Silent network fallback when offline or blocked
+      });
+    return () => controller.abort();
+  }, []);
   const [mysteryCat, setMysteryCat] = useState<MysteryCategory>('all');
-  const [mysteriesTab, setMysteriesTab] = useState<'catalog' | 'visuals'>('catalog');
   const [mysterySearch, setMysterySearch] = useState('');
   const [sourcesSearch, setSourcesSearch] = useState('');
   const [expandedSourceId, setExpandedSourceId] = useState<string | null>(null);
@@ -541,7 +588,6 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
               );
               setOpenDrawer((d) => (d === 'freqInput' ? 'none' : 'freqInput'));
             } else {
-              if (state.mode === 'mysteries') setMysteriesTab('catalog');
               setOpenDrawer((d) => (d === 'options' ? 'none' : 'options'));
             }
           }}
@@ -772,7 +818,120 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
             <span style={{ fontSize: 12 }}>{state.soundOn ? t.soundOn : t.muted}</span>
           </button>
         )}
+
+        {updateInfo && (
+          <button
+            type="button"
+            onClick={() => setOpenDrawer((d) => (d === 'update' ? 'none' : 'update'))}
+            className="pill-btn"
+            title={`${t.updateAvailableTitle} (v${updateInfo.latest})`}
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 5,
+              border: '1px solid rgba(245, 158, 11, 0.55)',
+              background: 'rgba(245, 158, 11, 0.14)',
+              borderRadius: 999,
+              padding: '4px 10px',
+              fontSize: 11,
+              color: '#fbbf24',
+            }}
+          >
+            <Shield size={13} color="#f59e0b" />
+            <span>{updateInfo.latest}</span>
+          </button>
+        )}
       </div>
+
+      {/* TOP-RIGHT CONTEXT STACK: Plate Medium + 4-Orb Isolation (never collide) */}
+      {(state.shape === 'chladni_circle' || state.chordLayout === 'grid') && (
+        <div
+          className={uiVisibleClass}
+          style={{
+            position: 'fixed',
+            top: 58,
+            right: 24,
+            zIndex: 29,
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'flex-end',
+            gap: 6,
+            maxWidth: 'calc(100vw - 48px)',
+          }}
+        >
+          {state.shape === 'chladni_circle' && (
+            <div
+              className="glass-panel"
+              title={t.plateMediumTooltip}
+              style={{
+                padding: '4px 7px',
+                display: 'flex',
+                alignItems: 'center',
+                gap: 4,
+                flexWrap: 'wrap',
+              }}
+            >
+              {(
+                [
+                  { id: 'metal' as const, label: t.plateMediumMetal },
+                  { id: 'fluid' as const, label: t.plateMediumFluid },
+                ]
+              ).map((med) => (
+                <button
+                  key={med.id}
+                  type="button"
+                  className={`option-chip ${state.plateMedium === med.id ? 'active' : ''}`}
+                  onClick={() => setState((p) => ({ ...p, plateMedium: med.id }))}
+                  style={{ fontSize: 10, padding: '3px 8px' }}
+                >
+                  {med.label}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {state.chordLayout === 'grid' && (
+            <div
+              className="glass-panel"
+              style={{
+                padding: '4px 7px',
+                display: 'flex',
+                alignItems: 'center',
+                gap: 4,
+                flexWrap: 'wrap',
+              }}
+            >
+              {(
+                isMusicPlayingNow || musicSource !== 'none'
+                  ? [
+                      { id: 'all' as const, label: t.gridAllBands },
+                      { id: 0 as const, label: t.gridSubOnly },
+                      { id: 1 as const, label: t.gridMelOnly },
+                      { id: 2 as const, label: t.gridHarmOnly },
+                      { id: 3 as const, label: t.gridHighOnly },
+                    ]
+                  : [
+                      { id: 'all' as const, label: t.gridAllBands },
+                      { id: 0 as const, label: `${t.gridNoteLabel} 1` },
+                      { id: 1 as const, label: `${t.gridNoteLabel} 2` },
+                      { id: 2 as const, label: `${t.gridNoteLabel} 3` },
+                      { id: 3 as const, label: `${t.gridNoteLabel} 4` },
+                    ]
+              ).map((band) => (
+                <button
+                  key={String(band.id)}
+                  type="button"
+                  className={`option-chip ${state.gridFocusBand === band.id ? 'active' : ''}`}
+                  onClick={() => setState((p) => ({ ...p, gridFocusBand: band.id }))}
+                  style={{ fontSize: 10, padding: '3px 7px' }}
+                >
+                  {band.label}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* SOURCES & STUDIES MODAL (ALL 45 ITEMS) */}
       {openDrawer === 'sources' && (
@@ -982,11 +1141,118 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
                             <span style={{ color: 'rgba(255,255,255,0.5)' }}>{t.sourcesAppBehavior} </span>
                             {src ? (lang === 'en' ? src.appNoteEn : src.appNoteIt) : shapeLabels[m.recommendedShape]}
                           </div>
+                          {src?.url && (
+                            <div style={{ marginTop: 2 }}>
+                              <a
+                                href={src.url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                style={{
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  gap: 4,
+                                  fontSize: 11,
+                                  color: '#dbe8ff',
+                                  textDecoration: 'underline',
+                                  textUnderlineOffset: '3px',
+                                }}
+                              >
+                                <span>{t.sourcesOpenLink}</span>
+                                <ArrowUpRight size={13} />
+                              </a>
+                            </div>
+                          )}
                         </div>
                       )}
                     </div>
                   );
                 })}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* UPDATE AVAILABLE MINI-MODAL */}
+      {openDrawer === 'update' && updateInfo && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(0,0,0,0.62)',
+            backdropFilter: 'blur(6px)',
+            zIndex: 56,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: 16,
+          }}
+          onClick={() => setOpenDrawer('none')}
+        >
+          <div
+            className="glass-panel"
+            style={{
+              padding: 20,
+              width: 'min(380px, 100%)',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 12,
+              border: '1px solid rgba(245, 158, 11, 0.35)',
+            }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <Shield size={16} color="#f59e0b" />
+                <span className="font-serif-display" style={{ fontSize: 16 }}>
+                  {t.updateAvailableTitle}
+                </span>
+              </div>
+              <button className="pill-btn" onClick={() => setOpenDrawer('none')}>
+                {t.close}
+              </button>
+            </div>
+
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                fontSize: 12,
+                padding: '8px 10px',
+                borderRadius: 8,
+                background: 'rgba(255,255,255,0.04)',
+                border: '1px solid rgba(255,255,255,0.08)',
+              }}
+            >
+              <span style={{ color: 'rgba(255,255,255,0.65)' }}>
+                {t.updateCurrentVer}: <strong style={{ color: '#fff' }}>v{updateInfo.current}</strong>
+              </span>
+              <span style={{ color: '#fbbf24' }}>
+                {t.updateLatestVer}: <strong>v{updateInfo.latest}</strong>
+              </span>
+            </div>
+
+            <p style={{ margin: 0, fontSize: 12, lineHeight: 1.5, color: 'rgba(255,255,255,0.72)' }}>
+              {t.updateDesc}
+            </p>
+
+            <div>
+              <a
+                href="https://github.com/WhiteRabbit-74/Cymatihz"
+                target="_blank"
+                rel="noopener noreferrer"
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 4,
+                  fontSize: 12,
+                  color: '#fbbf24',
+                  textDecoration: 'underline',
+                  textUnderlineOffset: '3px',
+                }}
+              >
+                <span>{t.updateDownloadLink}</span>
+                <ArrowUpRight size={14} />
+              </a>
             </div>
           </div>
         </div>
@@ -1623,7 +1889,6 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
                     className="option-chip"
                     onClick={() => {
                       setCameFromMusic(true);
-                      setMysteriesTab('catalog');
                       setState((p) => ({ ...p, mode: 'mysteries', chordLayout: 'layers' }));
                       setOpenDrawer('options');
                     }}
@@ -1745,39 +2010,9 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
                 </div>
               </div>
 
-              {/* Mysteries Sub-Tabs: Catalog & Search vs Grains & Visuals */}
-              <div
-                style={{
-                  display: 'grid',
-                  gridTemplateColumns: '1fr 1fr',
-                  gap: 6,
-                  background: 'rgba(255,255,255,0.03)',
-                  padding: 4,
-                  borderRadius: 999,
-                  border: '1px solid rgba(255,255,255,0.08)',
-                }}
-              >
-                <button
-                  className={`option-chip ${mysteriesTab === 'catalog' ? 'active' : ''}`}
-                  onClick={() => setMysteriesTab('catalog')}
-                  style={{ border: 'none', textAlign: 'center' }}
-                >
-                  {t.mysteriesTabCatalog}
-                </button>
-                <button
-                  className={`option-chip ${mysteriesTab === 'visuals' ? 'active' : ''}`}
-                  onClick={() => setMysteriesTab('visuals')}
-                  style={{ border: 'none', textAlign: 'center' }}
-                >
-                  {t.mysteriesTabVisuals}
-                </button>
-              </div>
-
-              {mysteriesTab === 'catalog' && (
-                <>
-                  <input
-                    type="text"
-                    placeholder={t.mysteriesSearchPlaceholder}
+              <input
+                type="text"
+                placeholder={t.mysteriesSearchPlaceholder}
                     value={mysterySearch}
                     onChange={(e) => setMysterySearch(e.target.value)}
                     style={{
@@ -1923,16 +2158,15 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
                       })
                     )}
                   </div>
-                </>
-              )}
-
-              {mysteriesTab === 'visuals' && musicSource === 'none' && !musicFeatures.active && (
-                <OptionRow
-                  label={t.instrument}
-                  options={ALL_INSTRUMENTS}
-                  value={state.instrument}
-                  onChange={(instrument) => setState((p) => ({ ...p, instrument }))}
-                />
+              {musicSource === 'none' && !musicFeatures.active && (
+                <div style={{ borderTop: '1px solid rgba(255,255,255,0.08)', paddingTop: 8 }}>
+                  <OptionRow
+                    label={t.instrument}
+                    options={ALL_INSTRUMENTS}
+                    value={state.instrument}
+                    onChange={(instrument) => setState((p) => ({ ...p, instrument }))}
+                  />
+                </div>
               )}
             </div>
           )}
@@ -1991,62 +2225,7 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
                       }))
                     }
                   />
-                </>
-              )}
-            </>
-          )}
-
-          {/* SHARED VISUAL OPTIONS (shown in Freqs, Music, or Mysteries -> Visuals tab) */}
-          {(state.mode !== 'mysteries' || mysteriesTab === 'visuals') && (
-            <div style={{ borderTop: '1px solid rgba(255,255,255,0.1)', paddingTop: 10 }}>
-              <OptionRow
-                label={t.grains}
-                options={ALL_GRAINS}
-                value={state.grains}
-                onChange={(grains) => setState((p) => ({ ...p, grains }))}
-              />
-              <div style={{ height: 8 }} />
-              <OptionRow
-                label={t.mirror}
-                options={ALL_MIRRORS}
-                value={state.mirror}
-                onChange={(mirror) => setState((p) => ({ ...p, mirror }))}
-              />
-              <div style={{ height: 8 }} />
-              <OptionRow
-                label={t.orbit}
-                options={ALL_ORBITS}
-                value={state.orbit}
-                onChange={(orbit) => setState((p) => ({ ...p, orbit }))}
-              />
-              <div style={{ height: 8 }} />
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                <span style={{ fontSize: 12, color: 'rgba(255,255,255,0.55)', width: 76 }}>
-                  {t.qualityLabel}
-                </span>
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, flex: 1 }}>
-                  {(
-                    [
-                      { id: 'auto', label: state.quality === 'auto' ? `Auto (${effectiveQuality})` : t.qualityAuto },
-                      { id: 'low', label: 'Low' },
-                      { id: 'medium', label: 'Med 32³' },
-                      { id: 'high', label: 'High 48³' },
-                    ] as { id: QualityPreset; label: string }[]
-                  ).map((qOpt) => (
-                    <button
-                      key={qOpt.id}
-                      className={`option-chip ${state.quality === qOpt.id ? 'active' : ''}`}
-                      onClick={() => setState((p) => ({ ...p, quality: qOpt.id }))}
-                    >
-                      {qOpt.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-              {state.mode !== 'music' && musicSource === 'none' && !musicFeatures.active && (
-                <>
-                  <div style={{ height: 8 }} />
-                  <div style={{ display: 'flex', gap: 8 }}>
+                  <div style={{ display: 'flex', gap: 8, marginTop: 4 }}>
                     <button
                       className={`option-chip ${state.reverb ? 'active' : ''}`}
                       onClick={() => setState((p) => ({ ...p, reverb: !p.reverb }))}
@@ -2062,7 +2241,7 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
                   </div>
                 </>
               )}
-            </div>
+            </>
           )}
         </div>
       )}
@@ -2148,7 +2327,6 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
                 if (state.mode === 'music' || musicSource !== 'none' || musicFeatures.active) {
                   setCameFromMusic(true);
                 }
-                setMysteriesTab('catalog');
                 setState((p) => ({ ...p, mode: 'mysteries' }));
                 setOpenDrawer('options');
               }}
@@ -2157,12 +2335,75 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
               <Pyramid size={13} /> {t.browseMonumentsBtn}
             </button>
           </div>
+        </div>
+      )}
 
+      {/* DEDICATED UNIFIED VISUALS & 3D PHYSICS DRAWER (consistent across Freqs / Mysteries / Music) */}
+      {openDrawer === 'visuals' && (
+        <div
+          className="glass-panel"
+          style={{
+            position: 'fixed',
+            bottom: 68,
+            right: 24,
+            zIndex: 40,
+            padding: 14,
+            width: 'min(350px, calc(100vw - 48px))',
+            maxHeight: '72vh',
+            overflowY: 'auto',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 10,
+          }}
+        >
+          <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.52)', letterSpacing: '0.08em', textTransform: 'uppercase' }}>
+            {t.visualsPanelTitle}
+          </div>
+          <OptionRow
+            label={t.grains}
+            options={ALL_GRAINS}
+            value={state.grains}
+            onChange={(grains) => setState((p) => ({ ...p, grains }))}
+          />
+          <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10 }}>
+            <span style={{ fontSize: 12, color: 'rgba(255,255,255,0.5)', width: 76, paddingTop: 4 }}>
+              {t.qualityLabel}
+            </span>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, flex: 1 }}>
+              {(
+                [
+                  { id: 'auto', label: state.quality === 'auto' ? `Auto (${effectiveQuality})` : t.qualityAuto },
+                  { id: 'low', label: 'Low' },
+                  { id: 'medium', label: 'Med 32³' },
+                  { id: 'high', label: 'High 48³' },
+                ] as { id: QualityPreset; label: string }[]
+              ).map((qOpt) => (
+                <button
+                  key={qOpt.id}
+                  className={`option-chip ${state.quality === qOpt.id ? 'active' : ''}`}
+                  onClick={() => setState((p) => ({ ...p, quality: qOpt.id }))}
+                >
+                  {qOpt.label}
+                </button>
+              ))}
+            </div>
+          </div>
+          <OptionRow
+            label={t.mirror}
+            options={ALL_MIRRORS}
+            value={state.mirror}
+            onChange={(mirror) => setState((p) => ({ ...p, mirror }))}
+          />
+          <OptionRow
+            label={t.orbit}
+            options={ALL_ORBITS}
+            value={state.orbit}
+            onChange={(orbit) => setState((p) => ({ ...p, orbit }))}
+          />
           <div
             style={{
               borderTop: '1px solid rgba(255,255,255,0.1)',
               paddingTop: 8,
-              marginTop: 4,
               display: 'flex',
               flexDirection: 'column',
               gap: 6,
@@ -2385,6 +2626,15 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
         </button>
 
         <button
+          className={`pill-btn ${openDrawer === 'visuals' ? 'active' : ''}`}
+          onClick={() => setOpenDrawer((d) => (d === 'visuals' ? 'none' : 'visuals'))}
+          title={t.visualsBtnTooltip}
+          aria-label={t.visualsBtnTooltip}
+        >
+          <SlidersHorizontal size={16} />
+        </button>
+
+        <button
           className="pill-btn"
           onClick={cycleAngle}
           title={angleLabels[state.angle]}
@@ -2453,54 +2703,6 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
           <Share2 size={16} />
         </button>
       </div>
-
-      {/* MINIMAL BAND ISOLATION BAR (only visible when in 4 Orbs mode and no bottom-right drawer is open) */}
-      {state.chordLayout === 'grid' &&
-        openDrawer === 'none' && (
-          <div
-            className={`glass-panel ${uiVisibleClass}`}
-            style={{
-              position: 'fixed',
-              bottom: musicSource !== 'none' && !showKeyboardDock ? 116 : 66,
-              right: 24,
-              zIndex: 29,
-              padding: '5px 8px',
-              display: 'flex',
-              alignItems: 'center',
-              gap: 4,
-              flexWrap: 'wrap',
-              maxWidth: 'calc(100vw - 48px)',
-            }}
-          >
-            {(
-              isMusicPlayingNow || musicSource !== 'none'
-                ? [
-                    { id: 'all' as const, label: t.gridAllBands },
-                    { id: 0 as const, label: t.gridSubOnly },
-                    { id: 1 as const, label: t.gridMelOnly },
-                    { id: 2 as const, label: t.gridHarmOnly },
-                    { id: 3 as const, label: t.gridHighOnly },
-                  ]
-                : [
-                    { id: 'all' as const, label: t.gridAllBands },
-                    { id: 0 as const, label: `${t.gridNoteLabel} 1` },
-                    { id: 1 as const, label: `${t.gridNoteLabel} 2` },
-                    { id: 2 as const, label: `${t.gridNoteLabel} 3` },
-                    { id: 3 as const, label: `${t.gridNoteLabel} 4` },
-                  ]
-            ).map((band) => (
-              <button
-                key={String(band.id)}
-                type="button"
-                className={`option-chip ${state.gridFocusBand === band.id ? 'active' : ''}`}
-                onClick={() => setState((p) => ({ ...p, gridFocusBand: band.id }))}
-                style={{ fontSize: 10, padding: '3px 7px' }}
-              >
-                {band.label}
-              </button>
-            ))}
-          </div>
-        )}
 
       {/* BOTTOM-RIGHT COLOR PICKER POPOVER */}
       {openDrawer === 'color' && (

@@ -73,18 +73,21 @@ const VEL_FRAG = /* glsl */ `
     vec3 rnd = hash33(p * 17.3 + vec3(vUv * 39.1, fract(uTime) * 19.7)) * 2.0 - 1.0;
     if (isFlatPlate) rnd.y = 0.0;
 
-    float offRes = (isFlatPlate && uPlateWaveActive < 0.5) ? (1.0 - uChladniResonance) * 0.85 : 0.0;
-    float kineticAmp = uAudioActive * (0.10 + offRes + uBeatPulse * 3.4 + uHighEnergy * 2.15 + uMidEnergy * 1.15 + uSubEnergy * 1.05);
+    float offRes = (isFlatPlate && uPlateWaveActive < 0.5) ? (1.0 - uChladniResonance) * 0.72 : 0.0;
+    float kineticAmp = uAudioActive * (0.08 + offRes + uBeatPulse * 3.1 + uHighEnergy * 1.9 + uMidEnergy * 1.1 + uSubEnergy * 0.95);
     float radialRipple = 0.0;
     vec2 radialDir = vec2(0.0);
     if (isFlatPlate) {
       float rr = length(p.xz) + 0.0001;
       radialDir = p.xz / rr;
-      radialRipple = sin(rr * 13.0 - uTime * 8.5) * (uBeatPulse * 1.05 + uSubEnergy * 0.65 + uMidEnergy * 0.35) * uAudioActive;
+      // Traveling wavefront propagating outward from the center transducer (r = 0)
+      float frontPhase = rr * 14.0 - uTime * 9.5;
+      float travelFront = pow(0.5 + 0.5 * sin(frontPhase), 2.0) * exp(-rr * 0.75);
+      radialRipple = travelFront * (uBeatPulse * 1.35 + uSubEnergy * 0.90 + uMidEnergy * 0.55) * uAudioActive;
     }
-    vec3 fScatter = rnd * kineticAmp * (isFlatPlate ? (0.10 + antinode * 0.44 + offRes * 0.28) : (0.045 + antinode * 0.34));
+    vec3 fScatter = rnd * kineticAmp * (isFlatPlate ? (0.03 + antinode * 0.48 + offRes * 0.26) : (0.04 + antinode * 0.34));
     if (isFlatPlate) {
-      fScatter.xz += radialDir * radialRipple;
+      fScatter.xz += radialDir * radialRipple * (0.35 + antinode * 0.85);
     }
 
     // Time-independent exponential damping so 120Hz/144Hz/240Hz GPUs converge just as fast as 60Hz
@@ -222,6 +225,7 @@ export class ParticleSimFbo {
       uChladniResonance: sharedUniforms.uChladniResonance,
       uPlateWaveTex: sharedUniforms.uPlateWaveTex,
       uPlateWaveActive: sharedUniforms.uPlateWaveActive,
+      uPlateMedium: sharedUniforms.uPlateMedium,
     });
 
     this.velMat = new THREE.ShaderMaterial({

@@ -1,5 +1,6 @@
 export interface MysterySourceEntry {
   citation: string;
+  url?: string;
   titleIt: string;
   titleEn: string;
   findingIt: string;
@@ -11,6 +12,7 @@ export interface MysterySourceEntry {
 export const MYSTERY_SOURCES: Record<string, MysterySourceEntry> = {
   'kings-chamber': {
     citation: 'Tom Danley (1996); John Stuart Reid — Giza Acoustics Surveys',
+    url: 'https://scholar.google.com/scholar?q=Tom+Danley+King+Chamber+Giza+acoustics+117+Hz',
     titleIt: 'Risonanza acustica nella Camera del Re (Cheope)',
     titleEn: "King's Chamber Granite Acoustic Resonance (Khufu)",
     findingIt:
@@ -24,6 +26,7 @@ export const MYSTERY_SOURCES: Record<string, MysterySourceEntry> = {
   },
   'studio-malanga-khafre': {
     citation: 'Filippo Biondi & Corrado Malanga — SAR Doppler Tomography (2022–2025)',
+    url: 'https://arxiv.org/abs/2208.00811',
     titleIt: 'Tomografia Doppler SAR sotto la Piramide di Chefren',
     titleEn: 'Synthetic Aperture Radar Doppler Tomography beneath Khafre',
     findingIt:
@@ -37,6 +40,7 @@ export const MYSTERY_SOURCES: Record<string, MysterySourceEntry> = {
   },
   'malanga-spirals': {
     citation: 'Filippo Biondi & Corrado Malanga — SAR Subterranean Micro-vibrations',
+    url: 'https://arxiv.org/abs/2208.00811',
     titleIt: 'Micro-vibrazioni sismiche a bassa frequenza nei pozzi sotto Chefren',
     titleEn: 'Low-Frequency Micro-Vibrations in Khafre Subterranean Shafts',
     findingIt:
@@ -50,6 +54,7 @@ export const MYSTERY_SOURCES: Record<string, MysterySourceEntry> = {
   },
   'laser-vibrometry-sphere': {
     citation: 'Chladni (1787); Scanning Laser Doppler Vibrometry (SLDV) Literature',
+    url: 'https://en.wikipedia.org/wiki/Chladni_figures',
     titleIt: 'Vibrometria Laser su Membrane e Gusci Oscillanti',
     titleEn: 'Laser Doppler Vibrometry on Oscillating Membranes & Shells',
     findingIt:
@@ -63,6 +68,7 @@ export const MYSTERY_SOURCES: Record<string, MysterySourceEntry> = {
   },
   'giza-complex': {
     citation: 'Petrie (1883); Lehner — Giza Plateau Architectural Survey',
+    url: 'https://scholar.google.com/scholar?q=Giza+pyramid+granite+chamber+acoustics',
     titleIt: 'Geometria comparata dell’Altopiano di Giza (3 Piramidi)',
     titleEn: 'Giza Plateau Architectural Layout (Khufu, Khafre, Menkaure)',
     findingIt:
@@ -76,6 +82,7 @@ export const MYSTERY_SOURCES: Record<string, MysterySourceEntry> = {
   },
   'bent-pyramid': {
     citation: 'Perring & Vyse; Ahmed Fakhry (1959) — Dahshur Architectural Surveys',
+    url: 'https://scholar.google.com/scholar?q=Bent+Pyramid+Dahshur+internal+acoustics',
     titleIt: 'Architettura a doppia pendenza della Piramide Romboidale (Snefru)',
     titleEn: 'Double-Slope Architecture of Sneferu’s Bent Pyramid',
     findingIt:
@@ -89,6 +96,7 @@ export const MYSTERY_SOURCES: Record<string, MysterySourceEntry> = {
   },
   'red-pyramid': {
     citation: 'Field Acoustic Recordings, Dahshur; Maragioglio & Rinaldi (1964)',
+    url: 'https://scholar.google.com/scholar?q=Red+Pyramid+Dahshur+corbelled+chambers+acoustics',
     titleIt: 'Riverbero e risonanze gravi nella Piramide Rossa di Dahshur',
     titleEn: 'Reverberation & Low-Frequency Behavior in the Red Pyramid',
     findingIt:
@@ -102,6 +110,7 @@ export const MYSTERY_SOURCES: Record<string, MysterySourceEntry> = {
   },
   'djoser-saqqara': {
     citation: 'Lauer (1936–1962) — Step Pyramid of Djoser Complex, Saqqara',
+    url: 'https://scholar.google.com/scholar?q=Step+Pyramid+Djoser+Saqqara+subterranean+shafts',
     titleIt: 'Piramide a Gradoni di Djoser e Pozzo Centrale da 28 m',
     titleEn: 'Step Pyramid of Djoser & 28 m Granite Burial Shaft',
     findingIt:
@@ -115,6 +124,7 @@ export const MYSTERY_SOURCES: Record<string, MysterySourceEntry> = {
   },
   'gobekli-tepe': {
     citation: 'Paolo Debertolis, Heikki Savolainen & SB Research Group (2013–2017)',
+    url: 'https://scholar.google.com/scholar?q=Archaeoacoustic+Analysis+Enclosure+D+Gobekli+Tepe+Debertolis',
     titleIt: 'Indagini archeoacustiche nel Recinto D di Göbekli Tepe',
     titleEn: 'Archaeoacoustic Surveys inside Göbekli Tepe Enclosure D',
     findingIt:
@@ -128,6 +138,7 @@ export const MYSTERY_SOURCES: Record<string, MysterySourceEntry> = {
   },
   newgrange: {
     citation: 'R. G. Jahn, P. Devereux & M. Ibison (1994/1996) — JASA / PEAR Princeton',
+    url: 'https://doi.org/10.1121/1.414642',
     titleIt: 'Onda stazionaria a ~110 Hz nella camera di Newgrange',
     titleEn: 'Acoustic Standing-Wave Resonance (~110 Hz) at Newgrange',
     findingIt:
@@ -141,6 +152,7 @@ export const MYSTERY_SOURCES: Record<string, MysterySourceEntry> = {
   },
   hypogeum: {
     citation: 'P. Devereux, R. Jahn, I. Watson — Ħal Saflieni Oracle Chamber Tests',
+    url: 'https://doi.org/10.15640/jaa.v3n1a4',
     titleIt: 'Doppia risonanza (70 Hz e 110–114 Hz) nell’Ipogeo di Malta',
     titleEn: 'Double Acoustic Resonance (70 Hz & 110–114 Hz) at Ħal Saflieni',
     findingIt:
@@ -154,6 +166,7 @@ export const MYSTERY_SOURCES: Record<string, MysterySourceEntry> = {
   },
   'hypogeum-low': {
     citation: 'Ħal Saflieni Archaeoacoustics Surveys — Low Sub Peak (~70 Hz)',
+    url: 'https://doi.org/10.15640/jaa.v3n1a4',
     titleIt: 'Picco sub-grave (~70 Hz) nell’Ipogeo di Ħal Saflieni',
     titleEn: 'Low Sub-Bass Peak (~70 Hz) inside Ħal Saflieni Hypogeum',
     findingIt:
@@ -167,6 +180,7 @@ export const MYSTERY_SOURCES: Record<string, MysterySourceEntry> = {
   },
   stonehenge: {
     citation: 'Prof. Trevor Cox, University of Salford (2020) — Applied Acoustics',
+    url: 'https://doi.org/10.1016/j.jas.2020.105218',
     titleIt: 'Modello acustico 1:12 al laser di Stonehenge',
     titleEn: '1:12 Laser-Scanned Scale Acoustic Model of Stonehenge',
     findingIt:
@@ -180,6 +194,7 @@ export const MYSTERY_SOURCES: Record<string, MysterySourceEntry> = {
   },
   'chichen-itza': {
     citation: 'David Lubman (JASA 1998); Nico F. Declercq et al. (JASA 2004)',
+    url: 'https://doi.org/10.1121/1.1764833',
     titleIt: 'Diffrazione di Bragg e chirp acustico sui gradini di Kukulcán',
     titleEn: 'Bragg Diffraction Chirp Echo on El Castillo Staircase',
     findingIt:
@@ -193,6 +208,7 @@ export const MYSTERY_SOURCES: Record<string, MysterySourceEntry> = {
   },
   pantheon: {
     citation: 'Architectural Acoustics Surveys — Pantheon Rotunda, Rome',
+    url: 'https://doi.org/10.3390/rel13010075',
     titleIt: 'Riverbero monumentale (RT60 3–5+ s) nella Rotonda del Pantheon',
     titleEn: 'Monumental Reverberation (RT60 3–5+ s) inside Rome’s Pantheon',
     findingIt:
@@ -206,6 +222,7 @@ export const MYSTERY_SOURCES: Record<string, MysterySourceEntry> = {
   },
   dmt: {
     citation: 'FTIR / Indole Vibrational Spectroscopy — Band 743 cm⁻¹',
+    url: 'https://pubchem.ncbi.nlm.nih.gov/#query=N%2CN-Dimethyltryptamine',
     titleIt: 'Spettroscopia Infrarossa (IR) — N,N-Dimetiltriptamina',
     titleEn: 'Infrared Spectroscopy (FTIR) — N,N-Dimethyltryptamine',
     findingIt:
@@ -219,6 +236,7 @@ export const MYSTERY_SOURCES: Record<string, MysterySourceEntry> = {
   },
   lsd: {
     citation: 'MDPI / Forensic FTIR Spectroscopy — Amide I C=O Band ~1650 cm⁻¹',
+    url: 'https://pubchem.ncbi.nlm.nih.gov/#query=Lysergic%20acid%20diethylamide',
     titleIt: 'Spettroscopia IR — Dietilammide dell’Acido Lisergico',
     titleEn: 'IR Spectroscopy — Lysergic Acid Diethylamide',
     findingIt:
@@ -232,6 +250,7 @@ export const MYSTERY_SOURCES: Record<string, MysterySourceEntry> = {
   },
   psilocybin: {
     citation: 'FTIR Phosphate Ester Reference Spectra — Band ~1060 cm⁻¹',
+    url: 'https://pubchem.ncbi.nlm.nih.gov/#query=Psilocybin',
     titleIt: 'Spettroscopia IR — Psilocibina (Estere Fosfato)',
     titleEn: 'IR Spectroscopy — Psilocybin Phosphate Ester Stretch',
     findingIt:
@@ -245,6 +264,7 @@ export const MYSTERY_SOURCES: Record<string, MysterySourceEntry> = {
   },
   mescaline: {
     citation: 'IR Trimethoxyphenethylamine Spectra — Band ~1180 cm⁻¹',
+    url: 'https://pubchem.ncbi.nlm.nih.gov/#query=Mescaline',
     titleIt: 'Spettroscopia IR — Mescalina (Legami Eterei C–O–C)',
     titleEn: 'IR Spectroscopy — Mescaline Trimethoxy C–O–C Stretch',
     findingIt:
@@ -258,6 +278,7 @@ export const MYSTERY_SOURCES: Record<string, MysterySourceEntry> = {
   },
   ketamine: {
     citation: 'NIH / Forensic FTIR Reference Spectra — Cyclohexanone ~1730 cm⁻¹',
+    url: 'https://pubchem.ncbi.nlm.nih.gov/#query=Ketamine',
     titleIt: 'Spettroscopia IR — Ketamina (Carbonile Cicloesanone)',
     titleEn: 'IR Spectroscopy — Ketamine Cyclohexanone C=O Band',
     findingIt:
@@ -271,6 +292,7 @@ export const MYSTERY_SOURCES: Record<string, MysterySourceEntry> = {
   },
   anandamide: {
     citation: 'Lipid / Endocannabinoid FTIR Spectroscopy — Band ~2925 cm⁻¹',
+    url: 'https://pubchem.ncbi.nlm.nih.gov/#query=Anandamide',
     titleIt: 'Spettroscopia FTIR — Anandamide (Catena Lipidica CH₂)',
     titleEn: 'FTIR Spectroscopy — Anandamide Aliphatic CH₂ Stretch',
     findingIt:
@@ -284,6 +306,7 @@ export const MYSTERY_SOURCES: Record<string, MysterySourceEntry> = {
   },
   serotonin: {
     citation: 'Raman / SERS Indole Neurotransmitter Spectra — ~1235 cm⁻¹',
+    url: 'https://pubchem.ncbi.nlm.nih.gov/#query=Serotonin',
     titleIt: 'Spettroscopia Raman — Serotonina (5-HT Indolo)',
     titleEn: 'Raman Spectroscopy — Serotonin Indole Ring Mode',
     findingIt:
@@ -297,6 +320,7 @@ export const MYSTERY_SOURCES: Record<string, MysterySourceEntry> = {
   },
   dopamine: {
     citation: 'NIH / PubMed Raman Spectroscopy of Catecholamines — ~1274 cm⁻¹',
+    url: 'https://pubchem.ncbi.nlm.nih.gov/#query=Dopamine',
     titleIt: 'Spettroscopia Raman — Dopamina (Legame Fenolico C–O)',
     titleEn: 'Raman Spectroscopy — Dopamine Phenolic C–O Stretch',
     findingIt:
@@ -310,6 +334,7 @@ export const MYSTERY_SOURCES: Record<string, MysterySourceEntry> = {
   },
   melatonin: {
     citation: 'Methoxy-Indole Raman Reference Spectra — ~1380 cm⁻¹',
+    url: 'https://pubchem.ncbi.nlm.nih.gov/#query=Melatonin',
     titleIt: 'Spettroscopia Raman — Melatonina (Anello Metossi-Indolico)',
     titleEn: 'Raman Spectroscopy — Melatonin Methoxy-Indole Band',
     findingIt:
@@ -323,6 +348,7 @@ export const MYSTERY_SOURCES: Record<string, MysterySourceEntry> = {
   },
   caffeine: {
     citation: 'MDPI Raman Studies of Purine Alkaloids — ~556 cm⁻¹',
+    url: 'https://pubchem.ncbi.nlm.nih.gov/#query=Caffeine',
     titleIt: 'Spettroscopia Raman — Caffeina (Respirazione Anello Purinico)',
     titleEn: 'Raman Spectroscopy — Caffeine Purine Ring Breathing',
     findingIt:
@@ -336,6 +362,7 @@ export const MYSTERY_SOURCES: Record<string, MysterySourceEntry> = {
   },
   adrenaline: {
     citation: 'Catecholamine Raman Spectroscopy — Band ~1480 cm⁻¹',
+    url: 'https://pubchem.ncbi.nlm.nih.gov/#query=Epinephrine',
     titleIt: 'Spettroscopia Raman — Adrenalina (Anello Catecolico C=C)',
     titleEn: 'Raman Spectroscopy — Epinephrine Catechol C=C Stretch',
     findingIt:
@@ -349,6 +376,7 @@ export const MYSTERY_SOURCES: Record<string, MysterySourceEntry> = {
   },
   gaba: {
     citation: 'Amino Acid Raman Spectroscopy — CH₂ Scissoring ~1450 cm⁻¹',
+    url: 'https://pubchem.ncbi.nlm.nih.gov/#query=Gamma-Aminobutyric%20acid',
     titleIt: 'Spettroscopia Raman — GABA (Deformazione CH₂)',
     titleEn: 'Raman Spectroscopy — GABA Aliphatic CH₂ Scissoring',
     findingIt:
@@ -362,6 +390,7 @@ export const MYSTERY_SOURCES: Record<string, MysterySourceEntry> = {
   },
   schumann: {
     citation: 'W. O. Schumann (1952); Balser & Wagner (1960, Nature)',
+    url: 'https://en.wikipedia.org/wiki/Schumann_resonances',
     titleIt: 'Risonanza elettromagnetica della cavità Terra–Ionosfera (~7.83 Hz)',
     titleEn: 'Earth–Ionosphere Electromagnetic Cavity Resonance (~7.83 Hz)',
     findingIt:
@@ -375,6 +404,7 @@ export const MYSTERY_SOURCES: Record<string, MysterySourceEntry> = {
   },
   'earth-day': {
     citation: 'Hans Cousto — The Cosmic Octave (Transposizione matematica 24h)',
+    url: 'https://scholar.google.com/scholar?q=Hans+Cousto+Earth+rotation+octave+194.18+Hz',
     titleIt: 'Periodo siderale/solare di rotazione terrestre (24h × 2²⁴)',
     titleEn: '24-Hour Earth Rotation Period Transposed 24 Octaves',
     findingIt:
@@ -388,6 +418,7 @@ export const MYSTERY_SOURCES: Record<string, MysterySourceEntry> = {
   },
   'earth-year': {
     citation: 'Hans Cousto — Year Orbit 365.242d × 2³² (136.10 Hz)',
+    url: 'https://scholar.google.com/scholar?q=Hans+Cousto+Earth+year+136.10+Hz+Om',
     titleIt: 'Periodo orbitale terrestre attorno al Sole scalato di 32 ottave',
     titleEn: 'Earth Orbital Year Transposed 32 Octaves (136.10 Hz)',
     findingIt:
@@ -401,6 +432,7 @@ export const MYSTERY_SOURCES: Record<string, MysterySourceEntry> = {
   },
   'cats-purr': {
     citation: 'Elizabeth von Muggenthaler (2001/2006) — Fauna Communications Bioacoustics',
+    url: 'https://scholar.google.com/scholar?q=domestic+cat+purr+frequency+25+50+Hz',
     titleIt: 'Bioacustica delle fusa feline (25–50 Hz)',
     titleEn: 'Feline Purr Bioacoustics (25–50 Hz Fundamental)',
     findingIt:
@@ -414,6 +446,7 @@ export const MYSTERY_SOURCES: Record<string, MysterySourceEntry> = {
   },
   'solfeggio-396': {
     citation: 'J. Puleo & L. Horowitz (1999) — Numerologia & Scala Solfeggio',
+    url: 'https://en.wikipedia.org/wiki/Solfeggio_frequencies',
     titleIt: 'Tradizione moderna della Scala Solfeggio (396 Hz)',
     titleEn: 'Modern Solfeggio Scale Tradition (396 Hz)',
     findingIt:
@@ -427,6 +460,7 @@ export const MYSTERY_SOURCES: Record<string, MysterySourceEntry> = {
   },
   'solfeggio-528': {
     citation: 'Solfeggio Tradition / Geometria Nodale a 528 Hz',
+    url: 'https://en.wikipedia.org/wiki/Solfeggio_frequencies',
     titleIt: 'Tradizione Solfeggio (528 Hz) su Piastra di Chladni',
     titleEn: 'Solfeggio Tradition (528 Hz) on Chladni Plate',
     findingIt:
@@ -440,6 +474,7 @@ export const MYSTERY_SOURCES: Record<string, MysterySourceEntry> = {
   },
   'verdi-a': {
     citation: 'Decreto Ministeriale Italiano (1884) & ISO 16 (1955 / 1975)',
+    url: 'https://en.wikipedia.org/wiki/Concert_pitch',
     titleIt: 'Diapason storico di Giuseppe Verdi (La4 = 432 Hz) vs ISO 440 Hz',
     titleEn: 'Verdi Tuning Standard (A4 = 432 Hz) vs ISO 16 (440 Hz)',
     findingIt:
@@ -453,6 +488,7 @@ export const MYSTERY_SOURCES: Record<string, MysterySourceEntry> = {
   },
   'mains-hum': {
     citation: 'EN 50160 / Standard Rete Elettrica Europea 50 Hz',
+    url: 'https://en.wikipedia.org/wiki/Mains_hum',
     titleIt: 'Ronzio della rete elettrica in corrente alternata (50 Hz)',
     titleEn: 'European Alternating-Current Mains Hum (50 Hz)',
     findingIt:
@@ -466,6 +502,7 @@ export const MYSTERY_SOURCES: Record<string, MysterySourceEntry> = {
   },
   'delta-wave': {
     citation: 'Hans Berger (1929); AASM Sleep Scoring EEG Standards (0.5–4 Hz)',
+    url: 'https://en.wikipedia.org/wiki/Neural_oscillation',
     titleIt: 'Banda elettroencefalografica Delta (0.5–4 Hz)',
     titleEn: 'Human EEG Delta Rhythm Band (0.5–4 Hz)',
     findingIt:
@@ -479,6 +516,7 @@ export const MYSTERY_SOURCES: Record<string, MysterySourceEntry> = {
   },
   'theta-wave': {
     citation: 'Neuroscience EEG Standards — Theta Rhythm (4–8 Hz)',
+    url: 'https://en.wikipedia.org/wiki/Neural_oscillation',
     titleIt: 'Banda elettroencefalografica Theta (4–8 Hz)',
     titleEn: 'Human EEG Theta Rhythm Band (4–8 Hz)',
     findingIt:
@@ -492,6 +530,7 @@ export const MYSTERY_SOURCES: Record<string, MysterySourceEntry> = {
   },
   'alpha-wave': {
     citation: 'Hans Berger (1929) — Berger Alpha Rhythm (8–12 Hz)',
+    url: 'https://en.wikipedia.org/wiki/Neural_oscillation',
     titleIt: 'Ritmo elettroencefalografico Alpha (~10 Hz)',
     titleEn: 'Berger Alpha EEG Rhythm (8–12 Hz)',
     findingIt:
@@ -505,6 +544,7 @@ export const MYSTERY_SOURCES: Record<string, MysterySourceEntry> = {
   },
   'beta-wave': {
     citation: 'Neuroscience EEG Standards — Beta Rhythm (13–30 Hz)',
+    url: 'https://en.wikipedia.org/wiki/Neural_oscillation',
     titleIt: 'Banda elettroencefalografica Beta (13–30 Hz)',
     titleEn: 'Human EEG Beta Rhythm Band (13–30 Hz)',
     findingIt:
@@ -518,6 +558,7 @@ export const MYSTERY_SOURCES: Record<string, MysterySourceEntry> = {
   },
   'gamma-wave': {
     citation: 'Llinás, Singer & Fries; MIT 40 Hz GENUS Research',
+    url: 'https://en.wikipedia.org/wiki/Neural_oscillation',
     titleIt: 'Sincronia neurale Gamma (40 Hz)',
     titleEn: '40 Hz Gamma Neural Oscillations',
     findingIt:
@@ -531,6 +572,7 @@ export const MYSTERY_SOURCES: Record<string, MysterySourceEntry> = {
   },
   'chavin-huantar': {
     citation: 'Dr. Miriam Kolar & John Rick — Stanford CCRMA Chavín Acoustic Project (2010–2017)',
+    url: 'https://ccrma.stanford.edu/groups/chavin/',
     titleIt: 'Risonanza di labirinto (272–340 Hz, +10–20 dB) a Chavín de Huántar',
     titleEn: 'Pututu Shell Resonance (272–340 Hz, +10–20 dB) inside Chavín Labyrinth',
     findingIt:
@@ -544,6 +586,7 @@ export const MYSTERY_SOURCES: Record<string, MysterySourceEntry> = {
   },
   epidaurus: {
     citation: 'N. F. Declercq & C. S. A. Dekeyser — J. Acoust. Soc. Am. 121 (2007)',
+    url: 'https://doi.org/10.1121/1.2709872',
     titleIt: 'Filtro acustico dei 55 gradoni in calcare (~500 Hz) al Teatro di Epidauro',
     titleEn: '500 Hz Acoustic Diffraction Filter at Ancient Epidaurus Theatre',
     findingIt:
@@ -557,6 +600,7 @@ export const MYSTERY_SOURCES: Record<string, MysterySourceEntry> = {
   },
   'hagia-sophia': {
     citation: 'Prof. B. V. Pentcheva & J. S. Abel — Stanford "Icons of Sound" Project',
+    url: 'https://hagiasophia.stanford.edu',
     titleIt: 'Grande Cupola e riverbero ~10–11 s a Santa Sofia (Istanbul)',
     titleEn: 'Icons of Sound: 10–11 s Reverberation under Hagia Sophia Dome',
     findingIt:
@@ -570,6 +614,7 @@ export const MYSTERY_SOURCES: Record<string, MysterySourceEntry> = {
   },
   'pisa-baptistery': {
     citation: 'Misure acustiche in-situ sul Battistero di San Giovanni (Pisa) — RT60 12–14 s',
+    url: 'https://scholar.google.com/scholar?q=Pisa+Baptistery+acoustics+reverberation+415+Hz',
     titleIt: 'Auto-accompagnamento polifonico e picco 400–430 Hz al Battistero di Pisa',
     titleEn: 'Extreme 12–14 s Decay & ~415 Hz Resonance in Pisa Baptistery',
     findingIt:
@@ -583,6 +628,7 @@ export const MYSTERY_SOURCES: Record<string, MysterySourceEntry> = {
   },
   'gol-gumbaz': {
     citation: 'Rilievi architettonici ed acustici sulla Galleria dei Sussurri — Gol Gumbaz (Bijapur)',
+    url: 'https://scholar.google.com/scholar?q=Gol+Gumbaz+whispering+gallery+acoustics',
     titleIt: 'Galleria dei Sussurri da 37 m e 10–12 echi distinti (~130 ms)',
     titleEn: '37 m Whispering Gallery & 10–12 Echo Train (~130 ms)',
     findingIt:

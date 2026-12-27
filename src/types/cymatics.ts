@@ -105,6 +105,8 @@ export type Language = 'it' | 'en';
 
 export type GridFocusBand = 'all' | 0 | 1 | 2 | 3;
 
+export type PlateMedium = 'metal' | 'fluid';
+
 export interface CymaticsState {
   language: Language;
   mode: PlayMode;
@@ -132,6 +134,7 @@ export interface CymaticsState {
   musicAnalysisMode: MusicAnalysisMode;
   musicSensitivity: number;
   particleColor: string;
+  plateMedium: PlateMedium;
 }
 
 export interface MusicFeatures {
@@ -220,4 +223,5 @@ export const DEFAULT_STATE: CymaticsState = {
   musicAnalysisMode: 'clean',
   musicSensitivity: 1.0,
   particleColor: '#ffffff',
+  plateMedium: 'metal',
 };

@@ -64,6 +64,22 @@ export class CymaticsAudioEngine {
   private smoothHigh = 0;
   private avgSub = 0.05;
   private beatPulse = 0;
+  // Adaptive per-band rolling AGC peak envelopes so soft classical/ambient & loud trap use full [0..1] range
+  private agcSubPeak = 0.35;
+  private agcMelPeak = 0.35;
+  private agcLowMidPeak = 0.35;
+  private agcHighMidPeak = 0.35;
+  private agcHighPeak = 0.30;
+
+  private resetAgc(): void {
+    this.agcSubPeak = 0.28;
+    this.agcMelPeak = 0.28;
+    this.agcLowMidPeak = 0.28;
+    this.agcHighMidPeak = 0.28;
+    this.agcHighPeak = 0.22;
+    this.avgSub = 0.05;
+    this.beatPulse = 0;
+  }
 
   public ensureContext(): AudioContext {
     if (this.ctx) {
@@ -649,6 +665,7 @@ export class CymaticsAudioEngine {
       this.objectUrl = null;
     }
     this.objectUrl = URL.createObjectURL(file);
+    this.resetAgc();
 
     if (!this.audioEl) {
       const el = new Audio();
@@ -680,6 +697,7 @@ export class CymaticsAudioEngine {
     }
     const ctx = this.ensureContext();
     this.stopDemo();
+    this.resetAgc();
 
     const demoGain = ctx.createGain();
     demoGain.gain.value = 0.85;
@@ -850,6 +868,7 @@ export class CymaticsAudioEngine {
     }
     const ctx = this.ensureContext();
     this.stopMic();
+    this.resetAgc();
 
     const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
     const src = ctx.createMediaStreamSource(stream);
@@ -1007,8 +1026,10 @@ export class CymaticsAudioEngine {
 
     const energyInRange = (
       minHz: number,
-      maxHz: number
-    ): { energy: number; rawLevel: number; peakHz: number; centroidHz: number } => {
+      maxHz: number,
+      prevPeak: number,
+      floorPeak: number
+    ): { energy: number; rawLevel: number; peakHz: number; centroidHz: number; nextPeak: number } => {
       const start = Math.max(1, Math.floor(minHz / binHz));
       const end = Math.min(this.freqBins.length - 2, Math.ceil(maxHz / binHz));
       let sum = 0;
@@ -1035,27 +1056,38 @@ export class CymaticsAudioEngine {
       const peakHz = (maxIdx + Math.max(-0.5, Math.min(0.5, delta))) * binHz;
       const centroidHz = sum > 0.001 ? weightedHz / sum : (minHz + maxHz) * 0.5;
       const meanBand = sum / count;
-      // Blend peak & mean so wide treble/mid bands match sub sensitivity cleanly without clipping high sensitivity
+      // Blend peak & mean, then normalize by rolling band AGC envelope so any mix dynamic range pops cleanly
       const rawLevel = Math.min(1, maxVal * 0.62 + Math.min(1, meanBand * 2.4) * 0.38);
+      const nextPeak =
+        rawLevel > prevPeak
+          ? prevPeak * 0.72 + rawLevel * 0.28
+          : Math.max(floorPeak, prevPeak * 0.9965 + rawLevel * 0.0035);
+      const normLevel = Math.min(1, rawLevel / Math.max(floorPeak, nextPeak));
       const shaped =
-        rawLevel > 0.002
-          ? Math.min(1, Math.pow(rawLevel, 1.35 / Math.max(0.45, sens)) * (0.65 + 0.35 * sens))
+        rawLevel > 0.008
+          ? Math.min(1, Math.pow(normLevel, 1.2 / Math.max(0.45, sens)) * (0.68 + 0.32 * sens))
           : 0;
       return {
         energy: shaped,
         rawLevel,
         peakHz,
         centroidHz,
+        nextPeak,
       };
     };
 
-    const sub = energyInRange(28, 125);
-    const melBand = energyInRange(140, 1250);
-    const lowMid = energyInRange(125, 520);
-    const highMid = energyInRange(520, 1800);
-    const high = energyInRange(1800, 9500);
+    const sub = energyInRange(28, 125, this.agcSubPeak, 0.16);
+    const melBand = energyInRange(140, 1250, this.agcMelPeak, 0.18);
+    const lowMid = energyInRange(125, 520, this.agcLowMidPeak, 0.18);
+    const highMid = energyInRange(520, 1800, this.agcHighMidPeak, 0.18);
+    const high = energyInRange(1800, 9500, this.agcHighPeak, 0.14);
+    this.agcSubPeak = sub.nextPeak;
+    this.agcMelPeak = melBand.nextPeak;
+    this.agcLowMidPeak = lowMid.nextPeak;
+    this.agcHighMidPeak = highMid.nextPeak;
+    this.agcHighPeak = high.nextPeak;
 
-    const pitchRange = energyInRange(65, 1100);
+    const pitchRange = energyInRange(65, 1100, 0.45, 0.45);
     const startH = Math.max(1, Math.floor(190 / binHz));
     const endH = Math.min(this.freqBins.length - 2, Math.ceil(2200 / binHz));
     let secVal = 0;

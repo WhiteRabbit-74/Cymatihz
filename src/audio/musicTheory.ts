@@ -837,6 +837,9 @@ export function parseHashState(): Partial<CymaticsState> {
   const sens = Number(params.get('sens'));
   if (!Number.isNaN(sens) && sens >= 0.4 && sens <= 2.2) out.musicSensitivity = sens;
 
+  const plate = params.get('plate');
+  if (plate === 'metal' || plate === 'fluid') out.plateMedium = plate;
+
   return out;
 }
 
@@ -869,6 +872,9 @@ export function serializeStateToHash(state: CymaticsState): string {
   }
   if (state.particleColor && state.particleColor.toLowerCase() !== '#ffffff') {
     params.set('color', state.particleColor.replace(/^#/, '').toLowerCase());
+  }
+  if (state.plateMedium !== DEFAULT_STATE.plateMedium) {
+    params.set('plate', state.plateMedium);
   }
   return `#${params.toString()}`;
 }

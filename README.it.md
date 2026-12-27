@@ -15,7 +15,7 @@
 
 ![Preview Animata Cymatihz Orbs](docs/images/preview-morph.gif)
 
-*Simulatore WebGL2 da 15.000 a 110.000 particelle con solver fisico d'onda 3D FDTD (32³ / 48³) su GPU: frequenze pure, strumenti acustici, canzoni intere e architetture antiche.*
+*Intro interattiva magnetica a particelle Canvas 2D (0 ms di attesa all'avvio) e simulatore WebGL2 da 18.000 a 110.000 grani con solver d'onda 3D FDTD (32³ / 48³), modi fisici di Kirchhoff-Love e onde fluide di Bessel CymaScope: frequenze pure, strumenti acustici, canzoni intere e architetture antiche.*
 
 </div>
 
@@ -23,11 +23,15 @@
 
 ## Cos'è
 
-**Cymatihz Orbs** è un playground open-source di cimatica 3D nel browser, costruito con **React**, **TypeScript**, **Three.js (shader GLSL + solver FDTD WebGL2)** e **Web Audio API**.
+**Cymatihz Orbs** è un playground open-source di cimatica 3D e 2D nel browser, costruito con **React**, **TypeScript**, **Three.js (shader GLSL + solver FDTD / FBO WebGL2)** e **Web Audio API**.
 
-- **Onde Stazionarie, Solver FDTD & Simulatore Particellare FBO**: a audio spento i grani restano fermi sui nodi ($W(p) \approx 0$). Con audio, tasti o musica, un **simulatore WebGL2 Ping-Pong (`ParticleSimFbo`)** accoppiato al **solver 3D FDTD (`32³` o `48³`)** e al **Signed Distance Field (`.glb` SDF)** fa rimbalzare le onde su pareti, pilastri, pozzi e gradoni, mentre le piastre di **Bessel $J_n$** si espandono dal punto focale centrale.
-- **Acustica Reale per Monumento (`ConvolverNode`)**: ogni monumento carica una risposta all'impulso dedicata nell'audio engine (Cheope `~1.9 s`, Pantheon `4.2 s`, Piramide Rossa `2.72 s`, Stonehenge `~0.68 s`, `91` gradini di Kukulcán con chirp di Bragg, Hagia Sophia `6.5 s`, Battistero di Pisa `7.2 s`, `11` echi di Gol Gumbaz, gallerie di Chavín e filtro a `500 Hz` di Epidauro).
-- **Player Musicale Persistente tra le Schede**: carica un **MP3 / WAV / OGG / FLAC**, Demo o Microfono in `Music` e poi esplora liberamente `Mysteries` (Cheope, Chefren/Malanga, Göbekli Tepe, ecc.) — un **Mini-Player** in basso tiene viva la canzone dentro qualsiasi monumento scelto, con tasto rapido per tornare alle impostazioni `Music`.
+- **Intro Magnetica a Particelle (`IntroParticles.tsx`)**: si apre istantaneamente a 60 FPS su nero puro con polvere spaziale e scritta **`CYMATIHZ ORBS`** disegnata interamente da particelle senza cornici; passando col cursore si disperdono per poi ricomporsi magneticamente prima di avviare il motore 3D.
+- **Onde Stazionarie, Solver FDTD & Simulatore Particellare FBO**: a audio spento i grani restano fermi sui nodi ($W(p) \approx 0$). Con audio, tasti o musica, un **simulatore WebGL2 Ping-Pong (`ParticleSimFbo`)** accoppiato al **solver 3D FDTD (`32³` o `48³`)** e al **Signed Distance Field (`.glb` SDF)** propaga onde che rimbalzano su pareti, pilastri, pozzi e gradoni.
+- **Piastre Cimatiche Circolari & Quadrate (`chladniPhysics.ts` + `plateWave2d.ts`)**:
+  - **Alluminio (Kirchhoff)**: automodi esatti a bordo libero $R_{mn}(r)\cos(m\theta)$ (`Q = 38`) e modi D4 Rayleigh-Ritz per piastra quadrata, accoppiati in `Music` con un **Wave PDE 2D radiale `256×256`**.
+  - **Fluido (CymaScope)**: onde capillari/Faraday con funzioni di **Bessel $J_0 / J_m(kr)\cos(m\theta)$**, selezionabile in alto a destra sulla piastra circolare.
+- **Acustica Reale per Monumento (`ConvolverNode`)**: ogni monumento carica una risposta all'impulso dedicata (Cheope `~1.9 s`, Pantheon `4.2 s`, Piramide Rossa `2.72 s`, Stonehenge `~0.68 s`, `91` gradini di Kukulcán con chirp di Bragg, Hagia Sophia `6.5 s`, Battistero di Pisa `7.2 s`, `11` echi di Gol Gumbaz, gallerie di Chavín e filtro a `500 Hz` di Epidauro).
+- **Player Musicale Persistente tra le Schede**: carica un **MP3 / WAV / OGG / FLAC**, Demo o Microfono in `Music` e poi esplora liberamente `Mysteries` — un **Mini-Player** in basso tiene viva la canzone dentro qualsiasi monumento scelto.
 
 ---
 
@@ -40,8 +44,8 @@
       <br /><sub><b>Sphere (Orb)</b> · Nuvola 3D a onde stazionarie</sub>
     </td>
     <td width="50%" align="center">
-      <img src="docs/images/cymatics-plate.png" alt="Piastra Cimatica Circolare Bessel" />
-      <br /><sub><b>Piastra Cimatica Circolare</b> · Modi di Bessel Jₙ reattivi alla musica</sub>
+      <img src="docs/images/cymatics-plate.png" alt="Piastra Cimatica Circolare Kirchhoff e Musica" />
+      <br /><sub><b>Piastra Cimatica Circolare</b> · Alluminio (Kirchhoff) &amp; Fluido (CymaScope)</sub>
     </td>
   </tr>
   <tr>
@@ -71,7 +75,7 @@
     </td>
     <td width="50%" align="center">
       <img src="docs/images/fonti-sources.png" alt="Modal Fonti & Studi" />
-      <br /><sub><b>Modal Fonti &amp; Studi</b> · Tutte le 45 ricerche e note fisiche</sub>
+      <br /><sub><b>Modal Fonti &amp; Studi</b> · Tutte le 45 ricerche con link diretti <code>Fonte ↗</code></sub>
     </td>
   </tr>
 </table>
@@ -82,23 +86,24 @@
 
 ## Funzionalità Principali
 
-### 1. Canzone -> Orbs, Piastre & Monumenti (Audio Persistente)
-`src/audio/audioEngine.ts` estrae in tempo reale la musica con **Pitch Tracking YIN nel dominio del tempo (`50-950 Hz`)** e **Spectral Flux onset detector**:
+### 1. Estrazione Musicale Adattiva con AGC Multi-Banda (`audioEngine.ts`)
+`src/audio/audioEngine.ts` integra **Pitch Tracking YIN nel dominio del tempo (`50–950 Hz`)**, **Spectral Flux onset detector** e **normalizzazione dinamica AGC per banda** (`Sub`, `Melodia`, `Armonia`, `Alti`), così sia brani ambient/classici a basso volume sia mix moderni sfruttano l'intera escursione `[0..1]` in modo coerente con `Sensibilità`:
 - **Melodia / Pitch dominante** (aggancio YIN + picco parabolico)
 - **Armonia / Picco secondario**
-- **Sub-Bass & Kick detector** (`28-125 Hz`)
-- **Alti / Brillio** (`1.8-9.5 kHz`)
+- **Sub-Bass & Kick detector** (`28–125 Hz`)
+- **Alti / Brillio** (`1.8–9.5 kHz`)
 
-Puoi visualizzare **1 Orb Unito**, **4 Orbs Divisi** (Griglia 2×2 con isolamento per banda: `Tutti`, `Solo Bassi`, `Melodia`, `Armonia`, `Alti`), **Piastra Cimatica dall'Alto**, cambiare colore con il **Color Picker** in basso a destra, oppure entrare in **Mysteries** facendo risuonare il brano (anche con **A4 = 432 Hz** reale sull'MP3) dentro qualsiasi piramide o sito megalitico tramite il **Mini-Player** in basso.
+Passa tra **1 Orb Unito**, **4 Orbs Divisi** (Griglia 2×2 con filtri banda in alto a destra senza collisioni: `Tutti (4)`, `Solo Bassi`, `Melodia`, `Armonia`, `Alti`), **Piastra Cimatica Circolare (`Alluminio` o `Fluido`) / Quadrata**, registra video **WebM VP9 HD a 16 Mbps** (`Record`), oppure entra in **Mysteries** con il brano sempre attivo nel **Mini-Player** (anche con pitch shift reale **A4 = 432 Hz**).
 
 ### 2. Strumenti, Scale & Tasti (`Tasti & Morph`)
 - **9 Strumenti sintetizzati** (`pure` onda pura di default, `bowl`, `tanpura`, `handpan`, `bansuri`, `piano`, `koto`, `synth`, `pluck`): il timbro invia i rapporti armonici reali allo shader modificando Orb e Piastra.
-- **Switch IT / EN**, **A4 = 440 Hz / 432 Hz**, 10 scale, slider continuo, `Auto Sweep` (partenza pulita da `20 Hz`) e tasti suonabili (`A`-`K`).
+- **Switch IT / EN**, **A4 = 440 Hz / 432 Hz**, 10 scale, slider continuo, `Auto Sweep` (partenza da `20 Hz`) e tasti suonabili (`A`–`K`).
 
-### 3. Contenitori Puliti (`Forme`) vs Catalogo Unico (`Mysteries` · 45 Preset)
-- **Menu Forme in basso a destra**: solo forme base (`Sphere`, `Cube`, `Cylinder`, `Pyramid`, `Torus`, `Merkaba`, `Piastra Cerchio / Quadrata`) + caricamento **modello 3D `.glb / .gltf`** con SDF/voxelizzazione 3D automatica e tasto di rimozione.
-- **`Mysteries` (45 Preset)**: casa unica di tutti i monumenti antichi (`Cheope`, `Chefren · Studio di Malanga SAR`, `Piana di Giza`, `Romboidale`, `Rossa`, `Djoser`, `Göbekli Tepe`, `Newgrange`, `Ipogeo di Malta`, `Chavín de Huántar`, `Epidauro`, `Santa Sofia`, `Battistero di Pisa`, `Gol Gumbaz`, `Kukulcán`, `Pantheon`, `Stonehenge`), **12 Molecole da picchi spettroscopici reali IR/Raman ($\text{cm}^{-1}$ ÷ ottave)**, Fisica e Onde Cerebrali.
-- **Modal `Fonti` / `Sources` & `Admin`**: premi **`Fonti`** vicino alla lingua in alto a destra per aprire subito lo studio della voce attiva o tutte e 45 le fonti scientifiche, oppure **`Admin`** per preset JSON personalizzati e controllo **`Qualità Fisica 3D`**.
+### 3. Pannello Visuale Unificato, Forme & Catalogo `Mysteries` (45 Preset)
+- **Pannello `Visuale & Fisica 3D` unificato (in basso a destra)**: accessibile allo stesso modo in `Freqs`, `Mysteries` e `Music` per regolare **Grani** (`18k / 48k / 76k / 110k`), **Qualità Fisica 3D** (`Auto / Low / Med 32³ / High 48³`), **Specchio**, **Orbita**, **Inner Orb** e **Wireframe**.
+- **Menu Forme**: forme geometriche base (`Sphere`, `Cube`, `Cylinder`, `Pyramid`, `Torus`, `Merkaba`, `Piastra Cerchio / Quadrata`) + caricamento **modello 3D `.glb / .gltf`** con voxelizzazione/SDF 3D automatica.
+- **`Mysteries` (45 Preset)**: catalogazione completa di strutture archeoacustiche (`Cheope`, `Chefren · Studio di Malanga SAR`, `Piana di Giza`, `Romboidale`, `Rossa`, `Djoser`, `Göbekli Tepe`, `Newgrange`, `Ipogeo di Malta`, `Chavín de Huántar`, `Epidauro`, `Santa Sofia`, `Battistero di Pisa`, `Gol Gumbaz`, `Kukulcán`, `Pantheon`, `Stonehenge`), **12 Molecole da picchi reali IR/Raman ($\text{cm}^{-1}$ ÷ ottave)**, Fisica e Onde Cerebrali.
+- **Modal `Fonti` con link diretti, `Admin` & Scudo Aggiornamenti**: clicca **`Fonti`** per consultare gli studi e aprire direttamente **`Fonte ↗`**, usa **`Admin`** per preset JSON personalizzati, e ricevi un avviso discreto (scudo arancione in alto a destra) se su GitHub è uscita una versione più recente.
 
 ---
 
@@ -112,6 +117,41 @@ npm run dev
 ```
 
 Apri `http://localhost:5173/` nel browser.
+
+### Controlli
+| Azione | Controllo |
+| :--- | :--- |
+| Interagisci con l'Intro magnetica | Passa il mouse su `CYMATIHZ ORBS` · Clicca o premi `Invio` |
+| Ruota / Zooma vista 3D | Click e trascina · Rotella mouse / trackpad |
+| Piega frequenza continua | `Shift` + trascinamento orizzontale (in modalità `Freqs`) |
+| Carica canzone o modello 3D | Trascina `.mp3 / .wav / .glb` direttamente sulla finestra |
+| Regola Grani / Qualità FDTD / Specchio | Icona `Visuale & Fisica 3D` in basso a destra (in tutte le modalità) |
+| Suona le note della scala | Apri `Tasti & Morph` e usa i tasti `A`–`K` |
+
+---
+
+## Struttura del Progetto
+
+```text
+src/
+├── audio/
+│   ├── audioEngine.ts       # Synth Web Audio, YIN + Spectral Flux + AGC, Impulse Response monumenti
+│   ├── musicTheory.ts       # Accordatura 440/432 Hz, scale e catalogo 45 Mysteries
+│   └── mysterySources.ts    # Riferimenti scientifici, DOI/URL diretti e note fisiche dei 45 preset
+├── components/
+│   ├── IntroParticles.tsx   # Intro Canvas 2D con scritta magnetica a particelle e sfondo spaziale
+│   └── PlaygroundUI.tsx     # HUD minimal, stack contesto in alto a destra, pannello Visuale, Fonti & Update
+├── engine/
+│   ├── CymaticsCanvas.tsx   # Renderer Three.js, tier FPS auto, griglia 2x2 e Record WebM HD (16 Mbps)
+│   ├── chladniPhysics.ts    # Automodi circolari Kirchhoff R_{mn}(r) e quadrati Rayleigh-Ritz D4
+│   ├── plateWave2d.ts       # Solver GPU 2D Wave PDE radial-wave 256x256 per piastre musicali
+│   ├── particleSimFbo.ts    # Simulatore particellare Ping-Pong GPU WebGL2 (posizione + velocità)
+│   ├── waveFieldFdtd.ts     # Solver GPU 3D FDTD WebGL2 ping-pong (32³ / 48³)
+│   ├── cymaticsShaders.ts   # Shader GLSL onde stazionarie, fluido CymaScope Bessel e containment SDF
+│   └── meshSampler.ts       # Volumi parametrici, monumenti antichi e voxelizer/SDF per .glb
+├── i18n/translations.ts     # Dizionario completo IT / EN
+└── types/cymatics.ts        # Tipi TypeScript per stato, QualityPreset, PlateMedium e preset
+```
 
 ---
 

@@ -10,6 +10,7 @@ import {
   saveCustomMysteries,
   serializeStateToHash,
 } from './audio/musicTheory';
+import { IntroParticles } from './components/IntroParticles';
 import { PlaygroundUI } from './components/PlaygroundUI';
 import { CymaticsCanvas } from './engine/CymaticsCanvas';
 import {
@@ -99,6 +100,13 @@ export function App() {
   const [loadedGlbName, setLoadedGlbName] = useState<string | null>(null);
 
   const [isRecording, setIsRecording] = useState(false);
+  const [showIntro, setShowIntro] = useState(() => {
+    try {
+      return !window.location.hash.includes('mode=') && !window.location.search.includes('skipIntro=1');
+    } catch {
+      return true;
+    }
+  });
   const [statusToast, setStatusToast] = useState<string | null>(null);
   const [isSweeping, setIsSweeping] = useState(false);
   const [lastImpulseAt, setLastImpulseAt] = useState(0);
@@ -485,11 +493,19 @@ export function App() {
       const tracks = [...videoStream.getTracks(), ...(audioStream ? audioStream.getAudioTracks() : [])];
       const combined = new MediaStream(tracks);
 
-      const recorder = new MediaRecorder(combined, {
-        mimeType: MediaRecorder.isTypeSupported('video/webm;codecs=vp9')
-          ? 'video/webm;codecs=vp9'
-          : 'video/webm',
-      });
+      const mimeType = MediaRecorder.isTypeSupported('video/webm;codecs=vp9')
+        ? 'video/webm;codecs=vp9'
+        : 'video/webm';
+      let recorder: MediaRecorder;
+      try {
+        recorder = new MediaRecorder(combined, {
+          mimeType,
+          videoBitsPerSecond: 16_000_000,
+          audioBitsPerSecond: 256_000,
+        });
+      } catch {
+        recorder = new MediaRecorder(combined, { mimeType });
+      }
       const chunks: BlobPart[] = [];
       recorder.ondataavailable = (ev) => {
         if (ev.data.size > 0) chunks.push(ev.data);
@@ -617,18 +633,22 @@ export function App() {
       onDrop={handleDrop}
       style={{ position: 'fixed', inset: 0, background: '#000' }}
     >
-      <CymaticsCanvas
-        state={state}
-        audioEngine={audioEngine}
-        customGlbData={customGlbData}
-        isSweeping={isSweeping}
-        lastImpulseAt={lastImpulseAt}
-        onMusicFeatures={setMusicFeatures}
-        onPointerFreqChange={(f) => setState((p) => ({ ...p, freqHz: f }))}
-        onEffectiveQualityChange={setEffectiveQuality}
-        canvasRefOut={canvasRef}
-      />
-      <PlaygroundUI
+      {showIntro ? (
+        <IntroParticles lang={state.language} onEnter={() => setShowIntro(false)} />
+      ) : (
+        <>
+          <CymaticsCanvas
+            state={state}
+            audioEngine={audioEngine}
+            customGlbData={customGlbData}
+            isSweeping={isSweeping}
+            lastImpulseAt={lastImpulseAt}
+            onMusicFeatures={setMusicFeatures}
+            onPointerFreqChange={(f) => setState((p) => ({ ...p, freqHz: f }))}
+            onEffectiveQualityChange={setEffectiveQuality}
+            canvasRefOut={canvasRef}
+          />
+          <PlaygroundUI
         state={state}
         setState={setState}
         effectiveQuality={effectiveQuality}
@@ -670,6 +690,8 @@ export function App() {
         onRandomize={handleRandomize}
         onShare={handleShare}
       />
+        </>
+      )}
     </div>
   );
 }

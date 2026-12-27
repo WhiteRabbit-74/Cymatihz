@@ -26,9 +26,56 @@ const CYMATICS_UNIFORMS_GLSL = /* glsl */ `
   uniform float uChladniResonance;
   uniform sampler2D uPlateWaveTex;
   uniform float uPlateWaveActive;
+  uniform float uPlateMedium;
 `;
 
 const CYMATICS_MATH_GLSL = /* glsl */ `
+
+  // Bessel function of the first kind J_m(x) for circular Faraday liquid / CymaScope eigenmodes
+  float besselJ(float mFloat, float xRaw) {
+    float x = abs(xRaw);
+    float m = floor(clamp(mFloat, 0.0, 8.0) + 0.5);
+    if (x < 0.0005) return m < 0.5 ? 1.0 : 0.0;
+    if (x <= 8.5) {
+      float halfX = 0.5 * x;
+      float factM = 1.0;
+      for (int k = 1; k <= 8; k++) {
+        if (float(k) <= m + 0.1) factM *= float(k);
+      }
+      float term = pow(halfX, m) / factM;
+      float halfX2 = halfX * halfX;
+      float sum = 0.0;
+      for (int s = 0; s < 15; s++) {
+        sum += term;
+        float sf = float(s) + 1.0;
+        term = -term * halfX2 / (sf * (m + sf));
+      }
+      return sum;
+    }
+    float amp = sqrt(0.63661977236 / x);
+    float invX = 1.0 / x;
+    float invX2 = invX * invX;
+    float invX3 = invX2 * invX;
+    float chi0 = x - 0.78539816339;
+    float p0 = 1.0 - 0.0703125 * invX2;
+    float q0 = -0.125 * invX + 0.0732421875 * invX3;
+    float j0 = amp * (p0 * cos(chi0) - q0 * sin(chi0));
+    if (m < 0.5) return j0;
+    float chi1 = x - 2.35619449019;
+    float p1 = 1.0 + 0.1171875 * invX2;
+    float q1 = 0.375 * invX - 0.1025390625 * invX3;
+    float j1 = amp * (p1 * cos(chi1) - q1 * sin(chi1));
+    if (m < 1.5) return j1;
+    float jPrev = j0;
+    float jCurr = j1;
+    for (int k = 1; k < 8; k++) {
+      if (float(k) >= m - 0.1) break;
+      float jNext = (2.0 * float(k) * invX) * jCurr - jPrev;
+      jPrev = jCurr;
+      jCurr = jNext;
+    }
+    return jCurr;
+  }
 
   // Linearly interpolate exact Kirchhoff circular plate radial eigenmode R_{mn}(r) scaled to container rim (r <= 0.95)
   float sampleCircleModeRadial(float r, float modeIdx) {
@@ -543,10 +590,25 @@ const CYMATICS_MATH_GLSL = /* glsl */ `
       q = abs(q);
     }
 
-    // CHLADNI CIRCULAR CYMATICS PLATE (Exact Kirchhoff-Love free-edge eigenmodes: R_{mn}(r) * cos(m*theta))
+    // CHLADNI CIRCULAR CYMATICS PLATE:
+    //   uPlateMedium < 0.5 -> Aluminum / Steel Kirchhoff free-edge eigenmodes: R_{mn}(r) * cos(m*theta)
+    //   uPlateMedium >= 0.5 -> Fluid / CymaScope Faraday surface waves: concentric Bessel J_0 + symmetric petal J_m(k*r)*cos(m*theta)
     if (uShapeType == 7) {
       float r = length(q.xz);
       float theta = atan(q.z, q.x);
+      if (uPlateMedium > 0.5) {
+        float rn = clamp(r / 0.95, 0.0, 1.0);
+        float k0 = 4.6 + clamp(log2(max(f, 28.0) / 28.0), 0.0, 5.8) * 3.5;
+        float petals0 = 4.0 + 2.0 * floor(mod(floor(uChladniModeM.x + uFreqs.x * 0.015), 5.0));
+        float f1 = uFreqs.y > 20.0 ? uFreqs.y : f * 1.5;
+        float k1 = 4.6 + clamp(log2(max(f1, 28.0) / 28.0), 0.0, 5.8) * 3.2;
+        float petals1 = petals0 + 2.0;
+        float wMain = 0.58 * besselJ(0.0, k0 * rn)
+                    + 0.42 * besselJ(petals0, k0 * rn) * cos(petals0 * theta);
+        float wHarm = 0.50 * besselJ(0.0, k1 * rn)
+                    + 0.50 * besselJ(petals1, k1 * rn) * cos(petals1 * theta);
+        return mix(wMain, wMain * 0.68 + wHarm * 0.32, clamp(uWeights.y, 0.0, 0.65));
+      }
       float w = 0.0;
       w += uChladniModeWeight.x * sampleCircleModeRadial(r, uChladniModeIdx.x) * cos(uChladniModeM.x * theta);
       w += uChladniModeWeight.y * sampleCircleModeRadial(r, uChladniModeIdx.y) * cos(uChladniModeM.y * theta);
@@ -583,7 +645,7 @@ const CYMATICS_MATH_GLSL = /* glsl */ `
       float chladni =
         cos(k * q.x * uMetricScale.x) * cos((k * 0.65) * q.y * uMetricScale.y) * cos((k * 0.85) * q.z * uMetricScale.z) -
         cos((k * 0.65) * q.x * uMetricScale.x) * cos((k * 0.85) * q.y * uMetricScale.y) * cos(k * q.z * uMetricScale.z);
-      return radial * 0.55 + harm * 0.48 + chladni * 0.52;
+      return radial * 0.46 + harm * 0.64 + chladni * 0.48;
     }
 
     if (uShapeType == 5) {
@@ -695,14 +757,14 @@ const CYMATICS_MATH_GLSL = /* glsl */ `
       float waveU = samplePlateWaveRipple(q.xz);
       float edgeR = uShapeType == 7 ? length(q.xz) : max(abs(q.x), abs(q.z));
       float centerFade = smoothstep(0.02, 0.94, edgeR);
-      return analyticW * 0.84 + waveU * (0.14 + 0.14 * uBeatPulse) * (1.0 - 0.55 * centerFade);
+      return analyticW * 0.90 + waveU * (0.08 + 0.10 * uBeatPulse) * (1.0 - 0.55 * centerFade);
     }
 
     if (uShapeType != 7 && uShapeType != 8 && uWaveEnabled > 0.5 && uAudioActive > 0.05) {
       vec2 fdtd = sampleWaveAtlas(p);
-      // Couple real wall-reflected standing RMS energy + live acoustic traveling wave while audio plays on 3D containers
-      float fdtdNodal = (fdtd.y - 0.14) * 2.8 + fdtd.x * 0.18;
-      return mix(analyticW, analyticW * 0.65 + fdtdNodal * 0.55, 0.52 * uAudioActive);
+      // Couple real wall-reflected standing RMS energy while keeping sharp 3D spherical/monument nodal structure
+      float fdtdNodal = (fdtd.y - 0.14) * 2.4 + fdtd.x * 0.14;
+      return mix(analyticW, analyticW * 0.72 + fdtdNodal * 0.42, 0.36 * uAudioActive);
     }
     return analyticW;
   }
@@ -735,23 +797,20 @@ export const CYMATICS_VERTEX_SHADER = /* glsl */ `
 
       bool isFlatPlate = (uShapeType == 7 || uShapeType == 8);
       if (uAudioActive > 0.01) {
-        // Real-time audio-gated micro-vibration & beat scatter so Med/High react as vividly as Low
+        // Radial standing-wave agitation off antinodes (settled nodal sand stays sharp; no artificial orbital spin)
         float phase = dot(position, vec3(37.2, 51.7, 29.3)) + uTime * 21.0;
         float antinode = clamp(1.0 - nodalSharpness, 0.0, 1.0);
-        float liveKick = uBeatPulse * 0.022 + uSubEnergy * 0.011;
-        float liveTreble = uHighEnergy * 0.018 + uMidEnergy * 0.008;
-        float vibAmp = uAudioActive * (liveTreble + liveKick * (0.45 + antinode * 0.85));
+        float liveKick = uBeatPulse * 0.018 + uSubEnergy * 0.009;
+        float liveTreble = uHighEnergy * 0.012 + uMidEnergy * 0.006;
+        float vibAmp = uAudioActive * (liveTreble * antinode + liveKick * (0.18 + antinode * 0.95));
         if (isFlatPlate) {
           float rr = length(p.xz) + 0.0001;
           vec2 rad = p.xz / rr;
-          float ripple = sin(rr * 15.0 - uTime * 11.0) * uAudioActive * (uBeatPulse * 0.016 + uSubEnergy * 0.008);
-          vec2 tang = vec2(-rad.y, rad.x);
-          p.xz += rad * (sin(phase) * vibAmp + ripple) + tang * (cos(phase * 0.77) * vibAmp * 0.65);
+          float ripple = sin(rr * 16.0 - uTime * 11.5) * exp(-rr * 0.7) * uAudioActive * (uBeatPulse * 0.014 + uSubEnergy * 0.007);
+          p.xz += rad * (sin(phase) * vibAmp + ripple);
         } else {
           vec3 dir = normalize(p + vec3(0.0001));
           p += dir * (sin(phase) * vibAmp);
-          p.x += cos(phase * 0.71) * vibAmp * 0.55;
-          p.z += sin(phase * 0.83) * vibAmp * 0.55;
         }
         p = clampToContainer(p, uShapeType);
       }
@@ -799,8 +858,8 @@ export const CYMATICS_VERTEX_SHADER = /* glsl */ `
 
       float finalW = abs(combinedWave(p));
       float plateSharpScale = (uShapeType == 7 || uShapeType == 8)
-        ? (uPlateWaveActive > 0.5 ? 4.4 : mix(2.4, 6.2, uChladniResonance))
-        : 4.2;
+        ? (uPlateWaveActive > 0.5 ? 5.0 : mix(2.8, 6.8, uChladniResonance))
+        : (uShapeType == 0 ? 5.6 : 4.5);
       nodalSharpness = exp(-finalW * plateSharpScale);
 
       // Antinode vibration (real Chladni grain scatter off loud antinodes or between plate resonances)
@@ -820,8 +879,10 @@ export const CYMATICS_VERTEX_SHADER = /* glsl */ `
     }
 
     bool plateNow = (uShapeType == 7 || uShapeType == 8);
-    float extraGlow = aAccent * (0.28 + uSubEnergy * 0.55);
-    vIntensity = clamp((0.14 + nodalSharpness * 0.90 + extraGlow + uBeatPulse * 0.20) * (plateNow ? 1.24 : 1.0), 0.08, 1.35);
+    bool monumentNow = (uShapeType == 5 || uShapeType >= 9);
+    float extraGlow = aAccent * (monumentNow ? 0.42 + uSubEnergy * 0.55 : 0.28 + uSubEnergy * 0.55);
+    float sharpPow = pow(clamp(nodalSharpness, 0.0, 1.15), uShapeType == 0 ? 1.28 : 1.0);
+    vIntensity = clamp((0.09 + sharpPow * 1.05 + extraGlow + uBeatPulse * 0.22) * (plateNow ? 1.28 : monumentNow ? 1.15 : 1.05), 0.06, 1.45);
     vAccent = aAccent;
 
     vec4 mvPosition = modelViewMatrix * vec4(p, 1.0);

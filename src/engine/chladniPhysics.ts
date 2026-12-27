@@ -260,7 +260,7 @@ export function computeChladniModalState(
   shape: 'chladni_circle' | 'chladni_square',
   freqs: [number, number, number, number],
   weights: [number, number, number, number],
-  qFactor = 13.0
+  qFactor = 38.0
 ): ChladniModalState {
   const isCircle = shape === 'chladni_circle';
   const count = isCircle ? CIRCLE_MODES.length : SQUARE_MODES.length;
@@ -311,8 +311,8 @@ export function computeChladniModalState(
   const topScore = top4[0]?.score ?? 0.15;
   const resonance = Math.max(0.08, Math.min(1.0, topScore * 1.12));
 
-  // Normalize relative weights among the top 4 active eigenmodes (suppress tiny noise below 8%)
-  const rawW = top4.map((entry, idx) => (idx === 0 || entry.score > topScore * 0.16 ? entry.score : 0));
+  // Normalize relative weights among the top 4 active eigenmodes (suppress spurious mode bleed < 28%)
+  const rawW = top4.map((entry, idx) => (idx === 0 || entry.score > topScore * 0.28 ? entry.score : 0));
   const sumW = rawW.reduce((a, b) => a + b, 0) || 1;
 
   const modeIdx: [number, number, number, number] = [

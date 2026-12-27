@@ -15,7 +15,7 @@
 
 ![Cymatihz Orbs Live Morph Preview](docs/images/preview-morph.gif)
 
-*Real-time WebGL2 particle & 3D wave simulator (15k to 110k grains, FDTD 32³ / 48³ GPU wave solver) driven by pure tones, instruments, uploaded songs, and ancient architectural structures.*
+*Zero-freeze interactive Canvas 2D magnetic particle intro & WebGL2 GPU cymatics playground (18k to 110k grains, FDTD 32³ / 48³ 3D wave solver, exact Kirchhoff-Love plate modes & Bessel CymaScope fluid waves) driven by pure tones, instruments, uploaded songs, and ancient architectural structures.*
 
 </div>
 
@@ -23,11 +23,15 @@
 
 ## What it does
 
-**Cymatihz Orbs** is a browser-based 3D cymatics playground built with **React**, **TypeScript**, **Three.js (custom GLSL shaders + WebGL2 FDTD solver)**, and the **Web Audio API**.
+**Cymatihz Orbs** is a browser-based 3D & 2D cymatics playground built with **React**, **TypeScript**, **Three.js (custom GLSL shaders + WebGL2 FDTD / FBO compute)**, and the **Web Audio API**.
 
-- **Physical Standing Waves, FDTD & Particle Sim GPU Engine**: When silent, particles rest calmly on the exact standing-wave nodal surfaces ($W(p) \approx 0$). When audio, keys, or music play, a **WebGL2 Ping-Pong Particle Simulator (`ParticleSimFbo`)** coupled with a **3D Wave Equation FDTD solver (`32³` / `48³` voxel atlas)** and **3D Signed Distance Field (`.glb` SDF)** containment propagates pressure waves reflecting off walls, stone pillars, subterranean shafts, and stepped pyramids, alongside **Bessel $J_n$** circular Chladni modes expanding from the center focal hub.
+- **Magnetic Particle Intro & Zero-Lag Startup (`IntroParticles.tsx`)**: Launches instantly at 60 FPS with a borderless particle wordmark floating over deep space dust; moving the pointer scatters letters radially with curl interference and lets them snap magnetically back into shape before entering the 3D GPU simulator.
+- **Physical Standing Waves, FDTD & Particle Sim GPU Engine**: When silent, particles rest on exact standing-wave nodal surfaces ($W(p) \approx 0$). When audio, keys, or music play, a **WebGL2 Ping-Pong Particle Simulator (`ParticleSimFbo`)** coupled with a **3D Wave Equation FDTD solver (`32³` / `48³` voxel atlas)** and **3D Signed Distance Field (`.glb` SDF)** containment propagates pressure waves inside rooms, pillars, shafts, and stepped pyramids.
+- **Dual-Medium Circular & Square Chladni Plates (`chladniPhysics.ts` + `plateWave2d.ts`)**:
+  - **Aluminum (Kirchhoff)**: Precomputed free-edge Kirchhoff-Love circular eigenmodes $R_{mn}(r)\cos(m\theta)$ (`Q = 38` crisp modal separation) and D4 Rayleigh-Ritz square plate modes, coupled in Music mode with a **256×256 2D radial Wave PDE ripple solver**.
+  - **Fluid (CymaScope)**: Continuous polar Bessel $J_0 / J_m(kr)\cos(m\theta)$ capillary-gravity standing waves switchable live from the top-right context stack.
 - **Monument Room Acoustics (`ConvolverNode`)**: Switching structures dynamically loads a procedural acoustic Impulse Response tailored to each monument (Cheops `~1.9 s`, Pantheon `4.2 s`, Red Pyramid `2.72 s`, Stonehenge `~0.68 s`, Kukulcán `91`-step Bragg chirp, Hagia Sophia `6.5 s` / `~10.5 s` tail, Pisa Baptistery `7.2 s`, Gol Gumbaz `11` gallery echoes, Chavín cross-ducts, Epidaurus `500 Hz` diffraction filter).
-- **Persistent Music Player across Modes**: Load an **MP3 / WAV / OGG / FLAC**, Demo track, or live Microphone in `Music`, then freely browse `Mysteries` (Cheops, Khafre/Malanga, Göbekli Tepe, etc.) — a compact bottom **Mini-Player** keeps your song running and driving the 3D orbs inside any chosen monument, with a quick gear shortcut back to `Music` settings.
+- **Persistent Music Player across Modes**: Load an **MP3 / WAV / OGG / FLAC**, Demo track, or live Microphone in `Music`, then freely browse `Mysteries` — a compact bottom **Mini-Player** keeps your song running and driving the 3D orbs inside any chosen monument.
 
 ---
 
@@ -40,8 +44,8 @@
       <br /><sub><b>Sphere (Orb)</b> · 3D standing-wave sand cloud</sub>
     </td>
     <td width="50%" align="center">
-      <img src="docs/images/cymatics-plate.png" alt="Top-Down Bessel Chladni Plate" />
-      <br /><sub><b>Circular Chladni Plate</b> · Bessel Jₙ modes & music response</sub>
+      <img src="docs/images/cymatics-plate.png" alt="Circular Chladni Plate Kirchhoff & Music" />
+      <br /><sub><b>Circular Chladni Plate</b> · Kirchhoff Aluminum &amp; Fluid CymaScope modes</sub>
     </td>
   </tr>
   <tr>
@@ -71,7 +75,7 @@
     </td>
     <td width="50%" align="center">
       <img src="docs/images/fonti-sources.png" alt="Sources & Studies Modal" />
-      <br /><sub><b>Sources &amp; Studies Modal</b> · Research basis for all 45 presets</sub>
+      <br /><sub><b>Sources &amp; Studies Modal</b> · Research citations &amp; direct source links</sub>
     </td>
   </tr>
 </table>
@@ -82,23 +86,24 @@
 
 ## Core Architecture
 
-### 1. Music -> Orbs & Chladni Plates (Persistent Across Modes)
-`src/audio/audioEngine.ts` extracts real-time features using **time-domain YIN fundamental pitch tracking (`50–950 Hz`)** and **Spectral Flux kick/high-hat onset detection**:
+### 1. Adaptive Music -> Orbs & Chladni Plates (`audioEngine.ts`)
+`src/audio/audioEngine.ts` combines **time-domain YIN fundamental pitch tracking (`50–950 Hz`)**, **Spectral Flux onset detection**, and **per-band rolling AGC peak normalization** (`Sub`, `Melody`, `Low-Mid`, `High-Mid`, `High`) so both soft ambient/classical tracks and heavy trap mixes drive full `[0..1]` visual amplitude linearly with `Sensitivity`:
 - **Dominant Melody Pitch** (YIN pitch lock + parabolic FFT peak refinement)
 - **Secondary Harmonic Peak** (harmony / chords)
 - **Sub-Bass & Kick Onset Detector** (`28–125 Hz`)
 - **High-Frequency Energy** (`1.8–9.5 kHz`)
 
-Switch between **1 Unified Orb**, **4 Split Orbs** (`2x2 Grid` with per-band isolation: `All`, `Sub Only`, `Melody`, `Harmony`, `Highs`), **Top-Down Chladni Plates**, customize particle colors via the **Color Picker** (`bottom-right`), or jump directly into **Mysteries** while your song stays active in the floating **Mini-Player** (supporting live **A4 = 432 Hz** pitch shift on uploaded audio files).
+Switch between **1 Unified Orb**, **4 Split Orbs** (`2x2 Grid` with top-right per-band isolation: `All (4)`, `Sub Only`, `Melody`, `Harmony`, `Highs`), **Circular / Square Chladni Plates** (`Aluminum (Kirchhoff)` or `Fluid (CymaScope)`), customize particle colors via the **Color Picker**, record HD **16 Mbps VP9 WebM** clips with synced audio (`Record`), or jump directly into **Mysteries** while your song stays active in the floating **Mini-Player** (with live **A4 = 432 Hz** pitch shift).
 
 ### 2. Acoustic Instruments, Scales & Playable Keys (`Keys & Morph`)
 - **9 Synthesized Instruments** (`pure` sine by default, `bowl`, `tanpura`, `handpan`, `bansuri`, `piano`, `koto`, `synth`, `pluck`): changing timbre alters both audio partials and the 3D harmonic field.
 - **IT / EN Switch**, **A4 = 440 Hz / 432 Hz**, 10 scales (`Hirajoshi`, `Raga Bhairav`, `Raga Yaman`, `Pentatonic`, `Solfeggio`, etc.), continuous `20–1200 Hz` slider, `Auto Sweep` (starting cleanly from `20 Hz`), and playable keyboard keys (`A`–`K`).
 
-### 3. Clean Containers (`Shapes`) vs Ancient Monuments (`Mysteries` · 45 Presets)
-- **Bottom-Right `Shapes`**: Base containers (`Sphere`, `Cube`, `Cylinder`, `Pyramid`, `Torus`, `Merkaba`, `Circular / Square Chladni Plate`) + **custom `.glb / .gltf` 3D upload** with automatic SDF/voxelization and unload button.
-- **`Mysteries` (45 Presets)**: Centralized catalog of Egyptian & world archaeoacoustic structures (`Cheops`, `Khafre · Malanga SAR`, `Giza Plateau`, `Bent & Red Pyramids`, `Djoser`, `Göbekli Tepe`, `Newgrange`, `Ħal Saflieni Hypogeum`, `Chavín de Huántar`, `Epidaurus`, `Hagia Sophia`, `Pisa Baptistery`, `Gol Gumbaz`, `Kukulcán`, `Pantheon`, `Stonehenge`), **12 Molecules octave-folded from measured IR/Raman vibrational spectra ($\text{cm}^{-1}$)**, Earth/Physics references, and Brainwaves.
-- **`Fonti / Sources` Modal & Local `Admin`**: Click **`Sources`** (`Fonti` in IT) in the top-right bar to expand study citations (active preset first or full catalog) for all 45 presets, or open **`Admin`** to add/export/import custom JSON presets and adjust GPU Physics Quality (`Auto / Low / Med 32³ / High 48³`).
+### 3. Unified Visuals, Shapes & Mysteries (`45 Presets`)
+- **Dedicated `Visuals & 3D Physics` Panel (`bottom-right`)**: Unified across `Freqs`, `Mysteries`, and `Music` for adjusting **Grains** (`18k / 48k / 76k / 110k`), **3D Physics Quality** (`Auto / Low / Med 32³ / High 48³`), **Mirror**, **Orbit**, **Inner Orb**, and **Wireframe**.
+- **Bottom-Right `Shapes`**: Base containers (`Sphere`, `Cube`, `Cylinder`, `Pyramid`, `Torus`, `Merkaba`, `Circular / Square Chladni Plate`) + **custom `.glb / .gltf` 3D upload** with automatic SDF/voxelization.
+- **`Mysteries` (45 Presets)**: Ancient archaeoacoustic structures (`Cheops`, `Khafre · Malanga SAR`, `Giza Plateau`, `Bent & Red Pyramids`, `Djoser`, `Göbekli Tepe`, `Newgrange`, `Ħal Saflieni Hypogeum`, `Chavín de Huántar`, `Epidaurus`, `Hagia Sophia`, `Pisa Baptistery`, `Gol Gumbaz`, `Kukulcán`, `Pantheon`, `Stonehenge`), **12 Molecules octave-folded from measured IR/Raman spectra ($\text{cm}^{-1}$)**, Earth/Physics references, and Brainwaves.
+- **`Sources` Modal, Direct Links & GitHub Update Shield**: Click **`Sources`** (`Fonti` in IT) to inspect cited studies and open direct external links (`Source ↗` / `Fonte ↗`). An amber **Shield** icon notifies users in the top-right bar if a newer version is published on GitHub.
 
 ---
 
@@ -116,9 +121,11 @@ Open `http://localhost:5173/` in a modern WebGL2 browser.
 ### Controls
 | Action | Control |
 | :--- | :--- |
+| Scatter / interact on Intro | Move pointer across `CYMATIHZ ORBS` · Click or `Enter` to start |
 | Rotate / zoom 3D view | Click & drag · Mouse wheel / trackpad |
 | Shift-bend frequency | `Shift` + horizontal drag (in `Freqs` mode) |
 | Load song or 3D model | Drag & drop `.mp3 / .wav / .glb` onto the window |
+| Adjust Grains / FDTD Quality / Mirror | Bottom-right `Visuals & 3D Physics` icon (available in all modes) |
 | Play scale notes | Open `Keys & Morph` and press `A`–`K` |
 
 ---
@@ -128,19 +135,22 @@ Open `http://localhost:5173/` in a modern WebGL2 browser.
 ```text
 src/
 ├── audio/
-│   ├── audioEngine.ts       # Web Audio synth, YIN + Spectral Flux extractor, monument Convolver IRs
+│   ├── audioEngine.ts       # Web Audio synth, YIN + Spectral Flux + AGC, monument Convolver IRs
 │   ├── musicTheory.ts       # 440/432 Hz tuning, scales, 45 Mysteries catalog
-│   └── mysterySources.ts    # Scientific studies, IR/Raman & archaeoacoustic notes for 45 presets
+│   └── mysterySources.ts    # Scientific studies, external DOIs/URLs & notes for all 45 presets
 ├── components/
-│   └── PlaygroundUI.tsx     # Minimal UI, persistent Mini-Player, Color Picker, Sources & Admin
+│   ├── IntroParticles.tsx   # Canvas 2D magnetic particle wordmark intro & space dust backdrop
+│   └── PlaygroundUI.tsx     # Minimal HUD, Top-Right context stack, Visuals panel, Sources & Update modal
 ├── engine/
-│   ├── CymaticsCanvas.tsx   # Three.js renderer, auto-FPS quality tiering, 2x2 grid, WebM record
+│   ├── CymaticsCanvas.tsx   # Three.js renderer, auto-FPS quality tiering, 2x2 grid, 16 Mbps WebM record
+│   ├── chladniPhysics.ts    # Exact Kirchhoff circular R_{mn}(r) & D4 Rayleigh-Ritz square eigenmodes
+│   ├── plateWave2d.ts       # WebGL2 256x256 2D radial Wave PDE ping-pong tank for Music plates
 │   ├── particleSimFbo.ts    # WebGL2 Ping-Pong position/velocity FBO particle physics simulator
 │   ├── waveFieldFdtd.ts     # WebGL2 3D FDTD wave equation ping-pong GPU solver (32³ / 48³)
-│   ├── cymaticsShaders.ts   # GLSL standing waves, Bessel J_n plate, boundary & SDF clamping
-│   └── meshSampler.ts       # Parametric volumes, 19 archaeoacoustic monuments, GLB voxel/SDF loader
+│   ├── cymaticsShaders.ts   # GLSL standing waves, Bessel J_m CymaScope fluid, boundary & SDF clamping
+│   └── meshSampler.ts       # Parametric volumes, ancient archaeoacoustic structures & GLB voxel/SDF loader
 ├── i18n/translations.ts     # Full IT / EN dictionary
-└── types/cymatics.ts        # App state, QualityPreset & preset TypeScript definitions
+└── types/cymatics.ts        # App state, QualityPreset, PlateMedium & preset TypeScript definitions
 ```
 
 ---

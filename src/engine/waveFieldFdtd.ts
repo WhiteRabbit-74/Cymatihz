@@ -532,6 +532,21 @@ export class WaveFieldFdtd {
     this.rebuildWallMask('sphere');
   }
 
+  public reset(): void {
+    if (!this.supported) return;
+    const prevTarget = this.renderer.getRenderTarget();
+    const prevCol = this.renderer.getClearColor(new THREE.Color());
+    const prevAlpha = this.renderer.getClearAlpha();
+    this.renderer.setClearColor(0x000000, 0);
+    this.renderer.setRenderTarget(this.rtA);
+    this.renderer.clear();
+    this.renderer.setRenderTarget(this.rtB);
+    this.renderer.clear();
+    this.renderer.setClearColor(prevCol, prevAlpha);
+    this.renderer.setRenderTarget(prevTarget);
+    this.ping = 0;
+  }
+
   public setResolution(res: FdtdResolution): void {
     if (this.resolution === res) return;
     this.resolution = res;
@@ -539,6 +554,7 @@ export class WaveFieldFdtd {
 
     this.rtA.setSize(layout.width, layout.height);
     this.rtB.setSize(layout.width, layout.height);
+    this.reset();
 
     this.wallTex.dispose();
     this.wallTex = new THREE.DataTexture(

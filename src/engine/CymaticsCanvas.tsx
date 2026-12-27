@@ -261,6 +261,7 @@ export const CymaticsCanvas: React.FC<CymaticsCanvasProps> = ({
       uChladniResonance: { value: 1.0 },
       uPlateWaveTex: { value: dummyWaveTex as THREE.Texture },
       uPlateWaveActive: { value: 0.0 },
+      uPlateMedium: { value: stateRef.current.plateMedium === 'fluid' ? 1.0 : 0.0 },
       uSimPosTex: { value: dummyWaveTex as THREE.Texture },
       uUseSimFbo: { value: 0.0 },
       uColor: { value: new THREE.Color(stateRef.current.particleColor || '#ffffff') },
@@ -295,6 +296,7 @@ export const CymaticsCanvas: React.FC<CymaticsCanvasProps> = ({
       uChladniResonance: { value: 1.0 },
       uPlateWaveTex: { value: dummyWaveTex as THREE.Texture },
       uPlateWaveActive: { value: 0.0 },
+      uPlateMedium: { value: stateRef.current.plateMedium === 'fluid' ? 1.0 : 0.0 },
       uSimPosTex: { value: dummyWaveTex as THREE.Texture },
       uUseSimFbo: { value: 0.0 },
       uColor: { value: new THREE.Color(stateRef.current.particleColor || '#ffffff') },
@@ -305,6 +307,9 @@ export const CymaticsCanvas: React.FC<CymaticsCanvasProps> = ({
     let latestSampledCount = 0;
     let prevUseSim = false;
     let prevFocusBand: number | null = null;
+    let prevPlateDomIdx = -1;
+    let prevPlateMedium = stateRef.current.plateMedium;
+    let forcePlateReseed = false;
 
     const particleMat = new THREE.ShaderMaterial({
       uniforms,
@@ -541,6 +546,14 @@ export const CymaticsCanvas: React.FC<CymaticsCanvasProps> = ({
         fdtd.setResolution(48);
       } else if (activeTier === 'medium' && fdtd.supported) {
         fdtd.setResolution(32);
+      } else if (fdtd.supported) {
+        fdtd.reset();
+      }
+      if (activeTier !== 'low' && particleSim.supported && latestSampledCount > 0) {
+        particleSim.seedPositions(latestSampledPositions, latestSampledCount);
+      }
+      if (plateWave2d.supported) {
+        plateWave2d.reset();
       }
       onEffectiveQualityChangeRef.current?.(activeTier);
     };
@@ -601,6 +614,7 @@ export const CymaticsCanvas: React.FC<CymaticsCanvasProps> = ({
       uniforms.uTime.value = t;
       uniforms.uMirror.value = MIRROR_TO_INDEX[s.mirror];
       uniforms.uShapeType.value = SHAPE_TO_INDEX[s.shape];
+      uniforms.uPlateMedium.value = s.plateMedium === 'fluid' ? 1.0 : 0.0;
       try {
         uniforms.uColor.value.set(s.particleColor || '#ffffff');
       } catch {
@@ -769,6 +783,8 @@ export const CymaticsCanvas: React.FC<CymaticsCanvasProps> = ({
             uniforms.uMidEnergy.value = musicFeat.midEnergy;
             uniforms.uHighEnergy.value = musicFeat.highEnergy * 0.5;
           } else {
+            // Keep 3D 1-Orb shapes coherent around the tracked dominant frequency + harmonic & sub anchor
+            const highSpark = musicFeat.highEnergy > 0.35 ? (musicFeat.highEnergy - 0.35) * 0.28 : 0.0;
             uniforms.uFreqs.value.set(
               musicFeat.dominantFreq,
               musicFeat.harmonicFreq,
@@ -777,9 +793,9 @@ export const CymaticsCanvas: React.FC<CymaticsCanvasProps> = ({
             );
             uniforms.uWeights.value.set(
               1.0,
-              0.35 + musicFeat.midEnergy * 0.55,
-              0.25 + musicFeat.subEnergy * 0.45,
-              0.12 + musicFeat.highEnergy * 0.35
+              0.20 + musicFeat.midEnergy * 0.26,
+              0.12 + musicFeat.subEnergy * 0.24,
+              highSpark
             );
             uniforms.uBeatPulse.value = musicFeat.beatPulse;
             uniforms.uSubEnergy.value = musicFeat.subEnergy;
@@ -829,6 +845,7 @@ export const CymaticsCanvas: React.FC<CymaticsCanvasProps> = ({
         // - Freqs / Mysteries: exact Kirchhoff-Love / Rayleigh-Ritz single/chord eigenmodes with Lorentzian Q=13 resonance
         // - Music: Multi-band Kirchhoff eigenmode superposition (Bass+Melody+Harm+Air) coupled with live 256x256 2D radial Wave PDE ripples
         const useMusicWave2d = plate && (s.mode === 'music' || isMusicActive);
+        let currPlateDomIdx = -1;
         if (useMusicWave2d) {
           if (!prevMusicPlateActive || !hasMusicSrc) {
             if (plateWave2d.supported) plateWave2d.reset();
@@ -843,43 +860,39 @@ export const CymaticsCanvas: React.FC<CymaticsCanvasProps> = ({
                 musicFeat.midEnergy,
                 musicFeat.highEnergy,
                 musicFeat.beatPulse,
-                musicFeat.bandFreqs[0],
-                musicFeat.bandFreqs[1],
-                musicFeat.bandFreqs[3],
+                musicFeat.dominantFreq * 0.5,
+                musicFeat.dominantFreq,
+                musicFeat.harmonicFreq,
                 audioActiveVal
               );
               if (pwTex) uniforms.uPlateWaveTex.value = pwTex;
             }
             const modal = computeChladniModalState(
               s.shape as 'chladni_circle' | 'chladni_square',
-              [
-                musicFeat.bandFreqs[0] * 1.15,
-                musicFeat.bandFreqs[1],
-                musicFeat.bandFreqs[2],
-                musicFeat.bandFreqs[3] * 1.65,
-              ],
-              [
-                0.35 + musicFeat.subEnergy * 1.25,
-                0.25 + musicFeat.midEnergy * 1.45,
-                0.15 + musicFeat.midEnergy * 0.90,
-                0.10 + musicFeat.highEnergy * 1.35,
-              ],
-              8.0
+              [musicFeat.dominantFreq, musicFeat.dominantFreq * 2.0, 0, 0],
+              [1.0, 0.28 * musicFeat.midEnergy, 0, 0],
+              28.0
             );
+            currPlateDomIdx = modal.modeIdx[0];
             uniforms.uChladniModeIdx.value.set(...modal.modeIdx);
             uniforms.uChladniModeWeight.value.set(...modal.modeWeight);
             uniforms.uChladniModeM.value.set(...modal.modeM);
-            uniforms.uChladniResonance.value = Math.min(1.0, 0.72 + musicFeat.overallEnergy * 0.35);
+            uniforms.uChladniResonance.value =
+              s.shape === 'chladni_circle' && s.plateMedium === 'fluid'
+                ? 1.0
+                : Math.min(1.0, 0.78 + musicFeat.overallEnergy * 0.28);
           } else {
             const modal = computeChladniModalState(
               s.shape as 'chladni_circle' | 'chladni_square',
               [uniforms.uFreqs.value.x, 0, 0, 0],
               [1, 0, 0, 0]
             );
+            currPlateDomIdx = modal.modeIdx[0];
             uniforms.uChladniModeIdx.value.set(...modal.modeIdx);
             uniforms.uChladniModeWeight.value.set(...modal.modeWeight);
             uniforms.uChladniModeM.value.set(...modal.modeM);
-            uniforms.uChladniResonance.value = 0.95;
+            uniforms.uChladniResonance.value =
+              s.shape === 'chladni_circle' && s.plateMedium === 'fluid' ? 1.0 : 0.95;
           }
           uniforms.uPlateWaveActive.value = hasMusicSrc && plateWave2d.supported ? 1.0 : 0.0;
           prevMusicPlateActive = true;
@@ -892,11 +905,25 @@ export const CymaticsCanvas: React.FC<CymaticsCanvasProps> = ({
               [uniforms.uFreqs.value.x, uniforms.uFreqs.value.y, uniforms.uFreqs.value.z, uniforms.uFreqs.value.w],
               [uniforms.uWeights.value.x, uniforms.uWeights.value.y, uniforms.uWeights.value.z, uniforms.uWeights.value.w]
             );
+            currPlateDomIdx = modal.modeIdx[0];
             uniforms.uChladniModeIdx.value.set(...modal.modeIdx);
             uniforms.uChladniModeWeight.value.set(...modal.modeWeight);
             uniforms.uChladniModeM.value.set(...modal.modeM);
-            uniforms.uChladniResonance.value = modal.resonance;
+            uniforms.uChladniResonance.value =
+              s.shape === 'chladni_circle' && s.plateMedium === 'fluid' ? 1.0 : modal.resonance;
           }
+        }
+        if (plate) {
+          if (
+            s.plateMedium !== prevPlateMedium ||
+            (!isMusicActive && prevPlateDomIdx !== -1 && currPlateDomIdx !== prevPlateDomIdx)
+          ) {
+            forcePlateReseed = true;
+          }
+          prevPlateDomIdx = currPlateDomIdx;
+          prevPlateMedium = s.plateMedium;
+        } else {
+          prevPlateDomIdx = -1;
         }
 
         if (activeTier !== 'low' && fdtd.supported && focusBand === null && !plate) {
@@ -924,8 +951,9 @@ export const CymaticsCanvas: React.FC<CymaticsCanvasProps> = ({
 
         const useSimNow = activeTier !== 'low' && particleSim.supported;
         if (useSimNow) {
-          if ((!prevUseSim || focusBand !== prevFocusBand) && latestSampledCount > 0) {
+          if ((!prevUseSim || focusBand !== prevFocusBand || forcePlateReseed) && latestSampledCount > 0) {
             particleSim.seedPositions(latestSampledPositions, latestSampledCount);
+            forcePlateReseed = false;
           }
           const simTex = particleSim.step(dt);
           if (simTex) {
