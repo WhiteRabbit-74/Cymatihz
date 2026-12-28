@@ -10,6 +10,7 @@ import {
   saveCustomMysteries,
   serializeStateToHash,
 } from './audio/musicTheory';
+import { ChakraPreset } from './audio/chakras';
 import { IntroParticles } from './components/IntroParticles';
 import { PlaygroundUI } from './components/PlaygroundUI';
 import { CymaticsCanvas } from './engine/CymaticsCanvas';
@@ -173,14 +174,14 @@ export function App() {
       (musicSource === 'file' && isTrackPlaying);
     const shouldPlaySynth = state.soundOn && state.mode !== 'music' && !isMusicPlaybackRunning;
     const freqs =
-      state.mode === 'mysteries'
+      state.mode === 'mysteries' || state.mode === 'chakras'
         ? [state.freqHz]
         : getChordFrequencies(state.freqHz, state.chord, state.scale, state.tuningHz);
 
     audioEngine.updateSynth({
       enabled: shouldPlaySynth,
       frequencies: freqs,
-      instrument: state.instrument,
+      instrument: state.mode === 'chakras' ? 'bowl' : state.instrument,
       detuneHz: state.detuneHz,
       reverb: state.reverb,
       pulse: state.pulse,
@@ -440,6 +441,55 @@ export function App() {
     [audioEngine, musicSource]
   );
 
+  const handleSelectChakra = useCallback(
+    (chakra: ChakraPreset) => {
+      if (musicSource === 'file') {
+        const el = audioEngine.getAudioElement();
+        if (el && !el.paused) {
+          el.pause();
+          setIsTrackPlaying(false);
+        }
+      } else if (musicSource === 'demo') {
+        audioEngine.stopDemo();
+        setMusicSource('none');
+        setMusicFeatures(INITIAL_MUSIC_FEATURES);
+      } else if (musicSource === 'mic') {
+        audioEngine.stopMic();
+        setMusicSource('none');
+        setMusicFeatures(INITIAL_MUSIC_FEATURES);
+      }
+      audioEngine.ensureContext();
+      setLastImpulseAt(performance.now());
+      setState((prev) => ({
+        ...prev,
+        mode: 'chakras',
+        chakraId: chakra.id,
+        freqHz: chakra.freqHz,
+        chord: 'Single',
+        chordLayout: 'layers',
+        colorTheme: 'custom',
+        particleColor: chakra.color,
+        soundOn: true,
+      }));
+    },
+    [audioEngine, musicSource]
+  );
+
+  const handleExportPng = useCallback(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    try {
+      const url = canvas.toDataURL('image/png');
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `cymatihz-${state.shape}-${Math.round(state.freqHz)}hz.png`;
+      a.click();
+      showToast(state.language === 'en' ? 'PNG snapshot saved' : 'Immagine PNG salvata');
+    } catch {
+      showToast(state.language === 'en' ? 'PNG export failed' : 'Esportazione PNG non riuscita');
+    }
+  }, [showToast, state.freqHz, state.language, state.shape]);
+
   const handleSeekTrack = useCallback(
     (timeSec: number) => {
       const el = audioEngine.getAudioElement();
@@ -681,6 +731,8 @@ export function App() {
         onSeekTrack={handleSeekTrack}
         onStopMusic={handleStopMusic}
         onListenMysteryPreset={handleListenMysteryPreset}
+        onSelectChakra={handleSelectChakra}
+        onExportPng={handleExportPng}
         onUploadGlb={handleUploadGlb}
         onUnloadGlb={handleUnloadGlb}
         onToggleRecord={handleToggleRecord}

@@ -771,7 +771,9 @@ export function parseHashState(): Partial<CymaticsState> {
   }
 
   const mode = params.get('mode');
-  if (mode === 'freqs' || mode === 'mysteries' || mode === 'music') out.mode = mode;
+  if (mode === 'freqs' || mode === 'mysteries' || mode === 'music' || mode === 'chakras') {
+    out.mode = mode;
+  }
 
   const angle = params.get('angle');
   if (
@@ -813,6 +815,19 @@ export function parseHashState(): Partial<CymaticsState> {
   const mystery = params.get('mystery');
   if (mystery) out.mysteryId = mystery;
 
+  const chakra = params.get('chakra');
+  if (
+    chakra === 'root' ||
+    chakra === 'sacral' ||
+    chakra === 'solar_plexus' ||
+    chakra === 'heart' ||
+    chakra === 'throat' ||
+    chakra === 'third_eye' ||
+    chakra === 'crown'
+  ) {
+    out.chakraId = chakra;
+  }
+
   const inner = params.get('inner');
   if (inner === '0' || inner === '1') out.innerOrbInsideShapes = inner === '1';
 
@@ -821,6 +836,21 @@ export function parseHashState(): Partial<CymaticsState> {
 
   const col = params.get('color');
   if (col && /^[0-9a-fA-F]{6}$/.test(col)) out.particleColor = `#${col.toLowerCase()}`;
+
+  const theme = params.get('theme');
+  if (
+    theme === 'custom' ||
+    theme === 'cyan' ||
+    theme === 'rainbow' ||
+    theme === 'fire' ||
+    theme === 'earth' ||
+    theme === 'gold' ||
+    theme === 'ripples' ||
+    theme === 'split' ||
+    theme === 'comet'
+  ) {
+    out.colorTheme = theme;
+  }
 
   const detune = Number(params.get('detune'));
   if (!Number.isNaN(detune) && detune >= 0 && detune <= 100) out.detuneHz = detune;
@@ -838,7 +868,7 @@ export function parseHashState(): Partial<CymaticsState> {
   if (!Number.isNaN(sens) && sens >= 0.4 && sens <= 2.2) out.musicSensitivity = sens;
 
   const plate = params.get('plate');
-  if (plate === 'metal' || plate === 'fluid') out.plateMedium = plate;
+  if (plate === 'metal' || plate === 'fluid' || plate === 'water3d') out.plateMedium = plate;
 
   return out;
 }
@@ -854,6 +884,8 @@ export function serializeStateToHash(state: CymaticsState): string {
   if (state.chord !== DEFAULT_STATE.chord) params.set('chord', state.chord);
   if (state.scale !== DEFAULT_STATE.scale) params.set('scale', state.scale);
   if (state.mode === 'mysteries') params.set('mystery', state.mysteryId);
+  if (state.mode === 'chakras') params.set('chakra', state.chakraId);
+  if (state.colorTheme !== DEFAULT_STATE.colorTheme) params.set('theme', state.colorTheme);
   if (!state.innerOrbInsideShapes) params.set('inner', '0');
   if (state.quality !== DEFAULT_STATE.quality) params.set('q', state.quality);
   params.set('mirror', state.mirror);

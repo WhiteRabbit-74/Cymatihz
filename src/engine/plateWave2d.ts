@@ -76,14 +76,14 @@ const WAVE2D_FRAG = /* glsl */ `
     float centerAmp = (0.22 + uSubEnergy * 0.95 + uBeatPulse * 1.55) * uAudioActive;
     float srcBass = exp(-dot(p, p) / 0.005) * sin(uTime * bassW) * centerAmp;
 
-    // 2. Perimeter meniscus / rim acoustic coupling (excites inward circular & angular standing modes)
-    float rimW = uIsCircle > 0.5 ? exp(-pow(r - 0.94, 2.0) / 0.004) : exp(-pow(max(abs(p.x), abs(p.y)) - 0.94, 2.0) / 0.004);
+    // 2. Perimeter meniscus / rim acoustic coupling (excites inward circular & angular standing modes all the way from rim r=0.96)
+    float rimW = uIsCircle > 0.5 ? exp(-pow(r - 0.955, 2.0) / 0.0055) : exp(-pow(max(abs(p.x), abs(p.y)) - 0.955, 2.0) / 0.0055);
     float melCont = clamp((uMelHz - 130.0) / 115.0 + 2.0, 2.0, 7.0);
     float m0 = floor(melCont);
     float mt = smoothstep(0.0, 1.0, fract(melCont));
     float melOmega = 16.0 + clamp((uMelHz - 140.0) * 0.04, 0.0, 22.0);
     float angMel = mix(cos(m0 * theta), cos((m0 + 1.0) * theta), mt);
-    float srcMel = (rimW * 0.65 + exp(-pow(r - 0.34, 2.0) / 0.008) * 0.75) * angMel * sin(uTime * melOmega) * (0.25 + uMidEnergy * 0.85 + uBeatPulse * 0.35) * uAudioActive;
+    float srcMel = (rimW * 0.95 + exp(-pow(r - 0.38, 2.0) / 0.009) * 0.72) * angMel * sin(uTime * melOmega) * (0.28 + uMidEnergy * 0.92 + uBeatPulse * 0.45) * uAudioActive;
 
     // 3. Treble / Hi-Hat fine outer-mid interference driver
     float hCont = clamp((uHighHz - 220.0) / 85.0 + 4.0, 4.0, 9.0);

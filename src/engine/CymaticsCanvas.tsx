@@ -4,6 +4,7 @@ import { CymaticsAudioEngine } from '../audio/audioEngine';
 import { getChordFrequencies, getInstrumentVisualOvertones } from '../audio/musicTheory';
 import {
   CameraAngle,
+  ColorTheme,
   ContainerShape,
   CymaticsState,
   GRAINS_COUNT_MAP,
@@ -15,6 +16,8 @@ import {
   CYMATICS_FRAGMENT_SHADER,
   CYMATICS_VERTEX_SHADER,
   INNER_ORB_VERTEX_SHADER,
+  WATER3D_FRAGMENT_SHADER,
+  WATER3D_VERTEX_SHADER,
 } from './cymaticsShaders';
 import {
   computeChladniModalState,
@@ -117,6 +120,18 @@ const MIRROR_TO_INDEX: Record<MirrorMode, number> = {
   off: 0,
   two: 1,
   four: 2,
+};
+
+const COLOR_THEME_TO_INDEX: Record<ColorTheme, number> = {
+  custom: 0,
+  cyan: 1,
+  rainbow: 2,
+  fire: 3,
+  earth: 4,
+  gold: 5,
+  ripples: 6,
+  split: 7,
+  comet: 8,
 };
 
 function getCameraAngleSpherical(
@@ -287,10 +302,11 @@ export const CymaticsCanvas: React.FC<CymaticsCanvasProps> = ({
       uChladniResonance: { value: 1.0 },
       uPlateWaveTex: { value: dummyWaveTex as THREE.Texture },
       uPlateWaveActive: { value: 0.0 },
-      uPlateMedium: { value: stateRef.current.plateMedium === 'fluid' ? 1.0 : 0.0 },
+      uPlateMedium: { value: stateRef.current.plateMedium === 'metal' ? 0.0 : 1.0 },
       uSimPosTex: { value: dummyWaveTex as THREE.Texture },
       uUseSimFbo: { value: 0.0 },
       uColor: { value: new THREE.Color(stateRef.current.particleColor || '#ffffff') },
+      uColorTheme: { value: COLOR_THEME_TO_INDEX[stateRef.current.colorTheme] ?? 0 },
     };
 
     const innerOrbUniforms = {
@@ -322,10 +338,11 @@ export const CymaticsCanvas: React.FC<CymaticsCanvasProps> = ({
       uChladniResonance: { value: 1.0 },
       uPlateWaveTex: { value: dummyWaveTex as THREE.Texture },
       uPlateWaveActive: { value: 0.0 },
-      uPlateMedium: { value: stateRef.current.plateMedium === 'fluid' ? 1.0 : 0.0 },
+      uPlateMedium: { value: stateRef.current.plateMedium === 'metal' ? 0.0 : 1.0 },
       uSimPosTex: { value: dummyWaveTex as THREE.Texture },
       uUseSimFbo: { value: 0.0 },
       uColor: { value: new THREE.Color(stateRef.current.particleColor || '#ffffff') },
+      uColorTheme: { value: COLOR_THEME_TO_INDEX[stateRef.current.colorTheme] ?? 0 },
     };
 
     let latestSampledPositions: ArrayLike<number> = [];
@@ -397,6 +414,33 @@ export const CymaticsCanvas: React.FC<CymaticsCanvasProps> = ({
       transparent: true,
       opacity: 0.36,
     });
+
+    const waterMat = new THREE.ShaderMaterial({
+      uniforms: {
+        uTime: uniforms.uTime,
+        uFreqs: uniforms.uFreqs,
+        uWeights: uniforms.uWeights,
+        uChladniModeM: uniforms.uChladniModeM,
+        uCircleModesTex: uniforms.uCircleModesTex,
+        uPlateWaveTex: uniforms.uPlateWaveTex,
+        uPlateWaveActive: uniforms.uPlateWaveActive,
+        uAudioActive: uniforms.uAudioActive,
+        uSubEnergy: uniforms.uSubEnergy,
+        uMidEnergy: uniforms.uMidEnergy,
+        uBeatPulse: uniforms.uBeatPulse,
+        uColor: uniforms.uColor,
+        uColorTheme: uniforms.uColorTheme,
+      },
+      vertexShader: WATER3D_VERTEX_SHADER,
+      fragmentShader: WATER3D_FRAGMENT_SHADER,
+      transparent: true,
+      side: THREE.DoubleSide,
+    });
+    const waterGeo = new THREE.RingGeometry(0.001, 0.955, 160, 72);
+    waterGeo.rotateX(-Math.PI / 2);
+    const waterMesh = new THREE.Mesh(waterGeo, waterMat);
+    waterMesh.visible = false;
+    scene.add(waterMesh);
 
     let lastInnerCount = -1;
 
@@ -659,6 +703,7 @@ export const CymaticsCanvas: React.FC<CymaticsCanvasProps> = ({
       innerOrbUniforms.uHighEnergy.value = uniforms.uHighEnergy.value;
       innerOrbUniforms.uAudioActive.value = uniforms.uAudioActive.value;
       innerOrbUniforms.uColor.value.copy(uniforms.uColor.value);
+      innerOrbUniforms.uColorTheme.value = uniforms.uColorTheme.value;
     };
 
     const animate = () => {
@@ -717,7 +762,8 @@ export const CymaticsCanvas: React.FC<CymaticsCanvasProps> = ({
         particleMat.needsUpdate = true;
         particleSim?.setActiveShape(activeShapeIdx);
       }
-      uniforms.uPlateMedium.value = s.plateMedium === 'fluid' ? 1.0 : 0.0;
+      uniforms.uPlateMedium.value = s.plateMedium === 'metal' ? 0.0 : 1.0;
+      uniforms.uColorTheme.value = COLOR_THEME_TO_INDEX[s.colorTheme] ?? 0;
       try {
         uniforms.uColor.value.set(s.particleColor || '#ffffff');
       } catch {
@@ -726,8 +772,13 @@ export const CymaticsCanvas: React.FC<CymaticsCanvasProps> = ({
 
       const level2 = isLevel2Structure(s.shape);
       const plate = isChladniPlate(s.shape);
+      const isWater3d = s.shape === 'chladni_circle' && s.plateMedium === 'water3d';
+      waterMesh.visible = isWater3d;
+      if (engineRefs.current.points) {
+        engineRefs.current.points.visible = !isWater3d;
+      }
       if (engineRefs.current.wireframe) {
-        engineRefs.current.wireframe.visible = s.showWireframe || level2 || plate;
+        engineRefs.current.wireframe.visible = !isWater3d && (s.showWireframe || level2 || plate);
         wireMat.opacity = level2 ? 0.24 : plate ? 0.08 : 0.12;
       }
       if (engineRefs.current.accentWireframe) {
@@ -803,7 +854,7 @@ export const CymaticsCanvas: React.FC<CymaticsCanvasProps> = ({
         const halfW = Math.floor(w / 2);
         const halfH = Math.floor(h / 2);
         const chordFreqs =
-          s.mode === 'mysteries'
+          s.mode === 'mysteries' || s.mode === 'chakras'
             ? [s.freqHz]
             : getChordFrequencies(s.freqHz, s.chord, s.scale, s.tuningHz);
 
@@ -907,7 +958,7 @@ export const CymaticsCanvas: React.FC<CymaticsCanvasProps> = ({
           }
         } else {
           const chordFreqs =
-          s.mode === 'mysteries'
+          s.mode === 'mysteries' || s.mode === 'chakras'
             ? [s.freqHz]
             : getChordFrequencies(s.freqHz, s.chord, s.scale, s.tuningHz);
           if (focusBand !== null) {
@@ -982,7 +1033,7 @@ export const CymaticsCanvas: React.FC<CymaticsCanvasProps> = ({
             uniforms.uChladniModeWeight.value.set(...modal.modeWeight);
             uniforms.uChladniModeM.value.set(...modal.modeM);
             uniforms.uChladniResonance.value =
-              s.shape === 'chladni_circle' && s.plateMedium === 'fluid'
+              s.shape === 'chladni_circle' && s.plateMedium !== 'metal'
                 ? 1.0
                 : Math.min(1.0, 0.78 + musicFeat.overallEnergy * 0.28);
           } else {
@@ -996,7 +1047,7 @@ export const CymaticsCanvas: React.FC<CymaticsCanvasProps> = ({
             uniforms.uChladniModeWeight.value.set(...modal.modeWeight);
             uniforms.uChladniModeM.value.set(...modal.modeM);
             uniforms.uChladniResonance.value =
-              s.shape === 'chladni_circle' && s.plateMedium === 'fluid' ? 1.0 : 0.95;
+              s.shape === 'chladni_circle' && s.plateMedium !== 'metal' ? 1.0 : 0.95;
           }
           uniforms.uPlateWaveActive.value = hasMusicSrc && Boolean(plateWave2d?.supported) ? 1.0 : 0.0;
           prevMusicPlateActive = true;
@@ -1014,7 +1065,7 @@ export const CymaticsCanvas: React.FC<CymaticsCanvasProps> = ({
             uniforms.uChladniModeWeight.value.set(...modal.modeWeight);
             uniforms.uChladniModeM.value.set(...modal.modeM);
             uniforms.uChladniResonance.value =
-              s.shape === 'chladni_circle' && s.plateMedium === 'fluid' ? 1.0 : modal.resonance;
+              s.shape === 'chladni_circle' && s.plateMedium !== 'metal' ? 1.0 : modal.resonance;
           }
         }
         if (plate) {
@@ -1098,6 +1149,8 @@ export const CymaticsCanvas: React.FC<CymaticsCanvasProps> = ({
       innerOrbMat.dispose();
       wireMat.dispose();
       accentWireMat.dispose();
+      waterGeo.dispose();
+      waterMat.dispose();
       fdtd?.dispose();
       plateWave2d?.dispose();
       particleSim?.dispose();

@@ -1,4 +1,6 @@
-export type PlayMode = 'freqs' | 'mysteries' | 'music';
+import type { ChakraId } from '../audio/chakras';
+
+export type PlayMode = 'freqs' | 'mysteries' | 'music' | 'chakras';
 
 export type ContainerShape =
   | 'sphere'
@@ -105,7 +107,18 @@ export type Language = 'it' | 'en';
 
 export type GridFocusBand = 'all' | 0 | 1 | 2 | 3;
 
-export type PlateMedium = 'metal' | 'fluid';
+export type PlateMedium = 'metal' | 'fluid' | 'water3d';
+
+export type ColorTheme =
+  | 'custom'
+  | 'cyan'
+  | 'rainbow'
+  | 'fire'
+  | 'earth'
+  | 'gold'
+  | 'ripples'
+  | 'split'
+  | 'comet';
 
 export interface CymaticsState {
   language: Language;
@@ -131,9 +144,11 @@ export interface CymaticsState {
   showWireframe: boolean;
   innerOrbInsideShapes: boolean;
   mysteryId: string;
+  chakraId: ChakraId;
   musicAnalysisMode: MusicAnalysisMode;
   musicSensitivity: number;
   particleColor: string;
+  colorTheme: ColorTheme;
   plateMedium: PlateMedium;
 }
 
@@ -220,8 +235,10 @@ export const DEFAULT_STATE: CymaticsState = {
   showWireframe: false,
   innerOrbInsideShapes: true,
   mysteryId: 'kings-chamber',
+  chakraId: 'heart',
   musicAnalysisMode: 'clean',
   musicSensitivity: 1.0,
   particleColor: '#ffffff',
+  colorTheme: 'custom',
   plateMedium: 'metal',
 };

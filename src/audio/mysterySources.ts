@@ -640,4 +640,18 @@ export const MYSTERY_SOURCES: Record<string, MysterySourceEntry> = {
     appNoteEn:
       'Simulates the monumental cube chamber, intersecting arches, upper whispering drum, and dome with discrete 130 ms echo trains in Web Audio.',
   },
+  'chakras-solfeggio': {
+    citation: 'Scala Solfeggio moderna (396–963 Hz) / Tradizione 7 Chakra (Muladhara–Sahasrara)',
+    url: 'https://cymavis.com/chakra-meditation',
+    titleIt: '7 Chakra Solfeggio (396 · 417 · 528 · 639 · 741 · 852 · 963 Hz)',
+    titleEn: '7 Chakras Solfeggio Mapping (396 · 417 · 528 · 639 · 741 · 852 · 963 Hz)',
+    findingIt:
+      'Le associazioni tra i 7 Chakra (Radice–Corona) e le frequenze Solfeggio moderne (396–963 Hz) appartengono alla tradizione meditativa contemporanea e sonora, non a misurazioni biofisiche peer-reviewed.',
+    findingEn:
+      'The pairing of the 7 Chakras (Root–Crown) with modern Solfeggio frequencies (396–963 Hz) comes from contemporary sound-meditation tradition rather than peer-reviewed biophysical measurements.',
+    appNoteIt:
+      'Usa le 7 frequenze e i colori tradizionali per guidare onde stazionarie circolari/sferiche, timbro armonico e guida respiratoria 4s/6s.',
+    appNoteEn:
+      'Uses the 7 traditional frequencies and colors to drive standing-wave geometry, harmonic synthesis, and a 4s/6s breath pacing cue.',
+  },
 };

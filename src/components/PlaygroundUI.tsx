@@ -4,6 +4,7 @@ import {
   ArrowUpRight,
   BookOpen,
   Box,
+  Camera,
   ChevronDown,
   ChevronRight,
   Circle,
@@ -37,6 +38,7 @@ import {
   Waves,
   X,
 } from 'lucide-react';
+import { CHAKRA_PRESETS, ChakraPreset } from '../audio/chakras';
 import {
   CHORD_INTERVALS,
   SCALES,
@@ -57,6 +59,7 @@ import {
 import {
   CameraAngle,
   ChordName,
+  ColorTheme,
   ContainerShape,
   CymaticsState,
   EvidenceType,
@@ -103,6 +106,8 @@ interface PlaygroundUIProps {
   onSeekTrack: (timeSec: number) => void;
   onStopMusic: () => void;
   onListenMysteryPreset: (preset?: MysteryPreset) => void;
+  onSelectChakra: (chakra: ChakraPreset) => void;
+  onExportPng: () => void;
   onUploadGlb: (file: File) => void;
   onUnloadGlb: () => void;
   onToggleRecord: () => void;
@@ -158,6 +163,18 @@ const PRESET_PARTICLE_COLORS = [
   '#b68cff',
 ];
 
+const COLOR_THEMES: { id: ColorTheme; labelIt: string; labelEn: string }[] = [
+  { id: 'custom', labelIt: 'Solido', labelEn: 'Solid' },
+  { id: 'cyan', labelIt: 'Cyan', labelEn: 'Cyan' },
+  { id: 'rainbow', labelIt: 'Arcobaleno', labelEn: 'Rainbow' },
+  { id: 'fire', labelIt: 'Fuoco', labelEn: 'Fire' },
+  { id: 'earth', labelIt: 'Terra', labelEn: 'Earth' },
+  { id: 'gold', labelIt: 'Oro', labelEn: 'Gold' },
+  { id: 'ripples', labelIt: 'Onde', labelEn: 'Ripples' },
+  { id: 'split', labelIt: 'Poli', labelEn: 'Split' },
+  { id: 'comet', labelIt: 'Cometa', labelEn: 'Comet' },
+];
+
 function formatTime(sec: number): string {
   if (!Number.isFinite(sec) || sec <= 0) return '0:00';
   const m = Math.floor(sec / 60);
@@ -194,6 +211,8 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
   onSeekTrack,
   onStopMusic,
   onListenMysteryPreset,
+  onSelectChakra,
+  onExportPng,
   onUploadGlb,
   onUnloadGlb,
   onToggleRecord,
@@ -271,6 +290,35 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
   const [showAllSources, setShowAllSources] = useState(false);
   const [cameFromMusic, setCameFromMusic] = useState(false);
   const [freqInputValue, setFreqInputValue] = useState(String(Math.round(state.freqHz)));
+  const [chakraMinutes, setChakraMinutes] = useState<3 | 5 | 10>(5);
+  const [chakraSecondsLeft, setChakraSecondsLeft] = useState(5 * 60);
+  const [chakraSessionActive, setChakraSessionActive] = useState(false);
+  const [chakraBreathSec, setChakraBreathSec] = useState(0);
+
+  const activeChakra =
+    CHAKRA_PRESETS.find((c) => c.id === state.chakraId) ?? CHAKRA_PRESETS[3];
+
+  useEffect(() => {
+    if (state.mode !== 'chakras' && chakraSessionActive) {
+      setChakraSessionActive(false);
+    }
+  }, [state.mode, chakraSessionActive]);
+
+  useEffect(() => {
+    if (!chakraSessionActive || state.mode !== 'chakras') return;
+    const id = window.setInterval(() => {
+      setChakraBreathSec((b) => (b + 1) % 10);
+      setChakraSecondsLeft((sec) => {
+        if (sec <= 1) {
+          setChakraSessionActive(false);
+          setState((p) => ({ ...p, soundOn: false }));
+          return 0;
+        }
+        return sec - 1;
+      });
+    }, 1000);
+    return () => clearInterval(id);
+  }, [chakraSessionActive, state.mode, setState]);
 
   useEffect(() => {
     if (
@@ -614,6 +662,8 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
           <span className="font-serif-display" style={{ fontSize: 15 }}>
             {state.mode === 'mysteries'
               ? activeMysteryCopy.name
+              : state.mode === 'chakras'
+              ? `${lang === 'en' ? activeChakra.nameEn : activeChakra.nameIt} · ${activeChakra.freqHz} Hz`
               : state.mode === 'music'
               ? musicSource === 'none'
                 ? t.musicModeEmpty
@@ -638,8 +688,14 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
                 <span style={{ display: 'inline-block', minWidth: 78 }}>{activeHarmPart}</span>
                 <span>· {shapeLabels[state.shape]}</span>
               </>
+            ) : state.mode === 'chakras' ? (
+              `${lang === 'en' ? activeChakra.focusEn : activeChakra.focusIt} · ${
+                lang === 'en' ? activeChakra.soundLabelEn : activeChakra.soundLabelIt
+              } · ${shapeLabels[state.shape]}`
             ) : state.mode === 'mysteries' ? (
-              state.shape === 'chladni_circle' && state.plateMedium === 'fluid' ? (
+              state.shape === 'chladni_circle' && state.plateMedium === 'water3d' ? (
+                `${activeMysteryCopy.subtitle} · ${t.plateMediumWater3d} · Faraday Bessel`
+              ) : state.shape === 'chladni_circle' && state.plateMedium === 'fluid' ? (
                 `${activeMysteryCopy.subtitle} · ${t.plateMediumFluid} · Bessel Jₘ(kr)`
               ) : plateModalInfo ? (
                 `${activeMysteryCopy.subtitle} · Al 300×1mm ${plateModalInfo.dominantLabel} (${Math.round(
@@ -648,6 +704,8 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
               ) : (
                 `${activeMysteryCopy.subtitle} · ${shapeLabels[state.shape]}`
               )
+            ) : state.shape === 'chladni_circle' && state.plateMedium === 'water3d' ? (
+              `${shapeLabels[state.shape]} · ${t.plateMediumWater3d} · Faraday Bessel`
             ) : state.shape === 'chladni_circle' && state.plateMedium === 'fluid' ? (
               `${shapeLabels[state.shape]} · ${t.plateMediumFluid} · Bessel Jₘ(kr)`
             ) : plateModalInfo ? (
@@ -711,9 +769,15 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
             if (openDrawer === 'sources') {
               setOpenDrawer('none');
             } else {
-              const isMyst = state.mode === 'mysteries';
-              setShowAllSources(!isMyst);
-              setExpandedSourceId(isMyst ? state.mysteryId : null);
+              const isFocusedMode = state.mode === 'mysteries' || state.mode === 'chakras';
+              setShowAllSources(!isFocusedMode);
+              setExpandedSourceId(
+                state.mode === 'mysteries'
+                  ? state.mysteryId
+                  : state.mode === 'chakras'
+                  ? 'chakras-solfeggio'
+                  : null
+              );
               setSourcesSearch('');
               setOpenDrawer('sources');
             }
@@ -813,6 +877,25 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
             }}
           />
           {isRecording ? t.recordStop : t.recordStart}
+        </button>
+
+        <button
+          onClick={onExportPng}
+          className="pill-btn"
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 5,
+            border: '1px solid rgba(255,255,255,0.16)',
+            borderRadius: 999,
+            padding: '4px 10px',
+            fontSize: 12,
+            color: 'rgba(255,255,255,0.85)',
+          }}
+          title={t.exportPngTooltip}
+        >
+          <Camera size={13} />
+          <span>{t.exportPngBtn}</span>
         </button>
 
         {state.mode !== 'music' && !isMusicPlayingNow && (
@@ -950,28 +1033,32 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
                 <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.55)' }}>
                   {showAllSources
                     ? t.sourcesSubtitle
+                    : state.mode === 'chakras'
+                    ? '7 Chakra Solfeggio'
                     : activeMysteryCopy.name}
                 </div>
               </div>
               <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                {state.mode === 'mysteries' && !showAllSources && (
+                {(state.mode === 'mysteries' || state.mode === 'chakras') && !showAllSources && (
                   <button
                     className="option-chip"
                     onClick={() => {
                       setShowAllSources(true);
-                      setExpandedSourceId(state.mysteryId);
+                      setExpandedSourceId(state.mode === 'mysteries' ? state.mysteryId : null);
                     }}
                     style={{ fontSize: 11 }}
                   >
                     {t.viewAllSources} ({allMysteries.length})
                   </button>
                 )}
-                {state.mode === 'mysteries' && showAllSources && (
+                {(state.mode === 'mysteries' || state.mode === 'chakras') && showAllSources && (
                   <button
                     className="option-chip"
                     onClick={() => {
                       setShowAllSources(false);
-                      setExpandedSourceId(state.mysteryId);
+                      setExpandedSourceId(
+                        state.mode === 'mysteries' ? state.mysteryId : 'chakras-solfeggio'
+                      );
                       setSourcesSearch('');
                     }}
                     style={{ fontSize: 11 }}
@@ -1002,8 +1089,62 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
               />
             )}
 
+            {!showAllSources && state.mode === 'chakras' && MYSTERY_SOURCES['chakras-solfeggio'] && (
+              <div
+                style={{
+                  background: 'rgba(255,255,255,0.06)',
+                  border: '1px solid rgba(255,255,255,0.22)',
+                  borderRadius: 9,
+                  padding: '12px 14px',
+                  fontSize: 12,
+                  lineHeight: 1.5,
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 6,
+                }}
+              >
+                <div style={{ fontSize: 14, fontWeight: 600 }}>
+                  {lang === 'en'
+                    ? MYSTERY_SOURCES['chakras-solfeggio'].titleEn
+                    : MYSTERY_SOURCES['chakras-solfeggio'].titleIt}
+                </div>
+                <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.55)' }}>
+                  {t.chakrasEvidenceBadge}
+                </div>
+                <div style={{ color: 'rgba(255,255,255,0.8)' }}>
+                  {lang === 'en'
+                    ? MYSTERY_SOURCES['chakras-solfeggio'].findingEn
+                    : MYSTERY_SOURCES['chakras-solfeggio'].findingIt}
+                </div>
+                <div style={{ color: 'rgba(255,255,255,0.68)' }}>
+                  {lang === 'en'
+                    ? MYSTERY_SOURCES['chakras-solfeggio'].appNoteEn
+                    : MYSTERY_SOURCES['chakras-solfeggio'].appNoteIt}
+                </div>
+                <div>
+                  <a
+                    href={MYSTERY_SOURCES['chakras-solfeggio'].url}
+                    target="_blank"
+                    rel="noreferrer"
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 4,
+                      color: '#7cb8ff',
+                      textDecoration: 'none',
+                      fontSize: 11,
+                    }}
+                  >
+                    {t.sourcesOpenLink} <ArrowUpRight size={12} />
+                  </a>
+                </div>
+              </div>
+            )}
+
             <div style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
-              {(showAllSources
+              {(state.mode === 'chakras' && !showAllSources
+                ? []
+                : showAllSources
                 ? [
                     ...allMysteries.filter((m) => m.id === state.mysteryId),
                     ...allMysteries.filter((m) => m.id !== state.mysteryId),
@@ -1640,13 +1781,31 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
               title: 'Music (Song → Orbs)',
               desc: t.modeMusicDesc,
             },
+            {
+              id: 'chakras' as PlayMode,
+              title: 'Chakras (7 Solfeggio)',
+              desc: t.modeChakrasDesc,
+            },
           ].map((m) => (
             <button
               key={m.id}
               onClick={() => {
                 setCameFromMusic(false);
-                setState((prev) => ({ ...prev, mode: m.id }));
-                setOpenDrawer(m.id === 'freqs' ? 'none' : 'options');
+                if (m.id === 'chakras') {
+                  setState((prev) => ({
+                    ...prev,
+                    mode: 'chakras',
+                    freqHz: activeChakra.freqHz,
+                    chord: 'Single',
+                    chordLayout: 'layers',
+                    colorTheme: 'custom',
+                    particleColor: activeChakra.color,
+                  }));
+                  setOpenDrawer('none');
+                } else {
+                  setState((prev) => ({ ...prev, mode: m.id }));
+                  setOpenDrawer(m.id === 'freqs' ? 'none' : 'options');
+                }
               }}
               style={{
                 textAlign: 'left',
@@ -2138,16 +2297,75 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
                       })
                     )}
                   </div>
-              {musicSource === 'none' && !musicFeatures.active && (
-                <div style={{ borderTop: '1px solid rgba(255,255,255,0.08)', paddingTop: 8 }}>
-                  <OptionRow
-                    label={t.instrument}
-                    options={ALL_INSTRUMENTS}
-                    value={state.instrument}
-                    onChange={(instrument) => setState((p) => ({ ...p, instrument }))}
-                  />
+            </div>
+          )}
+
+          {/* CHAKRAS OPTIONS PANEL */}
+          {state.mode === 'chakras' && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <div>
+                  <div className="font-serif-display" style={{ fontSize: 16 }}>
+                    {t.chakrasTitle}
+                  </div>
+                  <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.55)' }}>
+                    {t.chakrasSubtitle}
+                  </div>
                 </div>
-              )}
+                <button
+                  className="option-chip"
+                  onClick={() => {
+                    setShowAllSources(false);
+                    setExpandedSourceId('chakras-solfeggio');
+                    setOpenDrawer('sources');
+                  }}
+                  style={{ fontSize: 11, display: 'flex', alignItems: 'center', gap: 4 }}
+                >
+                  <BookOpen size={11} /> {t.sourcesViewInline}
+                </button>
+              </div>
+              <div style={{ fontSize: 12, color: activeChakra.color, fontStyle: 'italic' }}>
+                “{lang === 'en' ? activeChakra.cueEn : activeChakra.cueIt}”
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, minmax(0, 1fr))', gap: 6 }}>
+                {CHAKRA_PRESETS.map((c) => {
+                  const sel = state.chakraId === c.id;
+                  return (
+                    <button
+                      key={c.id}
+                      type="button"
+                      onClick={() => onSelectChakra(c)}
+                      style={{
+                        background: sel ? `${c.color}28` : 'rgba(255,255,255,0.04)',
+                        border: `1px solid ${sel ? c.color : 'rgba(255,255,255,0.12)'}`,
+                        borderRadius: 8,
+                        padding: '8px 4px',
+                        cursor: 'pointer',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        alignItems: 'center',
+                        gap: 3,
+                        color: '#ffffff',
+                      }}
+                    >
+                      <span
+                        style={{
+                          width: 8,
+                          height: 8,
+                          borderRadius: '50%',
+                          background: c.color,
+                        }}
+                      />
+                      <span style={{ fontSize: 10, fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '100%' }}>
+                        {lang === 'en' ? c.nameEn : c.nameIt}
+                      </span>
+                      <span style={{ fontSize: 9, color: 'rgba(255,255,255,0.62)' }}>
+                        {c.freqHz} Hz
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           )}
 
@@ -2236,7 +2454,7 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
             right: 24,
             zIndex: 40,
             padding: 14,
-            width: 'min(340px, calc(100vw - 48px))',
+            width: 'min(395px, calc(100vw - 48px))',
             maxHeight: '72vh',
             overflowY: 'auto',
             display: 'flex',
@@ -2247,12 +2465,13 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
           <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.45)', letterSpacing: '0.08em' }}>
             {t.shapesAndPlatesTitle}
           </div>
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 6 }}>
             {LEVEL1_SHAPES.map((sh) => (
               <button
                 key={sh}
                 className={`option-chip ${state.shape === sh ? 'active' : ''}`}
                 onClick={() => selectShape(sh)}
+                style={{ width: '100%', textAlign: 'center', fontSize: 11 }}
               >
                 {shapeLabels[sh]}
               </button>
@@ -2270,11 +2489,12 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
           >
             {t.plateMediumSectionTitle}
           </div>
-          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 6 }}>
             {(
               [
                 { id: 'metal' as const, label: t.plateMediumMetal },
                 { id: 'fluid' as const, label: t.plateMediumFluid },
+                { id: 'water3d' as const, label: t.plateMediumWater3d },
               ]
             ).map((med) => (
               <button
@@ -2296,11 +2516,12 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
                     ...p,
                     shape: 'chladni_circle',
                     plateMedium: med.id,
-                    angle: 'above',
+                    angle: med.id === 'water3d' ? 'high' : 'above',
                     orbit: 'still',
                     ...(leavingMystery ? { mode: hasActiveMusic ? 'music' : 'freqs' } : {}),
                   }));
                 }}
+                style={{ width: '100%', textAlign: 'center', fontSize: 10, padding: '6px 4px' }}
               >
                 {med.label}
               </button>
@@ -2376,7 +2597,7 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
             right: 24,
             zIndex: 40,
             padding: 14,
-            width: 'min(350px, calc(100vw - 48px))',
+            width: 'min(420px, calc(100vw - 48px))',
             maxHeight: '72vh',
             overflowY: 'auto',
             display: 'flex',
@@ -2391,25 +2612,28 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
             label={t.grains}
             options={ALL_GRAINS}
             value={state.grains}
+            columns={4}
             onChange={(grains) => setState((p) => ({ ...p, grains }))}
           />
-          <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10 }}>
-            <span style={{ fontSize: 12, color: 'rgba(255,255,255,0.5)', width: 76, paddingTop: 4 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <span style={{ fontSize: 12, color: 'rgba(255,255,255,0.5)', width: 76, flexShrink: 0 }}>
               {t.qualityLabel}
             </span>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, flex: 1 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 6, flex: 1 }}>
               {(
                 [
-                  { id: 'auto', label: state.quality === 'auto' ? `Auto (${effectiveQuality})` : t.qualityAuto },
-                  { id: 'low', label: 'Low' },
-                  { id: 'medium', label: 'Med 32³' },
-                  { id: 'high', label: 'High 48³' },
-                ] as { id: QualityPreset; label: string }[]
+                  { id: 'auto', label: t.qualityAuto, tip: `Auto (${effectiveQuality})` },
+                  { id: 'low', label: 'Low', tip: 'Low' },
+                  { id: 'medium', label: 'Med 32³', tip: 'Medium FDTD 32³' },
+                  { id: 'high', label: 'High 48³', tip: 'High FDTD 48³' },
+                ] as { id: QualityPreset; label: string; tip: string }[]
               ).map((qOpt) => (
                 <button
                   key={qOpt.id}
+                  title={qOpt.tip}
                   className={`option-chip ${state.quality === qOpt.id ? 'active' : ''}`}
                   onClick={() => setState((p) => ({ ...p, quality: qOpt.id }))}
+                  style={{ width: '100%', textAlign: 'center', padding: '5px 4px', fontSize: 11, whiteSpace: 'nowrap' }}
                 >
                   {qOpt.label}
                 </button>
@@ -2420,12 +2644,14 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
             label={t.mirror}
             options={ALL_MIRRORS}
             value={state.mirror}
+            columns={3}
             onChange={(mirror) => setState((p) => ({ ...p, mirror }))}
           />
           <OptionRow
             label={t.orbit}
             options={ALL_ORBITS}
             value={state.orbit}
+            columns={5}
             onChange={(orbit) => setState((p) => ({ ...p, orbit }))}
           />
           <div
@@ -2473,7 +2699,13 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
           onClick={() => setOpenDrawer((d) => (d === 'mode' ? 'none' : 'mode'))}
           style={{ fontSize: 15, color: '#ffffff' }}
         >
-          {state.mode === 'freqs' ? 'Freqs' : state.mode === 'mysteries' ? 'Mysteries' : 'Music'}
+          {state.mode === 'freqs'
+            ? 'Freqs'
+            : state.mode === 'mysteries'
+            ? 'Mysteries'
+            : state.mode === 'music'
+            ? 'Music'
+            : 'Chakras'}
         </button>
 
         <button
@@ -2732,7 +2964,7 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
         </button>
       </div>
 
-      {/* BOTTOM-RIGHT COLOR PICKER POPOVER */}
+      {/* BOTTOM-RIGHT COLOR PICKER & CYMATICS COLOR THEMES POPOVER */}
       {openDrawer === 'color' && (
         <div
           className="glass-panel"
@@ -2741,77 +2973,111 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
             bottom: 68,
             right: 24,
             zIndex: 40,
-            padding: '10px 12px',
+            padding: 14,
+            width: 'min(300px, calc(100vw - 48px))',
             display: 'flex',
-            alignItems: 'center',
-            gap: 8,
+            flexDirection: 'column',
+            gap: 10,
           }}
         >
-          {PRESET_PARTICLE_COLORS.map((hex) => {
-            const active = (state.particleColor || '#ffffff').toLowerCase() === hex;
-            return (
+          <div style={{ fontSize: 10, color: 'rgba(255,255,255,0.48)', letterSpacing: '0.08em' }}>
+            {t.colorThemesTitle}
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 6 }}>
+            {COLOR_THEMES.map((theme) => (
               <button
-                key={hex}
+                key={theme.id}
                 type="button"
-                onClick={() => setState((p) => ({ ...p, particleColor: hex }))}
-                aria-label={`Color ${hex}`}
-                style={{
-                  width: 20,
-                  height: 20,
-                  borderRadius: '50%',
-                  background: hex,
-                  border: active ? '2px solid #ffffff' : '1px solid rgba(255,255,255,0.28)',
-                  boxShadow: active ? '0 0 0 2px rgba(255,255,255,0.35)' : 'none',
-                  cursor: 'pointer',
-                  padding: 0,
-                }}
-              />
-            );
-          })}
+                className={`option-chip ${state.colorTheme === theme.id ? 'active' : ''}`}
+                onClick={() => setState((p) => ({ ...p, colorTheme: theme.id }))}
+                style={{ width: '100%', textAlign: 'center', fontSize: 11, padding: '5px 4px' }}
+              >
+                {lang === 'en' ? theme.labelEn : theme.labelIt}
+              </button>
+            ))}
+          </div>
 
-          {/* Last dot: native custom color picker */}
-          <button
-            type="button"
-            onClick={() => colorPickerRef.current?.click()}
-            title={t.customColorBtnTooltip}
-            aria-label={t.customColorBtnTooltip}
+          <div
             style={{
-              width: 20,
-              height: 20,
-              borderRadius: '50%',
-              background:
-                'conic-gradient(from 0deg, #ff4d6d, #ffb703, #4ee6d4, #6c7cff, #c77dff, #ff4d6d)',
-              border: '1.5px solid rgba(255,255,255,0.75)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              color: '#000000',
-              fontWeight: 700,
-              fontSize: 12,
-              cursor: 'pointer',
-              padding: 0,
-              position: 'relative',
+              fontSize: 10,
+              color: 'rgba(255,255,255,0.48)',
+              letterSpacing: '0.08em',
+              marginTop: 2,
             }}
           >
-            <Plus size={11} strokeWidth={2.75} />
-            <input
-              ref={colorPickerRef}
-              type="color"
-              value={state.particleColor || '#ffffff'}
-              onChange={(e) => {
-                const next = e.target.value.toLowerCase();
-                setState((p) => ({ ...p, particleColor: next }));
-              }}
+            {t.colorSolidTitle}
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
+            {PRESET_PARTICLE_COLORS.map((hex) => {
+              const active =
+                state.colorTheme === 'custom' &&
+                (state.particleColor || '#ffffff').toLowerCase() === hex;
+              return (
+                <button
+                  key={hex}
+                  type="button"
+                  onClick={() =>
+                    setState((p) => ({ ...p, colorTheme: 'custom', particleColor: hex }))
+                  }
+                  aria-label={`Color ${hex}`}
+                  style={{
+                    width: 20,
+                    height: 20,
+                    borderRadius: '50%',
+                    background: hex,
+                    border: active ? '2px solid #ffffff' : '1px solid rgba(255,255,255,0.28)',
+                    boxShadow: active ? '0 0 0 2px rgba(255,255,255,0.35)' : 'none',
+                    cursor: 'pointer',
+                    padding: 0,
+                  }}
+                />
+              );
+            })}
+
+            {/* Last dot: native custom color picker */}
+            <button
+              type="button"
+              onClick={() => colorPickerRef.current?.click()}
+              title={t.customColorBtnTooltip}
+              aria-label={t.customColorBtnTooltip}
               style={{
-                position: 'absolute',
-                inset: 0,
-                opacity: 0,
-                width: '100%',
-                height: '100%',
+                width: 20,
+                height: 20,
+                borderRadius: '50%',
+                background:
+                  'conic-gradient(from 0deg, #ff4d6d, #ffb703, #4ee6d4, #6c7cff, #c77dff, #ff4d6d)',
+                border: '1.5px solid rgba(255,255,255,0.75)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                color: '#000000',
+                fontWeight: 700,
+                fontSize: 12,
                 cursor: 'pointer',
+                padding: 0,
+                position: 'relative',
               }}
-            />
-          </button>
+            >
+              <Plus size={11} strokeWidth={2.75} />
+              <input
+                ref={colorPickerRef}
+                type="color"
+                value={state.particleColor || '#ffffff'}
+                onChange={(e) => {
+                  const next = e.target.value.toLowerCase();
+                  setState((p) => ({ ...p, colorTheme: 'custom', particleColor: next }));
+                }}
+                style={{
+                  position: 'absolute',
+                  inset: 0,
+                  opacity: 0,
+                  width: '100%',
+                  height: '100%',
+                  cursor: 'pointer',
+                }}
+              />
+            </button>
+          </div>
         </div>
       )}
 
@@ -2836,6 +3102,7 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
 
       {/* FLOATING MINI MUSIC PLAYER (persists across Mysteries & Freqs whenever music is loaded & drawers closed) */}
       {musicSource !== 'none' &&
+        state.mode !== 'chakras' &&
         !showKeyboardDock &&
         openDrawer === 'none' && (
           <div
@@ -2911,6 +3178,144 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
           </div>
         )}
 
+      {/* FLOATING 7 CHAKRA MEDITATION CARDS BAR (4th Tab, click any Chakra card to immediately play Hz) */}
+      {state.mode === 'chakras' && openDrawer === 'none' && !showKeyboardDock && (
+        <div
+          className="glass-panel"
+          style={{
+            position: 'fixed',
+            bottom: 68,
+            left: '50%',
+            transform: 'translateX(-50%)',
+            zIndex: 31,
+            padding: '10px 12px',
+            width: 'min(820px, calc(100vw - 36px))',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 8,
+          }}
+        >
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 8,
+              flexWrap: 'wrap',
+              fontSize: 11,
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <button
+                type="button"
+                className={`option-chip ${chakraSessionActive ? 'active' : ''}`}
+                onClick={() => {
+                  if (chakraSessionActive) {
+                    setChakraSessionActive(false);
+                    setState((p) => ({ ...p, soundOn: false }));
+                  } else {
+                    setChakraSecondsLeft(chakraMinutes * 60);
+                    setChakraBreathSec(0);
+                    setChakraSessionActive(true);
+                    onSelectChakra(activeChakra);
+                  }
+                }}
+                style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 11 }}
+              >
+                {chakraSessionActive ? <Pause size={11} /> : <Play size={11} />}
+                <span>
+                  {chakraSessionActive
+                    ? `${t.chakrasSessionPause} · ${formatTime(chakraSecondsLeft)}`
+                    : t.chakrasSessionStart}
+                </span>
+              </button>
+
+              {([3, 5, 10] as const).map((mins) => (
+                <button
+                  key={mins}
+                  type="button"
+                  disabled={chakraSessionActive}
+                  className={`option-chip ${chakraMinutes === mins ? 'active' : ''}`}
+                  onClick={() => {
+                    setChakraMinutes(mins);
+                    setChakraSecondsLeft(mins * 60);
+                  }}
+                  style={{ fontSize: 10, padding: '3px 7px', opacity: chakraSessionActive ? 0.5 : 1 }}
+                >
+                  {mins}m
+                </button>
+              ))}
+            </div>
+
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              {chakraSessionActive && (
+                <span style={{ color: activeChakra.color, fontWeight: 500 }}>
+                  {chakraBreathSec < 4 ? t.chakrasBreathIn : t.chakrasBreathOut}
+                </span>
+              )}
+              <span style={{ color: 'rgba(255,255,255,0.6)', fontStyle: 'italic' }}>
+                {lang === 'en' ? activeChakra.cueEn : activeChakra.cueIt}
+              </span>
+            </div>
+          </div>
+
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, minmax(0, 1fr))', gap: 6 }}>
+            {CHAKRA_PRESETS.map((c) => {
+              const selected = state.chakraId === c.id;
+              return (
+                <button
+                  key={c.id}
+                  type="button"
+                  onClick={() => onSelectChakra(c)}
+                  style={{
+                    background: selected ? `${c.color}2a` : 'rgba(255,255,255,0.035)',
+                    border: `1px solid ${selected ? c.color : 'rgba(255,255,255,0.12)'}`,
+                    boxShadow: selected ? `0 0 12px ${c.color}33` : 'none',
+                    borderRadius: 9,
+                    padding: '8px 6px',
+                    cursor: 'pointer',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: 'center',
+                    gap: 3,
+                    color: '#ffffff',
+                    transition: 'all 140ms ease',
+                  }}
+                >
+                  <span
+                    style={{
+                      width: 9,
+                      height: 9,
+                      borderRadius: '50%',
+                      background: c.color,
+                      boxShadow: `0 0 6px ${c.color}`,
+                    }}
+                  />
+                  <span
+                    style={{
+                      fontSize: 11,
+                      fontWeight: 600,
+                      whiteSpace: 'nowrap',
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
+                      maxWidth: '100%',
+                    }}
+                  >
+                    {lang === 'en' ? c.nameEn : c.nameIt}
+                  </span>
+                  <span style={{ fontSize: 9.5, color: 'rgba(255,255,255,0.56)' }}>
+                    {lang === 'en' ? c.focusEn : c.focusIt}
+                  </span>
+                  <span style={{ fontSize: 10, color: c.color, fontVariantNumeric: 'tabular-nums' }}>
+                    {c.freqHz} Hz
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
       {state.mode === 'music' && musicSource === 'none' && openDrawer === 'none' && (
         <div
           className="glass-panel"
@@ -2945,21 +3350,44 @@ interface OptionRowProps<T extends string> {
   label: string;
   options: T[];
   value: T;
+  columns?: number;
   onChange: (val: T) => void;
 }
 
-function OptionRow<T extends string>({ label, options, value, onChange }: OptionRowProps<T>) {
+function OptionRow<T extends string>({
+  label,
+  options,
+  value,
+  columns,
+  onChange,
+}: OptionRowProps<T>) {
   return (
-    <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10 }}>
-      <span style={{ fontSize: 12, color: 'rgba(255,255,255,0.5)', width: 76, paddingTop: 4 }}>
+    <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+      <span style={{ fontSize: 12, color: 'rgba(255,255,255,0.5)', width: 76, flexShrink: 0 }}>
         {label}
       </span>
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, flex: 1 }}>
+      <div
+        style={
+          columns
+            ? {
+                display: 'grid',
+                gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`,
+                gap: 6,
+                flex: 1,
+              }
+            : { display: 'flex', flexWrap: 'wrap', gap: 6, flex: 1 }
+        }
+      >
         {options.map((opt) => (
           <button
             key={opt}
             className={`option-chip ${value === opt ? 'active' : ''}`}
             onClick={() => onChange(opt)}
+            style={
+              columns
+                ? { width: '100%', textAlign: 'center', padding: '5px 4px', fontSize: 11 }
+                : undefined
+            }
           >
             {opt}
           </button>

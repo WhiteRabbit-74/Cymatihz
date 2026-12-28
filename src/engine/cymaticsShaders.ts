@@ -27,6 +27,7 @@ const CYMATICS_UNIFORMS_GLSL = /* glsl */ `
   uniform sampler2D uPlateWaveTex;
   uniform float uPlateWaveActive;
   uniform float uPlateMedium;
+  uniform int uColorTheme;
 `;
 
 const CYMATICS_MATH_GLSL = /* glsl */ `
@@ -613,16 +614,17 @@ const CYMATICS_MATH_GLSL = /* glsl */ `
       float theta = atan(q.z, q.x);
       if (uPlateMedium > 0.5) {
         float rn = clamp(r / 0.95, 0.0, 1.0);
-        float k0 = 4.6 + clamp(log2(max(f, 28.0) / 28.0), 0.0, 5.8) * 3.5;
+        float k0 = 3.85 + clamp(log2(max(f, 24.0) / 24.0), 0.0, 6.0) * 3.5;
         float petals0 = 4.0 + 2.0 * floor(mod(floor(uChladniModeM.x + uFreqs.x * 0.015), 5.0));
         float f1 = uFreqs.y > 20.0 ? uFreqs.y : f * 1.5;
-        float k1 = 4.6 + clamp(log2(max(f1, 28.0) / 28.0), 0.0, 5.8) * 3.2;
+        float k1 = 3.85 + clamp(log2(max(f1, 24.0) / 24.0), 0.0, 6.0) * 3.2;
         float petals1 = petals0 + 2.0;
-        float wMain = 0.58 * besselJ(0.0, k0 * rn)
-                    + 0.42 * besselJ(petals0, k0 * rn) * cos(petals0 * theta);
+        float wMain = 0.56 * besselJ(0.0, k0 * rn)
+                    + 0.44 * besselJ(petals0, k0 * rn) * cos(petals0 * theta);
         float wHarm = 0.50 * besselJ(0.0, k1 * rn)
                     + 0.50 * besselJ(petals1, k1 * rn) * cos(petals1 * theta);
-        return mix(wMain, wMain * 0.68 + wHarm * 0.32, clamp(uWeights.y, 0.0, 0.65));
+        float rimCouple = 0.14 * cos(11.0 * max(0.0, rn - 0.68)) * (0.25 + uSubEnergy * 0.95);
+        return mix(wMain, wMain * 0.68 + wHarm * 0.32, clamp(uWeights.y, 0.0, 0.65)) + rimCouple;
       }
       float w = 0.0;
       w += uChladniModeWeight.x * sampleCircleModeRadial(r, uChladniModeIdx.x) * cos(uChladniModeM.x * theta);
@@ -664,7 +666,8 @@ const CYMATICS_MATH_GLSL = /* glsl */ `
       float chladni =
         cos(k * q.x * uMetricScale.x) * cos((k * 0.65) * q.y * uMetricScale.y) * cos((k * 0.85) * q.z * uMetricScale.z) -
         cos((k * 0.65) * q.x * uMetricScale.x) * cos((k * 0.85) * q.y * uMetricScale.y) * cos(k * q.z * uMetricScale.z);
-      return radial * 0.46 + harm * 0.64 + chladni * 0.48;
+      float outerRimMode = cos(k * 1.45 * (1.0 - min(r, 1.0))) * smoothstep(0.62, 0.96, r) * (0.28 + uSubEnergy * 0.55);
+      return radial * 0.44 + harm * 0.62 + chladni * 0.46 + outerRimMode * 0.32;
     }
 #endif
 
@@ -787,7 +790,7 @@ const CYMATICS_MATH_GLSL = /* glsl */ `
         float waveU = samplePlateWaveRipple(q.xz);
         float edgeR = uShapeType == 7 ? length(q.xz) : max(abs(q.x), abs(q.z));
         float centerFade = smoothstep(0.02, 0.94, edgeR);
-        return analyticPlate * 0.90 + waveU * (0.08 + 0.10 * uBeatPulse) * (1.0 - 0.55 * centerFade);
+        return analyticPlate * 0.86 + waveU * (0.09 + 0.12 * uBeatPulse) * (0.85 + 0.35 * centerFade);
       }
       return analyticPlate;
     }
@@ -831,6 +834,7 @@ export const CYMATICS_VERTEX_SHADER = /* glsl */ `
   varying float vIntensity;
   varying float vDepth;
   varying float vAccent;
+  varying vec3 vLocalPos;
 
   ${CYMATICS_FIELD_GLSL}
 
@@ -901,7 +905,7 @@ export const CYMATICS_VERTEX_SHADER = /* glsl */ `
 
       float finalW = abs(combinedWave(p));
       float plateSharpScale = (uShapeType == 7 || uShapeType == 8)
-        ? (uPlateWaveActive > 0.5 ? 5.0 : mix(2.8, 6.8, uChladniResonance))
+        ? (uPlateWaveActive > 0.5 ? 3.8 : mix(2.8, 6.8, uChladniResonance))
         : (uShapeType == 0 ? 5.6 : 4.5);
       nodalSharpness = exp(-finalW * plateSharpScale);
 
@@ -914,13 +918,16 @@ export const CYMATICS_VERTEX_SHADER = /* glsl */ `
         * uAudioActive
         * (uHighEnergy * 0.014 + uBeatPulse * 0.012 + antinode * 0.0025 + offRes);
       if (isFlatPlate) {
-        p.xz += normalize(p.xz + vec2(0.0001)) * shimmer;
+        float rr = length(p.xz) + 0.0001;
+        vec2 radDir = p.xz / rr;
+        p.xz += radDir * shimmer + radDir * (uAudioActive * uBeatPulse * 0.018 * smoothstep(0.50, 0.95, rr));
       } else {
         p += normalize(p + vec3(0.0001)) * shimmer;
       }
       p = clampToContainer(p, uShapeType);
     }
 
+    vLocalPos = p;
     bool plateNow = (uShapeType == 7 || uShapeType == 8);
     bool monumentNow = (uShapeType == 5 || uShapeType >= 9);
     float extraGlow = aAccent * (monumentNow ? 0.42 + uSubEnergy * 0.55 : 0.28 + uSubEnergy * 0.55);
@@ -939,10 +946,67 @@ export const CYMATICS_VERTEX_SHADER = /* glsl */ `
 
 export const CYMATICS_FRAGMENT_SHADER = /* glsl */ `
   uniform vec3 uColor;
+  uniform int uColorTheme;
+  uniform float uTime;
 
   varying float vIntensity;
   varying float vDepth;
   varying float vAccent;
+  varying vec3 vLocalPos;
+
+  vec3 hsv2rgbSimple(vec3 c) {
+    vec4 K = vec4(1.0, 2.0 / 3.0, 1.0 / 3.0, 3.0);
+    vec3 p = abs(fract(c.xxx + K.xyz) * 6.0 - K.www);
+    return c.z * mix(K.xxx, clamp(p - K.xxx, 0.0, 1.0), c.y);
+  }
+
+  vec3 resolveThemeColor(vec3 baseCol, int theme, vec3 localPos, float intensity, float accent, float tVal) {
+    if (theme == 0) {
+      vec3 base = baseCol * vec3(0.88, 0.90, 0.95);
+      vec3 peak = mix(baseCol, vec3(1.0, 1.0, 1.0), 0.38);
+      vec3 c = mix(base, peak, clamp(intensity, 0.0, 1.0));
+      if (accent > 0.6) {
+        c = mix(c, mix(baseCol, vec3(0.92, 0.96, 1.0), 0.45), 0.35);
+      }
+      return c;
+    }
+    float r = length(localPos.xz);
+    float normR = clamp(length(localPos), 0.0, 1.2);
+    float ang = atan(localPos.z, localPos.x);
+    float k = clamp(intensity * 0.85, 0.0, 1.0);
+    if (theme == 1) { // Cyan
+      return mix(vec3(0.05, 0.48, 0.78), vec3(0.55, 0.98, 1.0), k);
+    }
+    if (theme == 2) { // Rainbow (integer angular wrap eliminates +-pi seam)
+      float hue = fract(normR * 0.65 + (ang / 6.28318) + tVal * 0.03);
+      return hsv2rgbSimple(vec3(hue, 0.82, 0.75 + 0.25 * k));
+    }
+    if (theme == 3) { // Fire
+      vec3 lo = vec3(0.75, 0.14, 0.04);
+      vec3 mid = vec3(1.0, 0.56, 0.12);
+      vec3 hi = vec3(1.0, 0.94, 0.76);
+      return k < 0.55 ? mix(lo, mid, k / 0.55) : mix(mid, hi, (k - 0.55) / 0.45);
+    }
+    if (theme == 4) { // Earth
+      return mix(vec3(0.32, 0.46, 0.28), vec3(0.88, 0.72, 0.46), k);
+    }
+    if (theme == 5) { // Gold
+      return mix(vec3(0.62, 0.42, 0.12), vec3(1.0, 0.90, 0.55), k);
+    }
+    if (theme == 6) { // Ripples
+      float wave = 0.5 + 0.5 * sin(normR * 18.0 - tVal * 2.2);
+      return mix(vec3(0.18, 0.68, 0.95), vec3(0.95, 0.98, 1.0), clamp(wave * 0.7 + k * 0.3, 0.0, 1.0));
+    }
+    if (theme == 7) { // Split
+      float side = smoothstep(-0.22, 0.22, localPos.x);
+      vec3 leftC = vec3(0.28, 0.85, 1.0);
+      vec3 rightC = vec3(1.0, 0.48, 0.65);
+      return mix(mix(leftC, rightC, side), vec3(1.0), k * 0.32);
+    }
+    // 8: Comet
+    float sweep = fract((ang / 6.28318) + tVal * 0.12 + normR * 0.35);
+    return mix(vec3(0.22, 0.45, 0.98), vec3(0.45, 0.98, 0.90), sweep);
+  }
 
   void main() {
     vec2 cxy = 2.0 * gl_PointCoord - 1.0;
@@ -950,13 +1014,7 @@ export const CYMATICS_FRAGMENT_SHADER = /* glsl */ `
     if (r2 > 1.0) discard;
 
     float alpha = exp(-r2 * 2.8) * vIntensity * mix(1.0, 0.52, vDepth);
-
-    vec3 baseCol = uColor * vec3(0.88, 0.90, 0.95);
-    vec3 peakCol = mix(uColor, vec3(1.0, 1.0, 1.0), 0.38);
-    vec3 col = mix(baseCol, peakCol, clamp(vIntensity, 0.0, 1.0));
-    if (vAccent > 0.6) {
-      col = mix(col, mix(uColor, vec3(0.92, 0.96, 1.0), 0.45), 0.35);
-    }
+    vec3 col = resolveThemeColor(uColor, uColorTheme, vLocalPos, vIntensity, vAccent, uTime);
 
     gl_FragColor = vec4(col, clamp(alpha * 0.75, 0.0, 1.0));
   }
@@ -979,6 +1037,7 @@ export const INNER_ORB_VERTEX_SHADER = /* glsl */ `
   varying float vIntensity;
   varying float vDepth;
   varying float vAccent;
+  varying vec3 vLocalPos;
 
   float innerWave(vec3 p, float f) {
     float safeF = max(0.05, f);
@@ -1013,10 +1072,179 @@ export const INNER_ORB_VERTEX_SHADER = /* glsl */ `
     vIntensity = clamp(0.14 + nodal * 0.92 + aAccent * (0.28 + uSubEnergy * 0.55) + uBeatPulse * 0.18, 0.08, 1.35);
     vDepth = 0.0;
     vAccent = aAccent;
+    vLocalPos = p;
 
     vec4 mvPosition = modelViewMatrix * vec4(p, 1.0);
     vDepth = clamp((-mvPosition.z - 1.2) / 5.5, 0.0, 1.0);
     gl_PointSize = clamp((uPointScale * mix(0.85, 1.45, nodal)) / max(0.75, -mvPosition.z), 1.0, 5.2);
     gl_Position = projectionMatrix * mvPosition;
+  }
+`;
+
+// 3D Faraday Water Surface Mesh Shaders (Circular dish liquid standing waves & caustics)
+export const WATER3D_VERTEX_SHADER = /* glsl */ `
+  uniform float uTime;
+  uniform vec4 uFreqs;
+  uniform vec4 uWeights;
+  uniform vec4 uChladniModeM;
+  uniform sampler2D uCircleModesTex;
+  uniform sampler2D uPlateWaveTex;
+  uniform float uPlateWaveActive;
+  uniform float uAudioActive;
+  uniform float uSubEnergy;
+  uniform float uMidEnergy;
+  uniform float uBeatPulse;
+
+  varying vec3 vNormalW;
+  varying vec3 vWorldPos;
+  varying vec3 vLocalPos;
+  varying float vWaveHeight;
+
+  float waterBessel(float mFloat, float xRaw) {
+    float x = clamp(abs(xRaw) / 30.0, 0.0, 1.0) * 127.0;
+    float x0 = floor(x);
+    float x1 = min(127.0, x0 + 1.0);
+    float tx = x - x0;
+    float m = floor(clamp(mFloat, 0.0, 8.0) + 0.5);
+    float v = (24.0 + m + 0.5) / 33.0;
+    float s0 = texture2D(uCircleModesTex, vec2((x0 + 0.5) / 128.0, v)).r;
+    float s1 = texture2D(uCircleModesTex, vec2((x1 + 0.5) / 128.0, v)).r;
+    return mix(s0, s1, tx);
+  }
+
+  float waterRipple2D(vec2 xz) {
+    vec2 g = clamp(xz * 0.5 + 0.5, 0.0, 1.0) * 255.0;
+    float x0 = floor(g.x);
+    float y0 = floor(g.y);
+    float x1 = min(255.0, x0 + 1.0);
+    float y1 = min(255.0, y0 + 1.0);
+    vec2 f = g - vec2(x0, y0);
+    float e00 = texture2D(uPlateWaveTex, (vec2(x0, y0) + 0.5) / 256.0).r;
+    float e10 = texture2D(uPlateWaveTex, (vec2(x1, y0) + 0.5) / 256.0).r;
+    float e01 = texture2D(uPlateWaveTex, (vec2(x0, y1) + 0.5) / 256.0).r;
+    float e11 = texture2D(uPlateWaveTex, (vec2(x1, y1) + 0.5) / 256.0).r;
+    return mix(mix(e00, e10, f.x), mix(e01, e11, f.x), f.y);
+  }
+
+  float evalWaterHeight(vec2 xz) {
+    float r = length(xz);
+    float rn = clamp(r / 0.95, 0.0, 1.0);
+    float theta = atan(xz.y, xz.x);
+
+    float f0 = max(24.0, uFreqs.x);
+    float k0 = 6.2 + clamp(log2(f0 / 24.0), 0.0, 6.0) * 4.2;
+    float petals0 = 4.0 + 2.0 * floor(mod(floor(uChladniModeM.x + f0 * 0.015), 5.0));
+
+    float f1 = uFreqs.y > 20.0 ? uFreqs.y : f0 * 1.5;
+    float k1 = 6.2 + clamp(log2(f1 / 24.0), 0.0, 6.0) * 3.8;
+    float petals1 = petals0 + 2.0;
+
+    float osc = mix(0.75, cos(uTime * clamp(4.2 + log2(f0 / 24.0) * 2.4, 4.2, 16.0)), 0.45 + 0.55 * uAudioActive);
+    float w0 = 0.54 * waterBessel(0.0, k0 * rn) + 0.46 * waterBessel(petals0, k0 * rn) * cos(petals0 * theta);
+    float w1 = 0.48 * waterBessel(0.0, k1 * rn) + 0.52 * waterBessel(petals1, k1 * rn) * cos(petals1 * theta);
+    float standing = mix(w0, w0 * 0.65 + w1 * 0.35, clamp(uWeights.y, 0.0, 0.7)) * osc;
+
+    if (uPlateWaveActive > 0.5) {
+      float pde = waterRipple2D(xz);
+      standing = standing * 0.55 + pde * (0.50 + 0.40 * uBeatPulse + 0.30 * uSubEnergy);
+    }
+
+    // Faraday rim edge damping right at dish wall (keeps crisp crests across [0..0.93])
+    float wallFade = 1.0 - smoothstep(0.91, 0.96, r);
+    float amp = mix(0.036, 0.088 + uBeatPulse * 0.034 + uSubEnergy * 0.026 + uMidEnergy * 0.018, uAudioActive);
+    return standing * amp * wallFade;
+  }
+
+  void main() {
+    vec2 xz = position.xz;
+    float h = evalWaterHeight(xz);
+    float eps = 0.016;
+    float hx = evalWaterHeight(xz + vec2(eps, 0.0));
+    float hz = evalWaterHeight(xz + vec2(0.0, eps));
+
+    vec3 displaced = vec3(xz.x, h, xz.y);
+    vec3 nLocal = normalize(vec3((h - hx) / eps, 1.0, (h - hz) / eps));
+
+    vec4 worldPos = modelMatrix * vec4(displaced, 1.0);
+    vNormalW = normalize(mat3(modelMatrix) * nLocal);
+    vWorldPos = worldPos.xyz;
+    vLocalPos = displaced;
+    vWaveHeight = h;
+    gl_Position = projectionMatrix * viewMatrix * worldPos;
+  }
+`;
+
+export const WATER3D_FRAGMENT_SHADER = /* glsl */ `
+  uniform vec3 uColor;
+  uniform int uColorTheme;
+  uniform float uTime;
+  uniform float uAudioActive;
+
+  varying vec3 vNormalW;
+  varying vec3 vWorldPos;
+  varying vec3 vLocalPos;
+  varying float vWaveHeight;
+
+  vec3 waterHsv2rgb(vec3 c) {
+    vec4 K = vec4(1.0, 2.0 / 3.0, 1.0 / 3.0, 3.0);
+    vec3 p = abs(fract(c.xxx + K.xyz) * 6.0 - K.www);
+    return c.z * mix(K.xxx, clamp(p - K.xxx, 0.0, 1.0), c.y);
+  }
+
+  vec3 waterPalette(vec3 baseCol, int theme, vec3 localPos, float k, float tVal) {
+    if (theme == 0) {
+      // If user left solid white, default 3D water tint to crisp liquid Cyan over deep dark water
+      float isDefaultWhite = step(2.85, baseCol.r + baseCol.g + baseCol.b);
+      vec3 tint = mix(baseCol, vec3(0.28, 0.92, 1.0), isDefaultWhite);
+      return mix(tint * 0.04, mix(tint, vec3(0.94, 0.99, 1.0), 0.55), k);
+    }
+    float normR = clamp(length(localPos.xz), 0.0, 1.0);
+    float ang = atan(localPos.z, localPos.x);
+    if (theme == 1) return mix(vec3(0.01, 0.05, 0.10), vec3(0.62, 0.99, 1.0), k);
+    if (theme == 2) {
+      float hue = fract(normR * 0.65 + (ang / 6.28318) + tVal * 0.03);
+      return waterHsv2rgb(vec3(hue, 0.85, 0.08 + 0.92 * k));
+    }
+    if (theme == 3) return mix(vec3(0.10, 0.02, 0.01), vec3(1.0, 0.86, 0.48), k);
+    if (theme == 4) return mix(vec3(0.03, 0.07, 0.04), vec3(0.88, 0.72, 0.46), k);
+    if (theme == 5) return mix(vec3(0.09, 0.05, 0.01), vec3(1.0, 0.92, 0.58), k);
+    if (theme == 6) {
+      float w = 0.5 + 0.5 * sin(normR * 22.0 - tVal * 2.4);
+      return mix(vec3(0.01, 0.06, 0.14), vec3(0.88, 0.98, 1.0), k * (0.50 + 0.50 * w));
+    }
+    if (theme == 7) {
+      vec3 c = mix(vec3(0.18, 0.82, 1.0), vec3(1.0, 0.44, 0.68), smoothstep(-0.22, 0.22, localPos.x));
+      return mix(c * 0.06, vec3(1.0), k);
+    }
+    float sweep = fract(ang / 6.28318 + tVal * 0.12 + normR * 0.35);
+    return mix(vec3(0.02, 0.05, 0.12), mix(vec3(0.32, 0.62, 1.0), vec3(0.45, 0.98, 0.90), sweep), k);
+  }
+
+  void main() {
+    vec3 N = normalize(vNormalW);
+    vec3 V = normalize(cameraPosition - vWorldPos);
+    vec3 L1 = normalize(vec3(0.6, 1.4, 0.8));
+    vec3 L2 = normalize(vec3(-0.8, 0.9, -0.5));
+    vec3 H1 = normalize(L1 + V);
+    vec3 H2 = normalize(L2 + V);
+
+    float ndotl = max(dot(N, L1), 0.0);
+    float spec1 = pow(max(dot(N, H1), 0.0), 96.0) * 1.45;
+    float spec2 = pow(max(dot(N, H2), 0.0), 48.0) * 0.55;
+    float fresnel = pow(1.0 - max(dot(N, V), 0.0), 3.0);
+
+    float slope = length(N.xz);
+    float crest = clamp(abs(vWaveHeight) * 24.0 + slope * 1.55, 0.0, 1.0);
+    float nodalRing = smoothstep(0.28, 0.72, crest);
+
+    vec3 waterCol = waterPalette(uColor, uColorTheme, vLocalPos, clamp(nodalRing * 0.88 + fresnel * 0.22, 0.0, 1.0), uTime);
+    vec3 col = waterCol * (0.38 + 0.62 * ndotl) + vec3(0.88, 0.97, 1.0) * (spec1 + spec2 + fresnel * 0.18);
+
+    float r = length(vLocalPos.xz);
+    float rimShade = smoothstep(0.96, 0.88, r);
+    float rimRing = smoothstep(0.015, 0.0, abs(r - 0.945)) * 0.38;
+    col = col * mix(0.25, 1.0, rimShade) + vec3(0.65, 0.88, 1.0) * rimRing;
+
+    gl_FragColor = vec4(col, 0.98);
   }
 `;

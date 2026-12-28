@@ -81,10 +81,11 @@ const VEL_FRAG = /* glsl */ `
     if (isFlatPlate) {
       float rr = length(p.xz) + 0.0001;
       radialDir = p.xz / rr;
-      // Traveling wavefront propagating outward from the center transducer (r = 0)
-      float frontPhase = rr * 14.0 - uTime * 9.5;
-      float travelFront = pow(0.5 + 0.5 * sin(frontPhase), 2.0) * exp(-rr * 0.75);
-      radialRipple = travelFront * (uBeatPulse * 1.35 + uSubEnergy * 0.90 + uMidEnergy * 0.55) * uAudioActive;
+      // Traveling wavefront propagating outward from the center transducer all the way to the rim (r = 0.95)
+      float frontPhase = rr * 13.5 - uTime * 9.8;
+      float travelFront = pow(0.5 + 0.5 * sin(frontPhase), 2.0) * exp(-rr * 0.42);
+      float rimWave = smoothstep(0.52, 0.95, rr) * (0.35 + uSubEnergy * 0.95 + uBeatPulse * 1.25);
+      radialRipple = (travelFront + rimWave * 0.45) * (uBeatPulse * 1.35 + uSubEnergy * 0.95 + uMidEnergy * 0.55) * uAudioActive;
     }
     vec3 fScatter = rnd * kineticAmp * (isFlatPlate ? (0.03 + antinode * 0.48 + offRes * 0.26) : (0.04 + antinode * 0.34));
     if (isFlatPlate) {
