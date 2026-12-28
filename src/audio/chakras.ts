@@ -1,3 +1,5 @@
+import type { ChakraAmbience } from '../types/cymatics';
+
 export type ChakraId =
   | 'root'
   | 'sacral'
@@ -12,6 +14,7 @@ export interface ChakraPreset {
   freqHz: number;
   color: string;
   petals: number;
+  defaultAmbience: Exclude<ChakraAmbience, 'auto' | 'off'>;
   nameIt: string;
   focusIt: string;
   cueIt: string;
@@ -28,6 +31,7 @@ export const CHAKRA_PRESETS: ChakraPreset[] = [
     freqHz: 396,
     color: '#ef4444',
     petals: 4,
+    defaultAmbience: 'tambura',
     nameIt: 'Radice',
     focusIt: 'Radicamento',
     cueIt: 'Nota il sostegno stabile sotto di te.',
@@ -42,48 +46,52 @@ export const CHAKRA_PRESETS: ChakraPreset[] = [
     freqHz: 417,
     color: '#f97316',
     petals: 6,
+    defaultAmbience: 'brook',
     nameIt: 'Sacrale',
     focusIt: 'Creatività',
     cueIt: 'Lascia scorrere l’attenzione senza forzare direzione.',
     nameEn: 'Sacral',
     focusEn: 'Creativity',
     cueEn: 'Let attention move without forcing a direction.',
-    soundLabelIt: '417 Hz · Flusso Fluido',
-    soundLabelEn: '417 Hz · Fluid Flow',
+    soundLabelIt: '417 Hz · Ruscello nel Bosco',
+    soundLabelEn: '417 Hz · Forest Brook',
   },
   {
     id: 'solar_plexus',
     freqHz: 528,
     color: '#eab308',
     petals: 10,
+    defaultAmbience: 'campfire',
     nameIt: 'Plesso Solare',
     focusIt: 'Fiducia',
     cueIt: 'Riposa in una sensazione calma di calore e intenzione.',
     nameEn: 'Solar Plexus',
     focusEn: 'Confidence',
     cueEn: 'Rest with a quiet sense of warmth and intention.',
-    soundLabelIt: '528 Hz · Campana Solare',
-    soundLabelEn: '528 Hz · Warm Bowl',
+    soundLabelIt: '528 Hz · Fuoco Caldo',
+    soundLabelEn: '528 Hz · Campfire Warmth',
   },
   {
     id: 'heart',
     freqHz: 639,
     color: '#22c55e',
     petals: 12,
+    defaultAmbience: 'meadow',
     nameIt: 'Cuore',
     focusIt: 'Compassione',
     cueIt: 'Fai spazio a leggerezza, equilibrio e apertura.',
     nameEn: 'Heart',
     focusEn: 'Compassion',
     cueEn: 'Make room for ease, balance and compassion.',
-    soundLabelIt: '639 Hz · Armonia Centrale',
-    soundLabelEn: '639 Hz · Heart Balance',
+    soundLabelIt: '639 Hz · Prato Primaverile',
+    soundLabelEn: '639 Hz · Spring Meadow',
   },
   {
     id: 'throat',
     freqHz: 741,
     color: '#06b6d4',
     petals: 16,
+    defaultAmbience: 'bowl',
     nameIt: 'Gola',
     focusIt: 'Espressione',
     cueIt: 'Ascolta prima, poi lascia arrivare la voce con naturalezza.',
@@ -98,20 +106,22 @@ export const CHAKRA_PRESETS: ChakraPreset[] = [
     freqHz: 852,
     color: '#6366f1',
     petals: 2,
+    defaultAmbience: 'ocean',
     nameIt: 'Terzo Occhio',
     focusIt: 'Riflessione',
     cueIt: 'Osserva i pensieri passare senza doverli inseguire.',
     nameEn: 'Third Eye',
     focusEn: 'Reflection',
     cueEn: 'Watch thoughts pass without needing to follow them.',
-    soundLabelIt: '852 Hz · Risonanza Pura',
-    soundLabelEn: '852 Hz · Clear Resonance',
+    soundLabelIt: '852 Hz · Onde Oceaniche',
+    soundLabelEn: '852 Hz · Ocean Waves',
   },
   {
     id: 'crown',
     freqHz: 963,
     color: '#a855f7',
     petals: 24,
+    defaultAmbience: 'space',
     nameIt: 'Corona',
     focusIt: 'Consapevolezza',
     cueIt: 'Lascia che la percezione si apra senza fretta.',
@@ -119,6 +129,6 @@ export const CHAKRA_PRESETS: ChakraPreset[] = [
     focusEn: 'Awareness',
     cueEn: 'Let awareness feel open, spacious and unhurried.',
     soundLabelIt: '963 Hz · Spazio Aperto',
-    soundLabelEn: '963 Hz · Open Space',
+    soundLabelEn: '963 Hz · Floating Space',
   },
 ];

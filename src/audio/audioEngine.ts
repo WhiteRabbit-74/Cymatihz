@@ -1,4 +1,5 @@
 import {
+  ChakraAmbience,
   ContainerShape,
   InstrumentType,
   MusicAnalysisMode,
@@ -30,6 +31,17 @@ export class CymaticsAudioEngine {
 
   private activeVoices: ActiveVoice[] = [];
   private lastInstrument: InstrumentType = 'pure';
+
+  private chakraMasterGain: GainNode | null = null;
+  private chakraPadOscs: OscillatorNode[] = [];
+  private chakraOmGain: GainNode | null = null;
+  private chakraOmOscs: OscillatorNode[] = [];
+  private chakraAmbGain: GainNode | null = null;
+  private chakraAmbNodes: AudioNode[] = [];
+  private chakraAmbStops: Array<() => void> = [];
+  private chakraAmbTimer: number | null = null;
+  private chakraCurrentAmb: ChakraAmbience | null = null;
+  private chakraCurrentFreq = 0;
 
   private pulseInterval: number | null = null;
   private pulsePhase = 0;
@@ -1179,6 +1191,7 @@ export class CymaticsAudioEngine {
 
   public dispose(): void {
     this.clearSynthVoices();
+    this.stopChakraSoundscape();
     this.stopAllMusic();
     if (this.pulseInterval !== null) {
       clearInterval(this.pulseInterval);
@@ -1189,6 +1202,398 @@ export class CymaticsAudioEngine {
     if (this.ctx) {
       void this.ctx.close();
       this.ctx = null;
+    }
+  }
+
+  private buildPinkNoiseBuffer(ctx: AudioContext, seconds = 4): AudioBuffer {
+    const len = Math.floor(ctx.sampleRate * seconds);
+    const buf = ctx.createBuffer(2, len, ctx.sampleRate);
+    for (let ch = 0; ch < 2; ch++) {
+      const data = buf.getChannelData(ch);
+      let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0;
+      for (let i = 0; i < len; i++) {
+        const white = Math.random() * 2 - 1;
+        b0 = 0.99886 * b0 + white * 0.0555179;
+        b1 = 0.99332 * b1 + white * 0.0750759;
+        b2 = 0.96900 * b2 + white * 0.1538520;
+        b3 = 0.86650 * b3 + white * 0.3104856;
+        b4 = 0.55000 * b4 + white * 0.5329522;
+        b5 = -0.7616 * b5 - white * 0.0168980;
+        data[i] = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + white * 0.5362) * 0.08;
+        b6 = white * 0.115926;
+      }
+      // Smooth 40ms crossfade at seam so loop never clicks
+      const fade = Math.min(2048, Math.floor(len * 0.04));
+      for (let i = 0; i < fade; i++) {
+        const t = i / fade;
+        data[i] = data[i] * t + data[len - fade + i] * (1 - t);
+      }
+    }
+    return buf;
+  }
+
+  public stopChakraSoundscape(): void {
+    if (this.chakraAmbTimer !== null) {
+      clearInterval(this.chakraAmbTimer);
+      this.chakraAmbTimer = null;
+    }
+    for (const stopFn of this.chakraAmbStops) {
+      try {
+        stopFn();
+      } catch {
+        // ignore
+      }
+    }
+    this.chakraAmbStops = [];
+    for (const node of this.chakraAmbNodes) {
+      try {
+        node.disconnect();
+      } catch {
+        // ignore
+      }
+    }
+    this.chakraAmbNodes = [];
+    for (const osc of [...this.chakraPadOscs, ...this.chakraOmOscs]) {
+      try {
+        osc.stop();
+        osc.disconnect();
+      } catch {
+        // ignore
+      }
+    }
+    this.chakraPadOscs = [];
+    this.chakraOmOscs = [];
+    try {
+      this.chakraAmbGain?.disconnect();
+      this.chakraOmGain?.disconnect();
+      this.chakraMasterGain?.disconnect();
+    } catch {
+      // ignore
+    }
+    this.chakraAmbGain = null;
+    this.chakraOmGain = null;
+    this.chakraMasterGain = null;
+    this.chakraCurrentAmb = null;
+    this.chakraCurrentFreq = 0;
+  }
+
+  /**
+   * Lush soothing Chakra soundscape:
+   * - Soft velvet harmonic pad tuned to chakraHz (zero harsh high-frequency ringing)
+   * - Toggleable 136.1 Hz + 68.05 Hz Om drone layer
+   * - Procedural stereo ambience: Ocean waves, Forest Brook, Campfire, Spring Meadow, Singing Bowl, Space, Tambura
+   */
+  public updateChakraSoundscape(params: {
+    enabled: boolean;
+    freqHz: number;
+    omEnabled: boolean;
+    ambience: Exclude<ChakraAmbience, 'auto'>;
+    volume: number;
+  }): void {
+    if (!params.enabled) {
+      if (this.chakraMasterGain && this.ctx) {
+        this.chakraMasterGain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.12);
+      }
+      if (this.chakraAmbTimer !== null) {
+        clearInterval(this.chakraAmbTimer);
+        this.chakraAmbTimer = null;
+      }
+      return;
+    }
+
+    const ctx = this.ensureContext();
+    const now = ctx.currentTime;
+    const vol = Math.max(0, Math.min(1, params.volume));
+    const safeHz = Math.max(60, Math.min(1600, params.freqHz)) * this.tuningRatio;
+
+    if (!this.chakraMasterGain) {
+      const m = ctx.createGain();
+      m.gain.setValueAtTime(0.0001, now);
+      m.connect(this.masterGain!);
+      if (this.reverbSend) {
+        m.connect(this.reverbSend);
+      }
+      this.chakraMasterGain = m;
+
+      // Soft warm Chakra harmonic pad (fundamental + gentle sub-octave/octave + +-1.1Hz spatial warmth)
+      const padFilter = ctx.createBiquadFilter();
+      padFilter.type = 'lowpass';
+      padFilter.frequency.value = Math.min(1500, safeHz * 2.4);
+      padFilter.Q.value = 0.65;
+      const padGain = ctx.createGain();
+      padGain.gain.value = 0.24;
+      padFilter.connect(padGain);
+      padGain.connect(m);
+
+      const padDefs: Array<{ mul: number; detune: number; amp: number; type: OscillatorType }> = [
+        { mul: 1.0, detune: -1.1, amp: 0.48, type: 'sine' },
+        { mul: 1.0, detune: 1.1, amp: 0.48, type: 'sine' },
+        { mul: 0.5, detune: 0, amp: 0.26, type: 'sine' },
+        { mul: 1.498, detune: 0, amp: 0.08, type: 'sine' },
+        { mul: 2.0, detune: 0, amp: 0.07, type: 'sine' },
+      ];
+      for (const d of padDefs) {
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = d.type;
+        osc.frequency.value = safeHz * d.mul + d.detune;
+        g.gain.value = d.amp;
+        osc.connect(g);
+        g.connect(padFilter);
+        osc.start(now);
+        this.chakraPadOscs.push(osc);
+      }
+
+      // Smooth breathing swell on Om & pad (~0.1 Hz 10s cycle)
+      const omGain = ctx.createGain();
+      omGain.gain.value = params.omEnabled ? 0.16 : 0.0001;
+      const omFilter = ctx.createBiquadFilter();
+      omFilter.type = 'lowpass';
+      omFilter.frequency.value = 340;
+      omFilter.connect(omGain);
+      omGain.connect(m);
+      this.chakraOmGain = omGain;
+
+      for (const [hz, amp, type] of [
+        [136.1 * this.tuningRatio, 0.55, 'sine'],
+        [68.05 * this.tuningRatio, 0.45, 'sine'],
+        [204.15 * this.tuningRatio, 0.14, 'triangle'],
+      ] as Array<[number, number, OscillatorType]>) {
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = type;
+        osc.frequency.value = hz;
+        g.gain.value = amp;
+        osc.connect(g);
+        g.connect(omFilter);
+        osc.start(now);
+        this.chakraOmOscs.push(osc);
+      }
+
+      const ambGain = ctx.createGain();
+      ambGain.gain.value = 0.34;
+      ambGain.connect(m);
+      this.chakraAmbGain = ambGain;
+      this.chakraAmbNodes.push(padFilter, padGain, omFilter);
+      this.chakraCurrentFreq = safeHz;
+    }
+
+    // Update target volume, Om toggle, and smooth chakra pitch glide
+    this.chakraMasterGain.gain.setTargetAtTime(vol * 0.72, now, 0.16);
+    if (this.chakraOmGain) {
+      this.chakraOmGain.gain.setTargetAtTime(params.omEnabled ? 0.18 : 0.0, now, 0.22);
+    }
+
+    if (Math.abs(this.chakraCurrentFreq - safeHz) > 0.2 && this.chakraPadOscs.length >= 5) {
+      const mulDet = [
+        [1.0, -1.1],
+        [1.0, 1.1],
+        [0.5, 0],
+        [1.498, 0],
+        [2.0, 0],
+      ];
+      for (let i = 0; i < 5; i++) {
+        this.chakraPadOscs[i].frequency.setTargetAtTime(safeHz * mulDet[i][0] + mulDet[i][1], now, 0.18);
+      }
+      this.chakraCurrentFreq = safeHz;
+    }
+
+    // Rebuild ambient background texture only when ambience mode changes or timer paused
+    if (this.chakraCurrentAmb !== params.ambience || (params.ambience !== 'off' && this.chakraAmbTimer === null && (params.ambience === 'campfire' || params.ambience === 'meadow' || params.ambience === 'bowl' || params.ambience === 'tambura'))) {
+      if (this.chakraAmbTimer !== null) {
+        clearInterval(this.chakraAmbTimer);
+        this.chakraAmbTimer = null;
+      }
+      for (const stopFn of this.chakraAmbStops) {
+        try {
+          stopFn();
+        } catch {
+          // ignore
+        }
+      }
+      this.chakraAmbStops = [];
+      this.chakraCurrentAmb = params.ambience;
+
+      const ambGain = this.chakraAmbGain;
+      if (ambGain && params.ambience !== 'off') {
+        const pink = this.buildPinkNoiseBuffer(ctx, 5);
+        const startNoise = (filterType: BiquadFilterType, freq: number, q: number, level: number) => {
+          const src = ctx.createBufferSource();
+          src.buffer = pink;
+          src.loop = true;
+          const flt = ctx.createBiquadFilter();
+          flt.type = filterType;
+          flt.frequency.value = freq;
+          flt.Q.value = q;
+          const g = ctx.createGain();
+          g.gain.value = level;
+          src.connect(flt);
+          flt.connect(g);
+          g.connect(ambGain);
+          src.start(now);
+          this.chakraAmbStops.push(() => {
+            src.stop();
+            src.disconnect();
+            flt.disconnect();
+            g.disconnect();
+          });
+          return { flt, g };
+        };
+
+        if (params.ambience === 'ocean') {
+          const { flt, g } = startNoise('lowpass', 360, 0.7, 0.55);
+          const lfo = ctx.createOscillator();
+          lfo.frequency.value = 0.11; // ~9s ocean surf swell
+          const fMod = ctx.createGain();
+          fMod.gain.value = 260;
+          const gMod = ctx.createGain();
+          gMod.gain.value = 0.34;
+          lfo.connect(fMod);
+          lfo.connect(gMod);
+          fMod.connect(flt.frequency);
+          gMod.connect(g.gain);
+          lfo.start(now);
+          this.chakraAmbStops.push(() => {
+            lfo.stop();
+            lfo.disconnect();
+            fMod.disconnect();
+            gMod.disconnect();
+          });
+        } else if (params.ambience === 'brook') {
+          const { flt } = startNoise('bandpass', 920, 1.4, 0.45);
+          startNoise('lowpass', 420, 0.6, 0.30);
+          const lfo = ctx.createOscillator();
+          lfo.frequency.value = 1.9;
+          const fMod = ctx.createGain();
+          fMod.gain.value = 280;
+          lfo.connect(fMod);
+          fMod.connect(flt.frequency);
+          lfo.start(now);
+          this.chakraAmbStops.push(() => {
+            lfo.stop();
+            lfo.disconnect();
+            fMod.disconnect();
+          });
+        } else if (params.ambience === 'campfire') {
+          startNoise('lowpass', 240, 0.6, 0.48);
+          this.chakraAmbTimer = window.setInterval(() => {
+            if (!this.ctx || !this.chakraAmbGain) return;
+            if (Math.random() > 0.45) return;
+            const tNow = this.ctx.currentTime;
+            const click = this.ctx.createBufferSource();
+            click.buffer = pink;
+            const hp = this.ctx.createBiquadFilter();
+            hp.type = 'bandpass';
+            hp.frequency.value = 1800 + Math.random() * 2400;
+            hp.Q.value = 3.5;
+            const cg = this.ctx.createGain();
+            cg.gain.setValueAtTime(0.0001, tNow);
+            cg.gain.linearRampToValueAtTime(0.18 + Math.random() * 0.14, tNow + 0.004);
+            cg.gain.exponentialRampToValueAtTime(0.0001, tNow + 0.045);
+            click.connect(hp);
+            hp.connect(cg);
+            cg.connect(this.chakraAmbGain);
+            click.start(tNow, Math.random() * 2.5, 0.06);
+          }, 190);
+        } else if (params.ambience === 'meadow') {
+          const { flt } = startNoise('bandpass', 520, 0.9, 0.25);
+          const lfo = ctx.createOscillator();
+          lfo.frequency.value = 0.22;
+          const fMod = ctx.createGain();
+          fMod.gain.value = 190;
+          lfo.connect(fMod);
+          fMod.connect(flt.frequency);
+          lfo.start(now);
+          this.chakraAmbStops.push(() => {
+            lfo.stop();
+            lfo.disconnect();
+            fMod.disconnect();
+          });
+          this.chakraAmbTimer = window.setInterval(() => {
+            if (!this.ctx || !this.chakraAmbGain) return;
+            const tNow = this.ctx.currentTime;
+            const note = safeHz * [1, 1.25, 1.5, 2][Math.floor(Math.random() * 4)];
+            const o = this.ctx.createOscillator();
+            const og = this.ctx.createGain();
+            o.type = 'sine';
+            o.frequency.setValueAtTime(note, tNow);
+            og.gain.setValueAtTime(0.0001, tNow);
+            og.gain.linearRampToValueAtTime(0.06, tNow + 0.35);
+            og.gain.exponentialRampToValueAtTime(0.0001, tNow + 2.8);
+            o.connect(og);
+            og.connect(this.chakraAmbGain);
+            o.start(tNow);
+            o.stop(tNow + 2.9);
+          }, 3200);
+        } else if (params.ambience === 'bowl') {
+          const hitBowl = () => {
+            if (!this.ctx || !this.chakraAmbGain) return;
+            const tNow = this.ctx.currentTime;
+            for (const [ratio, amp] of [
+              [1.0, 0.14],
+              [2.0, 0.05],
+              [3.0, 0.025],
+            ] as Array<[number, number]>) {
+              const o = this.ctx.createOscillator();
+              const og = this.ctx.createGain();
+              o.type = 'sine';
+              o.frequency.setValueAtTime(safeHz * 0.5 * ratio, tNow);
+              og.gain.setValueAtTime(0.0001, tNow);
+              og.gain.linearRampToValueAtTime(amp, tNow + 0.08);
+              og.gain.exponentialRampToValueAtTime(0.0001, tNow + 4.4);
+              o.connect(og);
+              og.connect(this.chakraAmbGain);
+              o.start(tNow);
+              o.stop(tNow + 4.5);
+            }
+          };
+          hitBowl();
+          this.chakraAmbTimer = window.setInterval(hitBowl, 4600);
+        } else if (params.ambience === 'space') {
+          startNoise('lowpass', 220, 0.5, 0.24);
+          for (const mul of [0.25, 0.75, 1.25]) {
+            const o = ctx.createOscillator();
+            const g = ctx.createGain();
+            o.type = 'sine';
+            o.frequency.value = safeHz * mul;
+            g.gain.value = 0.07;
+            o.connect(g);
+            g.connect(ambGain);
+            o.start(now);
+            this.chakraAmbStops.push(() => {
+              o.stop();
+              o.disconnect();
+              g.disconnect();
+            });
+          }
+        } else if (params.ambience === 'tambura') {
+          const pluckTanpura = () => {
+            if (!this.ctx || !this.chakraAmbGain) return;
+            const tNow = this.ctx.currentTime;
+            const freqs = [safeHz * 0.5, safeHz * 0.75, safeHz * 0.5, safeHz * 0.25];
+            freqs.forEach((fVal, idx) => {
+              const start = tNow + idx * 0.55;
+              const o = this.ctx!.createOscillator();
+              const flt = this.ctx!.createBiquadFilter();
+              const og = this.ctx!.createGain();
+              o.type = 'triangle';
+              o.frequency.setValueAtTime(fVal, start);
+              flt.type = 'lowpass';
+              flt.frequency.setValueAtTime(880, start);
+              og.gain.setValueAtTime(0.0001, start);
+              og.gain.linearRampToValueAtTime(0.11, start + 0.14);
+              og.gain.exponentialRampToValueAtTime(0.0001, start + 2.2);
+              o.connect(flt);
+              flt.connect(og);
+              og.connect(this.chakraAmbGain!);
+              o.start(start);
+              o.stop(start + 2.3);
+            });
+          };
+          pluckTanpura();
+          this.chakraAmbTimer = window.setInterval(pluckTanpura, 2600);
+        }
+      }
     }
   }
 }

@@ -830,7 +830,11 @@ export const CymaticsCanvas: React.FC<CymaticsCanvasProps> = ({
       const isMusicActive = Boolean(hasMusicSrc && musicFeat?.active);
       const impulseOngoing = performance.now() - lastImpulseAtRef.current < 1800;
       const audioActiveVal =
-        isMusicActive || (s.soundOn && s.mode !== 'music') || isSweepingRef.current || impulseOngoing
+        isMusicActive ||
+        (s.soundOn && s.mode !== 'music') ||
+        s.mode === 'chakras' ||
+        isSweepingRef.current ||
+        impulseOngoing
           ? 1.0
           : 0.0;
       uniforms.uAudioActive.value = audioActiveVal;
@@ -956,9 +960,24 @@ export const CymaticsCanvas: React.FC<CymaticsCanvasProps> = ({
             uniforms.uMidEnergy.value = musicFeat.midEnergy;
             uniforms.uHighEnergy.value = musicFeat.highEnergy;
           }
+        } else if (s.mode === 'chakras') {
+          const breathWave = 0.5 - 0.5 * Math.cos(t * 0.628318);
+          const shimmerWave = 0.5 + 0.5 * Math.sin(t * 2.1);
+          const ampDrive = s.soundOn ? 0.34 + 0.42 * breathWave : 0.16 + 0.18 * breathWave;
+          uniforms.uFreqs.value.set(
+            s.freqHz,
+            s.chakraOm ? 136.1 : s.freqHz * 1.5,
+            s.freqHz * 2.0,
+            0
+          );
+          uniforms.uWeights.value.set(1.0, 0.38, 0.20, 0);
+          uniforms.uBeatPulse.value = (s.soundOn ? 0.18 : 0.07) + 0.24 * breathWave;
+          uniforms.uSubEnergy.value = ampDrive;
+          uniforms.uMidEnergy.value = ampDrive * (0.72 + 0.28 * shimmerWave);
+          uniforms.uHighEnergy.value = (s.soundOn ? 0.24 : 0.09) * shimmerWave;
         } else {
           const chordFreqs =
-          s.mode === 'mysteries' || s.mode === 'chakras'
+          s.mode === 'mysteries'
             ? [s.freqHz]
             : getChordFrequencies(s.freqHz, s.chord, s.scale, s.tuningHz);
           if (focusBand !== null) {
@@ -998,10 +1017,10 @@ export const CymaticsCanvas: React.FC<CymaticsCanvasProps> = ({
         // Drive 2D Chladni plates:
         // - Freqs / Mysteries: exact Kirchhoff-Love / Rayleigh-Ritz single/chord eigenmodes with Lorentzian Q=13 resonance
         // - Music: Multi-band Kirchhoff eigenmode superposition (Bass+Melody+Harm+Air) coupled with live 256x256 2D radial Wave PDE ripples
-        const useMusicWave2d = plate && (s.mode === 'music' || isMusicActive);
+        const useMusicWave2d = plate && (s.mode === 'music' || isMusicActive || s.mode === 'chakras');
         let currPlateDomIdx = -1;
         if (useMusicWave2d) {
-          if ((!prevMusicPlateActive || !hasMusicSrc) && plateWave2d && plateWave2d.supported) {
+          if ((!prevMusicPlateActive || (!hasMusicSrc && s.mode !== 'chakras')) && plateWave2d && plateWave2d.supported) {
             plateWave2d.reset();
           }
           if (hasMusicSrc && musicFeat && isMusicActive) {
@@ -1037,10 +1056,29 @@ export const CymaticsCanvas: React.FC<CymaticsCanvasProps> = ({
                 ? 1.0
                 : Math.min(1.0, 0.78 + musicFeat.overallEnergy * 0.28);
           } else {
+            if (s.mode === 'chakras') {
+              const pwSolver = ensurePlateWave2d();
+              if (pwSolver && pwSolver.supported) {
+                const pwTex = pwSolver.step(
+                  s.shape === 'chladni_circle',
+                  dt,
+                  t,
+                  uniforms.uSubEnergy.value,
+                  uniforms.uMidEnergy.value,
+                  uniforms.uHighEnergy.value,
+                  uniforms.uBeatPulse.value,
+                  s.freqHz * 0.5,
+                  s.freqHz,
+                  s.freqHz * 2.0,
+                  audioActiveVal
+                );
+                if (pwTex) uniforms.uPlateWaveTex.value = pwTex;
+              }
+            }
             const modal = computeChladniModalState(
               s.shape as 'chladni_circle' | 'chladni_square',
-              [uniforms.uFreqs.value.x, 0, 0, 0],
-              [1, 0, 0, 0]
+              [uniforms.uFreqs.value.x, uniforms.uFreqs.value.y, 0, 0],
+              [1, 0.35, 0, 0]
             );
             currPlateDomIdx = modal.modeIdx[0];
             uniforms.uChladniModeIdx.value.set(...modal.modeIdx);
@@ -1049,7 +1087,8 @@ export const CymaticsCanvas: React.FC<CymaticsCanvasProps> = ({
             uniforms.uChladniResonance.value =
               s.shape === 'chladni_circle' && s.plateMedium !== 'metal' ? 1.0 : 0.95;
           }
-          uniforms.uPlateWaveActive.value = hasMusicSrc && Boolean(plateWave2d?.supported) ? 1.0 : 0.0;
+          uniforms.uPlateWaveActive.value =
+            (hasMusicSrc || s.mode === 'chakras') && Boolean(plateWave2d?.supported) ? 1.0 : 0.0;
           prevMusicPlateActive = true;
         } else {
           uniforms.uPlateWaveActive.value = 0.0;

@@ -10,7 +10,8 @@ import {
   saveCustomMysteries,
   serializeStateToHash,
 } from './audio/musicTheory';
-import { ChakraPreset } from './audio/chakras';
+import { CHAKRA_PRESETS, ChakraPreset } from './audio/chakras';
+import { ChakraOverlay } from './components/ChakraOverlay';
 import { IntroParticles } from './components/IntroParticles';
 import { PlaygroundUI } from './components/PlaygroundUI';
 import { CymaticsCanvas } from './engine/CymaticsCanvas';
@@ -172,19 +173,33 @@ export function App() {
       musicSource === 'demo' ||
       musicSource === 'mic' ||
       (musicSource === 'file' && isTrackPlaying);
-    const shouldPlaySynth = state.soundOn && state.mode !== 'music' && !isMusicPlaybackRunning;
+    const shouldPlaySynth =
+      state.soundOn && state.mode !== 'music' && state.mode !== 'chakras' && !isMusicPlaybackRunning;
     const freqs =
-      state.mode === 'mysteries' || state.mode === 'chakras'
+      state.mode === 'mysteries'
         ? [state.freqHz]
         : getChordFrequencies(state.freqHz, state.chord, state.scale, state.tuningHz);
 
     audioEngine.updateSynth({
       enabled: shouldPlaySynth,
       frequencies: freqs,
-      instrument: state.mode === 'chakras' ? 'bowl' : state.instrument,
+      instrument: state.instrument,
       detuneHz: state.detuneHz,
       reverb: state.reverb,
       pulse: state.pulse,
+    });
+
+    const activeChakra =
+      CHAKRA_PRESETS.find((c) => c.id === state.chakraId) ?? CHAKRA_PRESETS[3];
+    const resolvedAmbience =
+      state.chakraAmbience === 'auto' ? activeChakra.defaultAmbience : state.chakraAmbience;
+
+    audioEngine.updateChakraSoundscape({
+      enabled: state.soundOn && state.mode === 'chakras' && !isMusicPlaybackRunning,
+      freqHz: state.freqHz,
+      omEnabled: state.chakraOm,
+      ambience: resolvedAmbience,
+      volume: state.chakraVolume,
     });
   }, [
     audioEngine,
@@ -200,6 +215,10 @@ export function App() {
     state.detuneHz,
     state.reverb,
     state.pulse,
+    state.chakraId,
+    state.chakraOm,
+    state.chakraAmbience,
+    state.chakraVolume,
   ]);
 
   useEffect(() => {
@@ -693,6 +712,16 @@ export function App() {
         onPointerFreqChange={(f) => setState((p) => ({ ...p, freqHz: f }))}
         onEffectiveQualityChange={setEffectiveQuality}
         canvasRefOut={canvasRef}
+      />
+      <ChakraOverlay
+        visible={state.mode === 'chakras' && !showIntro}
+        chakra={CHAKRA_PRESETS.find((c) => c.id === state.chakraId) ?? CHAKRA_PRESETS[3]}
+        showLotusBg={state.chakraLotusBg}
+        showBreathGuide={state.chakraBreathGuide}
+        breathActive={state.soundOn}
+        lang={state.language}
+        breathInLabel={state.language === 'en' ? 'Breathe in · 4s' : 'Inspira · 4s'}
+        breathOutLabel={state.language === 'en' ? 'Breathe out · 6s' : 'Espira · 6s'}
       />
       <PlaygroundUI
         state={state}

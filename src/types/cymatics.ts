@@ -87,6 +87,17 @@ export type MusicAnalysisMode = 'clean' | 'raw';
 
 export type MusicSourceType = 'none' | 'file' | 'demo' | 'mic';
 
+export type ChakraAmbience =
+  | 'auto'
+  | 'off'
+  | 'ocean'
+  | 'brook'
+  | 'campfire'
+  | 'meadow'
+  | 'bowl'
+  | 'space'
+  | 'tambura';
+
 export type MysteryCategory = 'all' | 'monuments' | 'molecules' | 'cosmos' | 'brainwaves';
 
 export type EvidenceType = 'measured' | 'physics' | 'symbolic';
@@ -145,6 +156,11 @@ export interface CymaticsState {
   innerOrbInsideShapes: boolean;
   mysteryId: string;
   chakraId: ChakraId;
+  chakraOm: boolean;
+  chakraBreathGuide: boolean;
+  chakraLotusBg: boolean;
+  chakraAmbience: ChakraAmbience;
+  chakraVolume: number;
   musicAnalysisMode: MusicAnalysisMode;
   musicSensitivity: number;
   particleColor: string;
@@ -236,6 +252,11 @@ export const DEFAULT_STATE: CymaticsState = {
   innerOrbInsideShapes: true,
   mysteryId: 'kings-chamber',
   chakraId: 'heart',
+  chakraOm: true,
+  chakraBreathGuide: true,
+  chakraLotusBg: true,
+  chakraAmbience: 'auto',
+  chakraVolume: 0.75,
   musicAnalysisMode: 'clean',
   musicSensitivity: 1.0,
   particleColor: '#ffffff',

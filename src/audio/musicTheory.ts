@@ -828,6 +828,30 @@ export function parseHashState(): Partial<CymaticsState> {
     out.chakraId = chakra;
   }
 
+  const chOm = params.get('ch_om');
+  if (chOm === '0' || chOm === '1') out.chakraOm = chOm === '1';
+
+  const chBreath = params.get('ch_br');
+  if (chBreath === '0' || chBreath === '1') out.chakraBreathGuide = chBreath === '1';
+
+  const chBg = params.get('ch_bg');
+  if (chBg === '0' || chBg === '1') out.chakraLotusBg = chBg === '1';
+
+  const chAmb = params.get('ch_amb');
+  if (
+    chAmb === 'auto' ||
+    chAmb === 'off' ||
+    chAmb === 'ocean' ||
+    chAmb === 'brook' ||
+    chAmb === 'campfire' ||
+    chAmb === 'meadow' ||
+    chAmb === 'bowl' ||
+    chAmb === 'space' ||
+    chAmb === 'tambura'
+  ) {
+    out.chakraAmbience = chAmb;
+  }
+
   const inner = params.get('inner');
   if (inner === '0' || inner === '1') out.innerOrbInsideShapes = inner === '1';
 
@@ -884,7 +908,13 @@ export function serializeStateToHash(state: CymaticsState): string {
   if (state.chord !== DEFAULT_STATE.chord) params.set('chord', state.chord);
   if (state.scale !== DEFAULT_STATE.scale) params.set('scale', state.scale);
   if (state.mode === 'mysteries') params.set('mystery', state.mysteryId);
-  if (state.mode === 'chakras') params.set('chakra', state.chakraId);
+  if (state.mode === 'chakras') {
+    params.set('chakra', state.chakraId);
+    if (!state.chakraOm) params.set('ch_om', '0');
+    if (!state.chakraBreathGuide) params.set('ch_br', '0');
+    if (!state.chakraLotusBg) params.set('ch_bg', '0');
+    if (state.chakraAmbience !== 'auto') params.set('ch_amb', state.chakraAmbience);
+  }
   if (state.colorTheme !== DEFAULT_STATE.colorTheme) params.set('theme', state.colorTheme);
   if (!state.innerOrbInsideShapes) params.set('inner', '0');
   if (state.quality !== DEFAULT_STATE.quality) params.set('q', state.quality);

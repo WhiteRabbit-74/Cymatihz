@@ -13,6 +13,7 @@ import {
   Disc,
   Download,
   Eye,
+  GraduationCap,
   Grid2x2,
   Languages,
   Layers,
@@ -39,6 +40,7 @@ import {
   X,
 } from 'lucide-react';
 import { CHAKRA_PRESETS, ChakraPreset } from '../audio/chakras';
+import { LEARN_GUIDES, LEARN_SECTION_LABELS, LearnGuide } from '../audio/learnGuides';
 import {
   CHORD_INTERVALS,
   SCALES,
@@ -58,6 +60,7 @@ import {
 } from '../i18n/translations';
 import {
   CameraAngle,
+  ChakraAmbience,
   ChordName,
   ColorTheme,
   ContainerShape,
@@ -245,8 +248,12 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
     | 'freqInput'
     | 'admin'
     | 'sources'
+    | 'learn'
     | 'update'
   >('none');
+  const [learnSection, setLearnSection] = useState<'all' | LearnGuide['section']>('all');
+  const [learnSearch, setLearnSearch] = useState('');
+  const [expandedLearnId, setExpandedLearnId] = useState<string | null>('chladni-plates');
   const [updateInfo, setUpdateInfo] = useState<{ current: string; latest: string } | null>(null);
 
   useEffect(() => {
@@ -293,7 +300,6 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
   const [chakraMinutes, setChakraMinutes] = useState<3 | 5 | 10>(5);
   const [chakraSecondsLeft, setChakraSecondsLeft] = useState(5 * 60);
   const [chakraSessionActive, setChakraSessionActive] = useState(false);
-  const [chakraBreathSec, setChakraBreathSec] = useState(0);
 
   const activeChakra =
     CHAKRA_PRESETS.find((c) => c.id === state.chakraId) ?? CHAKRA_PRESETS[3];
@@ -307,7 +313,6 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
   useEffect(() => {
     if (!chakraSessionActive || state.mode !== 'chakras') return;
     const id = window.setInterval(() => {
-      setChakraBreathSec((b) => (b + 1) % 10);
       setChakraSecondsLeft((sec) => {
         if (sec <= 1) {
           setChakraSessionActive(false);
@@ -797,6 +802,25 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
         >
           <BookOpen size={13} />
           <span>{t.sourcesBtn}</span>
+        </button>
+
+        <button
+          onClick={() => setOpenDrawer((d) => (d === 'learn' ? 'none' : 'learn'))}
+          className="pill-btn"
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 5,
+            border: '1px solid rgba(255,255,255,0.16)',
+            borderRadius: 999,
+            padding: '4px 10px',
+            fontSize: 12,
+            color: openDrawer === 'learn' ? '#ffffff' : 'rgba(255,255,255,0.85)',
+          }}
+          title={t.learnTooltip}
+        >
+          <GraduationCap size={13} />
+          <span>{t.learnBtn}</span>
         </button>
 
         <button
@@ -1417,9 +1441,19 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
                   {t.adminSubtitle}
                 </div>
               </div>
-              <button className="pill-btn" onClick={() => setOpenDrawer('none')}>
-                {t.close}
-              </button>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                <button
+                  type="button"
+                  className="option-chip"
+                  onClick={() => setOpenDrawer('learn')}
+                  style={{ fontSize: 11, display: 'flex', alignItems: 'center', gap: 4 }}
+                >
+                  <GraduationCap size={12} /> {t.learnBtn}
+                </button>
+                <button className="pill-btn" onClick={() => setOpenDrawer('none')}>
+                  {t.close}
+                </button>
+              </div>
             </div>
 
             <div
@@ -3215,7 +3249,6 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
                     setState((p) => ({ ...p, soundOn: false }));
                   } else {
                     setChakraSecondsLeft(chakraMinutes * 60);
-                    setChakraBreathSec(0);
                     setChakraSessionActive(true);
                     onSelectChakra(activeChakra);
                   }
@@ -3247,15 +3280,93 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
               ))}
             </div>
 
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              {chakraSessionActive && (
-                <span style={{ color: activeChakra.color, fontWeight: 500 }}>
-                  {chakraBreathSec < 4 ? t.chakrasBreathIn : t.chakrasBreathOut}
-                </span>
-              )}
-              <span style={{ color: 'rgba(255,255,255,0.6)', fontStyle: 'italic' }}>
-                {lang === 'en' ? activeChakra.cueEn : activeChakra.cueIt}
-              </span>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                className={`option-chip ${state.chakraOm ? 'active' : ''}`}
+                onClick={() => setState((p) => ({ ...p, chakraOm: !p.chakraOm }))}
+                style={{ fontSize: 10, padding: '3px 8px' }}
+              >
+                {t.chakrasOmLabel}
+              </button>
+              <button
+                type="button"
+                className={`option-chip ${state.chakraBreathGuide ? 'active' : ''}`}
+                onClick={() =>
+                  setState((p) => ({ ...p, chakraBreathGuide: !p.chakraBreathGuide }))
+                }
+                style={{ fontSize: 10, padding: '3px 8px' }}
+              >
+                {t.chakrasBreathLabel}
+              </button>
+              <button
+                type="button"
+                className={`option-chip ${state.chakraLotusBg ? 'active' : ''}`}
+                onClick={() => setState((p) => ({ ...p, chakraLotusBg: !p.chakraLotusBg }))}
+                style={{ fontSize: 10, padding: '3px 8px' }}
+              >
+                {t.chakrasLotusBgLabel}
+              </button>
+              <select
+                aria-label={t.chakrasAmbienceLabel}
+                value={state.chakraAmbience}
+                onChange={(e) =>
+                  setState((p) => ({ ...p, chakraAmbience: e.target.value as ChakraAmbience }))
+                }
+                style={{
+                  background: 'rgba(18, 18, 22, 0.92)',
+                  color: '#ffffff',
+                  border: '1px solid rgba(255,255,255,0.18)',
+                  borderRadius: 999,
+                  padding: '3px 8px',
+                  fontSize: 10,
+                  outline: 'none',
+                  cursor: 'pointer',
+                }}
+              >
+                {(lang === 'en'
+                  ? [
+                      { id: 'auto', label: 'Ambience: Auto' },
+                      { id: 'ocean', label: 'Ocean Waves' },
+                      { id: 'brook', label: 'Forest Brook' },
+                      { id: 'campfire', label: 'Campfire' },
+                      { id: 'meadow', label: 'Spring Meadow' },
+                      { id: 'bowl', label: 'Singing Bowl' },
+                      { id: 'space', label: 'Floating Space' },
+                      { id: 'tambura', label: 'Tambura Drone' },
+                      { id: 'off', label: 'Ambience: Off' },
+                    ]
+                  : [
+                      { id: 'auto', label: 'Sottofondo: Auto' },
+                      { id: 'ocean', label: 'Onde Oceano' },
+                      { id: 'brook', label: 'Ruscello Bosco' },
+                      { id: 'campfire', label: 'Fuoco Caldo' },
+                      { id: 'meadow', label: 'Prato' },
+                      { id: 'bowl', label: 'Campana' },
+                      { id: 'space', label: 'Spazio' },
+                      { id: 'tambura', label: 'Tambura' },
+                      { id: 'off', label: 'Sottofondo: Off' },
+                    ]
+                ).map((amb) => (
+                  <option key={amb.id} value={amb.id}>
+                    {amb.label}
+                  </option>
+                ))}
+              </select>
+              <label style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 10, color: 'rgba(255,255,255,0.65)' }}>
+                <span>{t.chakrasVolumeLabel}</span>
+                <input
+                  type="range"
+                  min={0.05}
+                  max={1}
+                  step={0.05}
+                  value={state.chakraVolume}
+                  onChange={(e) =>
+                    setState((p) => ({ ...p, chakraVolume: Number(e.target.value) }))
+                  }
+                  style={{ width: 58, accentColor: activeChakra.color }}
+                />
+              </label>
             </div>
           </div>
 
@@ -3312,6 +3423,187 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
                 </button>
               );
             })}
+          </div>
+        </div>
+      )}
+
+      {/* LEARN / GUIDES MODAL (IT & EN, inspired by CymaVis Learn) */}
+      {openDrawer === 'learn' && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(0,0,0,0.74)',
+            backdropFilter: 'blur(8px)',
+            zIndex: 55,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: 16,
+          }}
+          onClick={() => setOpenDrawer('none')}
+        >
+          <div
+            className="glass-panel"
+            style={{
+              padding: 22,
+              width: 'min(680px, 100%)',
+              maxHeight: '86vh',
+              overflowY: 'auto',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 12,
+            }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
+              <div>
+                <div className="font-serif-display" style={{ fontSize: 19 }}>
+                  {t.learnTitle}
+                </div>
+                <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.55)' }}>
+                  {t.learnSubtitle}
+                </div>
+              </div>
+              <button className="pill-btn" onClick={() => setOpenDrawer('none')}>
+                {t.close}
+              </button>
+            </div>
+
+            <input
+              type="text"
+              placeholder={t.learnSearchPlaceholder}
+              value={learnSearch}
+              onChange={(e) => setLearnSearch(e.target.value)}
+              style={{
+                background: 'rgba(255,255,255,0.05)',
+                border: '1px solid rgba(255,255,255,0.16)',
+                borderRadius: 8,
+                padding: '7px 11px',
+                fontSize: 12,
+                outline: 'none',
+              }}
+            />
+
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+              {(['all', 'foundations', 'audio', 'monuments', 'app'] as const).map((sec) => (
+                <button
+                  key={sec}
+                  type="button"
+                  className={`option-chip ${learnSection === sec ? 'active' : ''}`}
+                  onClick={() => setLearnSection(sec)}
+                  style={{ fontSize: 11 }}
+                >
+                  {LEARN_SECTION_LABELS[lang][sec]}
+                </button>
+              ))}
+            </div>
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              {LEARN_GUIDES.filter((g) => {
+                if (learnSection !== 'all' && g.section !== learnSection) return false;
+                if (!learnSearch.trim()) return true;
+                const q = learnSearch.toLowerCase();
+                const title = lang === 'en' ? g.titleEn : g.titleIt;
+                const sum = lang === 'en' ? g.summaryEn : g.summaryIt;
+                return title.toLowerCase().includes(q) || sum.toLowerCase().includes(q);
+              }).map((g) => {
+                const isOpen = expandedLearnId === g.id;
+                const title = lang === 'en' ? g.titleEn : g.titleIt;
+                const sum = lang === 'en' ? g.summaryEn : g.summaryIt;
+                const body = lang === 'en' ? g.bodyEn : g.bodyIt;
+                const actLbl = lang === 'en' ? g.actionLabelEn : g.actionLabelIt;
+
+                return (
+                  <div
+                    key={g.id}
+                    style={{
+                      background: isOpen ? 'rgba(255,255,255,0.07)' : 'rgba(255,255,255,0.03)',
+                      border: '1px solid rgba(255,255,255,0.12)',
+                      borderRadius: 9,
+                      overflow: 'hidden',
+                    }}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => setExpandedLearnId(isOpen ? null : g.id)}
+                      style={{
+                        width: '100%',
+                        textAlign: 'left',
+                        background: 'transparent',
+                        border: 'none',
+                        padding: '10px 12px',
+                        cursor: 'pointer',
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        gap: 10,
+                      }}
+                    >
+                      <div style={{ flex: 1 }}>
+                        <div style={{ fontSize: 13, fontWeight: 500, color: '#ffffff' }}>
+                          {title}
+                        </div>
+                        <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.58)', marginTop: 2 }}>
+                          {sum}
+                        </div>
+                      </div>
+                      <div style={{ color: 'rgba(255,255,255,0.55)', flexShrink: 0 }}>
+                        {isOpen ? <ChevronDown size={15} /> : <ChevronRight size={15} />}
+                      </div>
+                    </button>
+
+                    {isOpen && (
+                      <div
+                        style={{
+                          padding: '0 12px 12px',
+                          borderTop: '1px solid rgba(255,255,255,0.08)',
+                          display: 'flex',
+                          flexDirection: 'column',
+                          gap: 6,
+                          fontSize: 12,
+                          lineHeight: 1.5,
+                          color: 'rgba(255,255,255,0.8)',
+                        }}
+                      >
+                        {body.map((line, i) => (
+                          <div key={i} style={{ marginTop: i === 0 ? 8 : 0 }}>
+                            {line}
+                          </div>
+                        ))}
+                        {g.action && actLbl && (
+                          <div style={{ marginTop: 4 }}>
+                            <button
+                              type="button"
+                              className="option-chip active"
+                              onClick={() => {
+                                const act = g.action!;
+                                setState((p) => ({
+                                  ...p,
+                                  ...(act.mode ? { mode: act.mode } : {}),
+                                  ...(act.shape ? { shape: act.shape } : {}),
+                                  ...(act.plateMedium ? { plateMedium: act.plateMedium } : {}),
+                                  ...(act.freqHz ? { freqHz: act.freqHz } : {}),
+                                  ...(act.plateMedium === 'water3d'
+                                    ? { angle: 'high', orbit: 'still' }
+                                    : act.shape === 'chladni_circle' || act.shape === 'chladni_square'
+                                    ? { angle: 'above', orbit: 'still' }
+                                    : {}),
+                                }));
+                                setOpenDrawer('none');
+                              }}
+                              style={{ fontSize: 11 }}
+                            >
+                              {actLbl}
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
           </div>
         </div>
       )}
