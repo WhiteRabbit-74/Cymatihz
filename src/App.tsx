@@ -127,6 +127,7 @@ export function App() {
   });
   const [statusToast, setStatusToast] = useState<string | null>(null);
   const [isSweeping, setIsSweeping] = useState(false);
+  const sweepFreqRef = useRef(state.freqHz);
   const [lastImpulseAt, setLastImpulseAt] = useState(0);
   const [effectiveQuality, setEffectiveQuality] = useState<Exclude<QualityPreset, 'auto'>>('medium');
 
@@ -136,6 +137,23 @@ export function App() {
       setStatusToast((cur) => (cur === msg ? null : cur));
     }, 2800);
   }, []);
+
+  useEffect(() => {
+    if (!isSweeping) {
+      sweepFreqRef.current = state.freqHz;
+    }
+  }, [isSweeping, state.freqHz]);
+
+  // Reset 4-Orb chord layout when leaving Music mode so other modes never stay stuck in 2x2 split
+  useEffect(() => {
+    if (state.mode !== 'music' && (state.chordLayout !== 'layers' || state.gridFocusBand !== 'all')) {
+      setState((prev) =>
+        prev.mode !== 'music' && (prev.chordLayout !== 'layers' || prev.gridFocusBand !== 'all')
+          ? { ...prev, chordLayout: 'layers', gridFocusBand: 'all' }
+          : prev
+      );
+    }
+  }, [state.mode, state.chordLayout, state.gridFocusBand]);
 
   // Smooth continuous frequency Auto-Sweep (only active in Freqs mode)
   useEffect(() => {
@@ -149,30 +167,59 @@ export function App() {
     let rafId = 0;
     let dir = 1;
     let lastTs = performance.now();
+    let lastUiSync = lastTs;
+    let lastAudioSync = lastTs;
 
     const step = (now: number) => {
-      const elapsed = now - lastTs;
-      if (elapsed >= 32) {
-        const dt = Math.min(elapsed / 1000, 0.1);
-        lastTs = now;
-        setState((prev) => {
-          let next = prev.freqHz * Math.pow(2, dir * dt * 0.16);
-          if (next > 1200) {
-            next = 1200;
-            dir = -1;
-          } else if (next < 20) {
-            next = 20;
-            dir = 1;
-          }
-          return { ...prev, freqHz: next };
+      const dt = Math.min(Math.max((now - lastTs) / 1000, 0), 0.05);
+      lastTs = now;
+
+      let next = sweepFreqRef.current * Math.pow(2, dir * dt * 0.16);
+      if (next > 1200) {
+        next = 1200;
+        dir = -1;
+      } else if (next < 20) {
+        next = 20;
+        dir = 1;
+      }
+      sweepFreqRef.current = next;
+
+      if (state.soundOn && now - lastAudioSync >= 45) {
+        lastAudioSync = now;
+        const freqs = getChordFrequencies(next, state.chord, state.scale, state.tuningHz);
+        audioEngine.updateSynth({
+          enabled: true,
+          frequencies: freqs,
+          instrument: state.instrument,
+          detuneHz: state.detuneHz,
+          reverb: state.reverb,
+          pulse: state.pulse,
         });
       }
+
+      if (now - lastUiSync >= 140) {
+        lastUiSync = now;
+        setState((prev) => (prev.mode === 'freqs' ? { ...prev, freqHz: next } : prev));
+      }
+
       rafId = requestAnimationFrame(step);
     };
 
     rafId = requestAnimationFrame(step);
     return () => cancelAnimationFrame(rafId);
-  }, [isSweeping, state.mode]);
+  }, [
+    isSweeping,
+    state.mode,
+    state.soundOn,
+    state.chord,
+    state.scale,
+    state.tuningHz,
+    state.instrument,
+    state.detuneHz,
+    state.reverb,
+    state.pulse,
+    audioEngine,
+  ]);
 
   const handleTriggerKeyNote = useCallback(
     (freqHz: number) => {
@@ -195,10 +242,11 @@ export function App() {
       state.mode !== 'chakras' &&
       state.mode !== 'tools' &&
       !isMusicPlaybackRunning;
+    const activeFreqHz = isSweeping ? sweepFreqRef.current : state.freqHz;
     const freqs =
       state.mode === 'mysteries'
-        ? [state.freqHz]
-        : getChordFrequencies(state.freqHz, state.chord, state.scale, state.tuningHz);
+        ? [activeFreqHz]
+        : getChordFrequencies(activeFreqHz, state.chord, state.scale, state.tuningHz);
 
     audioEngine.updateSynth({
       enabled: shouldPlaySynth,
@@ -214,6 +262,7 @@ export function App() {
     const resolvedAmbience =
       state.chakraAmbience === 'auto' ? activeChakra.defaultAmbience : state.chakraAmbience;
 
+    audioEngine.setTuningHz(state.tuningHz);
     audioEngine.updateChakraSoundscape({
       enabled: state.soundOn && state.mode === 'chakras' && !isMusicPlaybackRunning,
       freqHz: state.freqHz,
@@ -396,7 +445,7 @@ export function App() {
       setMusicSource('demo');
       setLoadedTrackName(null);
       setState((prev) => ({ ...prev, mode: 'music', soundOn: false }));
-      showToast('Demo Ambient Track avviata');
+      showToast('Traccia Demo avviata');
     }
   }, [audioEngine, showToast]);
 
@@ -754,6 +803,7 @@ export function App() {
         audioEngine={audioEngine}
         customGlbData={customGlbData}
         isSweeping={isSweeping}
+        sweepFreqRef={sweepFreqRef}
         lastImpulseAt={lastImpulseAt}
         onMusicFeatures={setMusicFeatures}
         onPointerFreqChange={(f) => setState((p) => ({ ...p, freqHz: f }))}
@@ -800,10 +850,12 @@ export function App() {
         isRecording={isRecording}
         statusToast={statusToast}
         isSweeping={isSweeping}
+        onStopSweep={() => setIsSweeping(false)}
         onToggleSweep={() =>
           setIsSweeping((v) => {
             const next = !v;
             if (next) {
+              sweepFreqRef.current = 20;
               setState((p) => ({ ...p, mode: 'freqs', freqHz: 20 }));
             }
             return next;

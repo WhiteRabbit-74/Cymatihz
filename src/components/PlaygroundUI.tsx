@@ -103,6 +103,7 @@ interface PlaygroundUIProps {
   isRecording: boolean;
   statusToast: string | null;
   isSweeping: boolean;
+  onStopSweep: () => void;
   onToggleSweep: () => void;
   onTriggerKeyNote: (freqHz: number) => void;
   onUploadAudio: (file: File) => void;
@@ -215,6 +216,7 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
   isRecording,
   statusToast,
   isSweeping,
+  onStopSweep,
   onToggleSweep,
   onTriggerKeyNote,
   onUploadAudio,
@@ -755,7 +757,7 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
                 plateModalInfo.dominantFreqHz
               )} Hz · ${Math.round(plateModalInfo.resonance * 100)}%)`
             ) : (
-              `${shapeLabels[state.shape]} · ${state.instrument} · A4 = ${state.tuningHz} Hz`
+              `${shapeLabels[state.shape]} · ${t.instrumentLabels[state.instrument] ?? state.instrument} · A4 = ${state.tuningHz} Hz`
             )}
           </span>
         </button>
@@ -920,10 +922,17 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
           </button>
         )}
 
-        {state.mode !== 'tools' && (
+        {(state.mode === 'freqs' || state.mode === 'music') && (
           <button
             onClick={() =>
-              setState((prev) => ({ ...prev, tuningHz: prev.tuningHz === 440 ? 432 : 440 }))
+              setState((prev) => {
+                const nextTuning: 440 | 432 = prev.tuningHz === 440 ? 432 : 440;
+                const nextFreq =
+                  prev.mode === 'freqs'
+                    ? Math.max(20, Math.min(1200, prev.freqHz * (nextTuning / prev.tuningHz)))
+                    : prev.freqHz;
+                return { ...prev, tuningHz: nextTuning, freqHz: nextFreq };
+              })
             }
             className="pill-btn"
             style={{
@@ -1922,22 +1931,22 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
           {[
             {
               id: 'freqs' as PlayMode,
-              title: 'Freqs',
+              title: t.modeFreqs,
               desc: t.modeFreqsDesc,
             },
             {
               id: 'mysteries' as PlayMode,
-              title: 'Mysteries',
+              title: t.modeMysteries,
               desc: t.modeMysteriesDesc,
             },
             {
               id: 'music' as PlayMode,
-              title: 'Music (Song → Orbs)',
+              title: t.modeMusicFull,
               desc: t.modeMusicDesc,
             },
             {
               id: 'chakras' as PlayMode,
-              title: 'Chakras (7 Solfeggio)',
+              title: t.modeChakrasFull,
               desc: t.modeChakrasDesc,
             },
           ].map((m) => (
@@ -2366,7 +2375,7 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
                     </button>
                   )}
                   <div className="font-serif-display" style={{ fontSize: 16 }}>
-                    Mysteries ({filteredMysteries.length})
+                    {t.modeMysteries} ({filteredMysteries.length})
                   </div>
                 </div>
                 <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
@@ -2662,12 +2671,14 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
                 label={t.scale}
                 options={Object.keys(SCALES) as ScaleName[]}
                 value={state.scale}
+                formatOption={(v) => t.scaleLabels[v] ?? v}
                 onChange={(scale) => setState((p) => ({ ...p, scale }))}
               />
               <OptionRow
                 label={t.chord}
                 options={Object.keys(CHORD_INTERVALS) as ChordName[]}
                 value={state.chord}
+                formatOption={(v) => t.chordLabels[v] ?? v}
                 onChange={(chord) => setState((p) => ({ ...p, chord }))}
               />
               {musicSource === 'none' && !musicFeatures.active && (
@@ -2676,12 +2687,14 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
                     label={t.instrument}
                     options={ALL_INSTRUMENTS}
                     value={state.instrument}
+                    formatOption={(v) => t.instrumentLabels[v] ?? v}
                     onChange={(instrument) => setState((p) => ({ ...p, instrument }))}
                   />
                   <OptionRow
                     label={t.detune}
                     options={ALL_DETUNES.map((d) => (d === 0 ? 'Off' : `${d} Hz`))}
                     value={state.detuneHz === 0 ? 'Off' : `${state.detuneHz} Hz`}
+                    formatOption={(v) => (v === 'Off' ? t.detuneOff : v)}
                     onChange={(v) =>
                       setState((p) => ({
                         ...p,
@@ -2694,13 +2707,13 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
                       className={`option-chip ${state.reverb ? 'active' : ''}`}
                       onClick={() => setState((p) => ({ ...p, reverb: !p.reverb }))}
                     >
-                      Reverb: {state.reverb ? 'On' : 'Off'}
+                      {t.reverbLabel}: {state.reverb ? t.onLabel : t.offLabel}
                     </button>
                     <button
                       className={`option-chip ${state.pulse ? 'active' : ''}`}
                       onClick={() => setState((p) => ({ ...p, pulse: !p.pulse }))}
                     >
-                      Pulse: {state.pulse ? 'On' : 'Off'}
+                      {t.pulseLabel}: {state.pulse ? t.onLabel : t.offLabel}
                     </button>
                   </div>
                 </>
@@ -2879,6 +2892,7 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
             options={ALL_GRAINS}
             value={state.grains}
             columns={4}
+            formatOption={(v) => t.grainLabels[v] ?? v}
             onChange={(grains) => setState((p) => ({ ...p, grains }))}
           />
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
@@ -2889,9 +2903,9 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
               {(
                 [
                   { id: 'auto', label: t.qualityAuto, tip: `Auto (${effectiveQuality})` },
-                  { id: 'low', label: 'Low', tip: 'Low' },
-                  { id: 'medium', label: 'Med 32³', tip: 'Medium FDTD 32³' },
-                  { id: 'high', label: 'High 48³', tip: 'High FDTD 48³' },
+                  { id: 'low', label: t.qualityLowShort, tip: t.qualityLow },
+                  { id: 'medium', label: t.qualityMedShort, tip: t.qualityMedium },
+                  { id: 'high', label: t.qualityHighShort, tip: t.qualityHigh },
                 ] as { id: QualityPreset; label: string; tip: string }[]
               ).map((qOpt) => (
                 <button
@@ -2911,6 +2925,7 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
             options={ALL_MIRRORS}
             value={state.mirror}
             columns={3}
+            formatOption={(v) => t.mirrorLabels[v] ?? v}
             onChange={(mirror) => setState((p) => ({ ...p, mirror }))}
           />
           <OptionRow
@@ -2918,6 +2933,7 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
             options={ALL_ORBITS}
             value={state.orbit}
             columns={5}
+            formatOption={(v) => t.orbitLabels[v] ?? v}
             onChange={(orbit) => setState((p) => ({ ...p, orbit }))}
           />
           <div
@@ -2935,7 +2951,7 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
                 setState((p) => ({ ...p, innerOrbInsideShapes: !p.innerOrbInsideShapes }))
               }
             >
-              {t.innerOrbToggle}: {state.innerOrbInsideShapes ? 'ON' : 'OFF'}
+              {t.innerOrbToggle}: {state.innerOrbInsideShapes ? t.onLabel : t.offLabel}
             </button>
             <button
               className={`option-chip ${state.showWireframe ? 'active' : ''}`}
@@ -2966,21 +2982,21 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
           style={{ fontSize: 15, color: '#ffffff' }}
         >
           {state.mode === 'freqs'
-            ? 'Freqs'
+            ? t.modeFreqs
             : state.mode === 'mysteries'
-            ? 'Mysteries'
+            ? t.modeMysteries
             : state.mode === 'music'
-            ? 'Music'
+            ? t.modeMusic
             : state.mode === 'chakras'
-            ? 'Chakras'
-            : 'Tools · Sand Table'}
+            ? t.modeChakras
+            : t.modeToolsSand}
         </button>
 
         {state.mode !== 'tools' && (
           <button
             className={`pill-btn ${openDrawer === 'options' ? 'active' : ''}`}
             onClick={() => setOpenDrawer((d) => (d === 'options' ? 'none' : 'options'))}
-            title="Options"
+            title={t.optionsTooltip}
           >
             <MoreHorizontal size={18} />
           </button>
@@ -3008,7 +3024,7 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
           </button>
         )}
 
-        <button className="pill-btn" onClick={onRandomize} title="Roll the dice">
+        <button className="pill-btn" onClick={onRandomize} title={t.randomizeTooltip}>
           <Dices size={17} />
         </button>
 
@@ -3077,13 +3093,14 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
               max={Math.log2(1200)}
               step={0.005}
               value={Math.log2(Math.max(20, Math.min(1200, state.freqHz)))}
-              onChange={(e) =>
+              onChange={(e) => {
+                onStopSweep();
                 setState((p) => ({
                   ...p,
                   mode: 'freqs',
                   freqHz: Math.pow(2, Number(e.target.value)),
-                }))
-              }
+                }));
+              }}
               style={{ flex: 1, accentColor: '#ffffff' }}
             />
 
@@ -3104,7 +3121,7 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
                   onClick={() => setState((p) => ({ ...p, instrument: inst }))}
                   style={{ padding: '2px 8px', fontSize: 11 }}
                 >
-                  {inst}
+                  {t.instrumentLabels[inst] ?? inst}
                 </button>
               )
             )}
@@ -3185,34 +3202,36 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
           <Eye size={17} />
         </button>
 
-        <button
-          className="pill-btn"
-          onClick={() =>
-            setState((p) => ({
-              ...p,
-              chordLayout: p.chordLayout === 'layers' ? 'grid' : 'layers',
-            }))
-          }
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: 5,
-            border: '1px solid rgba(255,255,255,0.14)',
-            borderRadius: 999,
-            padding: '4px 10px',
-            fontSize: 11,
-            color: 'rgba(255,255,255,0.85)',
-          }}
-          title={state.chordLayout === 'layers' ? t.oneOrbUnified : t.fourOrbsSplit}
-        >
-          {state.chordLayout === 'layers' ? <Layers size={14} /> : <Grid2x2 size={14} />}
-          <span>{state.chordLayout === 'layers' ? t.oneOrb : t.fourOrbs}</span>
-        </button>
+        {state.mode === 'music' && (
+          <button
+            className="pill-btn"
+            onClick={() =>
+              setState((p) => ({
+                ...p,
+                chordLayout: p.chordLayout === 'layers' ? 'grid' : 'layers',
+              }))
+            }
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 5,
+              border: '1px solid rgba(255,255,255,0.14)',
+              borderRadius: 999,
+              padding: '4px 10px',
+              fontSize: 11,
+              color: 'rgba(255,255,255,0.85)',
+            }}
+            title={state.chordLayout === 'layers' ? t.oneOrbUnified : t.fourOrbsSplit}
+          >
+            {state.chordLayout === 'layers' ? <Layers size={14} /> : <Grid2x2 size={14} />}
+            <span>{state.chordLayout === 'layers' ? t.oneOrb : t.fourOrbs}</span>
+          </button>
+        )}
 
         <button
           className="pill-btn"
           onClick={() => setState((p) => ({ ...p, locked: !p.locked }))}
-          title="Lock / Unlock"
+          title={t.lockTooltip}
         >
           {state.locked ? <Lock size={16} /> : <Unlock size={16} />}
         </button>
@@ -3242,7 +3261,7 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
           />
         </button>
 
-        <button className="pill-btn" onClick={onShare} title="Share URL">
+        <button className="pill-btn" onClick={onShare} title={t.shareTooltip}>
           <Share2 size={16} />
         </button>
       </div>
@@ -4018,6 +4037,7 @@ interface OptionRowProps<T extends string> {
   options: T[];
   value: T;
   columns?: number;
+  formatOption?: (val: T) => string;
   onChange: (val: T) => void;
 }
 
@@ -4026,6 +4046,7 @@ function OptionRow<T extends string>({
   options,
   value,
   columns,
+  formatOption,
   onChange,
 }: OptionRowProps<T>) {
   return (
@@ -4056,7 +4077,7 @@ function OptionRow<T extends string>({
                 : undefined
             }
           >
-            {opt}
+            {formatOption ? formatOption(opt) : opt}
           </button>
         ))}
       </div>

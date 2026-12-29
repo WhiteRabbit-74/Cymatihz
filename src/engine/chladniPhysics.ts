@@ -84,18 +84,15 @@ export const SQUARE_MODES: SquareModeDef[] = [
 const BEAM_MUS = [4.73004074, 7.85320462, 10.99560784, 14.13716549, 17.27875966, 20.42035225, 23.5619449, 26.70353756];
 
 function besselJ(m: number, x: number): number {
-  const halfX = 0.5 * x;
-  let factM = 1;
-  for (let i = 2; i <= m; i++) factM *= i;
-  let term = Math.pow(halfX, m) / factM;
-  let sum = term;
-  const negHalfX2 = -halfX * halfX;
-  for (let k = 1; k <= 26; k++) {
-    term *= negHalfX2 / (k * (k + m));
-    sum += term;
-    if (Math.abs(term) < 1e-13 * (Math.abs(sum) + 1e-12)) break;
+  // Exact Bessel integral quadrature (1/pi) * int_0^pi cos(x*sin(t) - m*t) dt
+  // Strictly bounded in [-1, 1] with ~1e-14 accuracy across all x in [0, 30], avoiding power-series cancellation overflow.
+  const N = 96;
+  let sum = 0;
+  for (let i = 0; i < N; i++) {
+    const t = ((i + 0.5) * Math.PI) / N;
+    sum += Math.cos(x * Math.sin(t) - m * t);
   }
-  return sum;
+  return sum / N;
 }
 
 function modBesselI(m: number, x: number): number {
@@ -105,7 +102,7 @@ function modBesselI(m: number, x: number): number {
   let term = Math.pow(halfX, m) / factM;
   let sum = term;
   const halfX2 = halfX * halfX;
-  for (let k = 1; k <= 28; k++) {
+  for (let k = 1; k <= 36; k++) {
     term *= halfX2 / (k * (k + m));
     sum += term;
     if (Math.abs(term) < 1e-13 * (Math.abs(sum) + 1e-12)) break;
@@ -274,7 +271,7 @@ export function computeChladniModalState(
   shape: 'chladni_circle' | 'chladni_square',
   freqs: [number, number, number, number],
   weights: [number, number, number, number],
-  qFactor = 38.0
+  qFactor = 14.0
 ): ChladniModalState {
   const isCircle = shape === 'chladni_circle';
   const count = isCircle ? CIRCLE_MODES.length : SQUARE_MODES.length;
@@ -325,8 +322,8 @@ export function computeChladniModalState(
   const topScore = top4[0]?.score ?? 0.15;
   const resonance = Math.max(0.08, Math.min(1.0, topScore * 1.12));
 
-  // Normalize relative weights among the top 4 active eigenmodes (suppress spurious mode bleed < 28%)
-  const rawW = top4.map((entry, idx) => (idx === 0 || entry.score > topScore * 0.28 ? entry.score : 0));
+  // Normalize relative weights among the top 4 active eigenmodes (allow smooth modal overlap during continuous frequency sweep)
+  const rawW = top4.map((entry, idx) => (idx === 0 || entry.score > topScore * 0.08 ? entry.score : 0));
   const sumW = rawW.reduce((a, b) => a + b, 0) || 1;
 
   const modeIdx: [number, number, number, number] = [

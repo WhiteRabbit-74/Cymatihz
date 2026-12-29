@@ -24,6 +24,7 @@ const VEL_FRAG = /* glsl */ `
 
   uniform sampler2D uPosTex;
   uniform sampler2D uVelTex;
+  uniform sampler2D uSeedPosTex;
   uniform float uDt;
   varying vec2 vUv;
 
@@ -38,6 +39,7 @@ const VEL_FRAG = /* glsl */ `
   void main() {
     vec4 posSample = texture2D(uPosTex, vUv);
     vec4 velSample = texture2D(uVelTex, vUv);
+    vec3 seedPos = texture2D(uSeedPosTex, vUv).xyz;
     vec3 p = posSample.xyz;
     vec3 v = velSample.xyz;
 
@@ -62,14 +64,24 @@ const VEL_FRAG = /* glsl */ `
     float gLen = length(grad) + 0.0001;
     vec3 stepDir = grad / gLen;
 
-    // Acoustic radiation force -W * grad(W) normalized across refresh rates (60Hz / 120Hz / 144Hz)
-    float clampedW = clamp(w0, -1.6, 1.6);
+    // Acoustic radiation force -W * grad(W) with finite nodal-ribbon bandwidth (prevents particles collapsing onto 1px overlaps)
+    float absW = abs(w0);
+    float nodeErr = sign(w0) * max(0.0, absW - 0.028);
+    float clampedW = clamp(nodeErr, -1.6, 1.6);
     float energyDrive = clamp(uSubEnergy * 2.2 + uMidEnergy * 2.0 + uBeatPulse * 1.6, 0.0, 4.5);
-    float driveScale = mix(6.8, 11.2 + energyDrive, uAudioActive);
+    float driveScale = mix(2.8, 9.8 + energyDrive, uAudioActive);
     vec3 fNodal = -clampedW * stepDir * driveScale;
 
+    // Orthogonal surface tether for 3D volumes (!isFlatPlate):
+    // Keeps particles free to move along grad(W) onto exact nodal shells while preventing long-term lateral collapse into dead origin/corner piles!
+    vec3 fTangentRestore = vec3(0.0);
+    if (!isFlatPlate) {
+      vec3 toSeed = seedPos - p;
+      vec3 tangentOffset = toSeed - dot(toSeed, stepDir) * stepDir;
+      fTangentRestore = tangentOffset * 1.15;
+    }
+
     // Physical antinode vibration & beat impulse agitation so drums/808 & Sensitivity scatter sand clearly
-    float absW = abs(w0);
     float antinode = smoothstep(0.04, 0.65, absW);
     vec3 rnd = hash33(p * 17.3 + vec3(vUv * 39.1, fract(uTime) * 19.7)) * 2.0 - 1.0;
     if (isFlatPlate) rnd.y = 0.0;
@@ -95,7 +107,7 @@ const VEL_FRAG = /* glsl */ `
     // Time-independent exponential damping so 120Hz/144Hz/240Hz GPUs converge just as fast as 60Hz
     float dtNorm = clamp(uDt * 60.0, 0.25, 2.5);
     float drag = pow(mix(0.76, 0.84, uAudioActive), dtNorm);
-    vec3 vNext = (v + (fNodal + fScatter) * uDt) * drag;
+    vec3 vNext = (v + (fNodal + fTangentRestore + fScatter) * uDt) * drag;
     if (isFlatPlate) vNext.y = 0.0;
 
     float speed = length(vNext);
@@ -149,6 +161,7 @@ export class ParticleSimFbo {
   private posB: THREE.WebGLRenderTarget;
   private velA: THREE.WebGLRenderTarget;
   private velB: THREE.WebGLRenderTarget;
+  private seedPosTex: THREE.WebGLRenderTarget;
 
   private orthoScene: THREE.Scene;
   private orthoCam: THREE.OrthographicCamera;
@@ -186,6 +199,7 @@ export class ParticleSimFbo {
     this.posB = new THREE.WebGLRenderTarget(this.side, this.side, rtOpts);
     this.velA = new THREE.WebGLRenderTarget(this.side, this.side, rtOpts);
     this.velB = new THREE.WebGLRenderTarget(this.side, this.side, rtOpts);
+    this.seedPosTex = new THREE.WebGLRenderTarget(this.side, this.side, rtOpts);
 
     this.supported =
       isWebGL2 &&
@@ -244,6 +258,7 @@ export class ParticleSimFbo {
         ...cloneShared(),
         uPosTex: { value: this.posA.texture },
         uVelTex: { value: this.velA.texture },
+        uSeedPosTex: { value: this.seedPosTex.texture },
         uDt: { value: 0.016 },
       },
       vertexShader: QUAD_VERT,
@@ -298,6 +313,7 @@ export class ParticleSimFbo {
       this.posB.setSize(nextSide, nextSide);
       this.velA.setSize(nextSide, nextSide);
       this.velB.setSize(nextSide, nextSide);
+      this.seedPosTex.setSize(nextSide, nextSide);
     }
 
     if (!this.supported) return this.side;
@@ -324,6 +340,8 @@ export class ParticleSimFbo {
 
     this.seedMat.uniforms.uSeedTex.value = seedTex;
     this.quadMesh.material = this.seedMat;
+    this.renderer.setRenderTarget(this.seedPosTex);
+    this.renderer.render(this.orthoScene, this.orthoCam);
     this.renderer.setRenderTarget(this.posA);
     this.renderer.render(this.orthoScene, this.orthoCam);
     this.renderer.setRenderTarget(this.posB);
@@ -381,6 +399,7 @@ export class ParticleSimFbo {
     this.posB.dispose();
     this.velA.dispose();
     this.velB.dispose();
+    this.seedPosTex.dispose();
     this.quadMesh.geometry.dispose();
     this.seedMat.dispose();
     this.velMat.dispose();

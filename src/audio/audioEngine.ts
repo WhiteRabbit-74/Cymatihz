@@ -1304,7 +1304,7 @@ export class CymaticsAudioEngine {
     const ctx = this.ensureContext();
     const now = ctx.currentTime;
     const vol = Math.max(0, Math.min(1, params.volume));
-    const safeHz = Math.max(60, Math.min(1600, params.freqHz)) * this.tuningRatio;
+    const safeHz = Math.max(60, Math.min(1600, params.freqHz));
 
     if (!this.chakraMasterGain) {
       const m = ctx.createGain();
@@ -1355,9 +1355,9 @@ export class CymaticsAudioEngine {
       this.chakraOmGain = omGain;
 
       for (const [hz, amp, type] of [
-        [136.1 * this.tuningRatio, 0.55, 'sine'],
-        [68.05 * this.tuningRatio, 0.45, 'sine'],
-        [204.15 * this.tuningRatio, 0.14, 'triangle'],
+        [136.1, 0.55, 'sine'],
+        [68.05, 0.45, 'sine'],
+        [204.15, 0.14, 'triangle'],
       ] as Array<[number, number, OscillatorType]>) {
         const osc = ctx.createOscillator();
         const g = ctx.createGain();

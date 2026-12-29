@@ -614,17 +614,17 @@ const CYMATICS_MATH_GLSL = /* glsl */ `
       float theta = atan(q.z, q.x);
       if (uPlateMedium > 0.5) {
         float rn = clamp(r / 0.95, 0.0, 1.0);
-        float k0 = 3.85 + clamp(log2(max(f, 24.0) / 24.0), 0.0, 6.0) * 3.5;
+        float k0 = 5.4 + clamp(log2(max(f, 20.0) / 20.0), 0.0, 6.0) * 3.8;
         float petals0 = 4.0 + 2.0 * floor(mod(floor(uChladniModeM.x + uFreqs.x * 0.015), 5.0));
         float f1 = uFreqs.y > 20.0 ? uFreqs.y : f * 1.5;
-        float k1 = 3.85 + clamp(log2(max(f1, 24.0) / 24.0), 0.0, 6.0) * 3.2;
+        float k1 = 5.4 + clamp(log2(max(f1, 20.0) / 20.0), 0.0, 6.0) * 3.4;
         float petals1 = petals0 + 2.0;
-        float wMain = 0.56 * besselJ(0.0, k0 * rn)
-                    + 0.44 * besselJ(petals0, k0 * rn) * cos(petals0 * theta);
-        float wHarm = 0.50 * besselJ(0.0, k1 * rn)
-                    + 0.50 * besselJ(petals1, k1 * rn) * cos(petals1 * theta);
-        float rimCouple = 0.14 * cos(11.0 * max(0.0, rn - 0.68)) * (0.25 + uSubEnergy * 0.95);
-        return mix(wMain, wMain * 0.68 + wHarm * 0.32, clamp(uWeights.y, 0.0, 0.65)) + rimCouple;
+        float wMain = 0.62 * besselJ(0.0, k0 * rn)
+                    + 0.38 * besselJ(petals0, k0 * rn) * cos(petals0 * theta);
+        float wHarm = 0.54 * besselJ(0.0, k1 * rn)
+                    + 0.46 * besselJ(petals1, k1 * rn) * cos(petals1 * theta);
+        float rimCouple = 0.12 * cos(11.0 * max(0.0, rn - 0.68)) * (0.25 + uSubEnergy * 0.95);
+        return mix(wMain, wMain * 0.70 + wHarm * 0.30, clamp(uWeights.y, 0.0, 0.65)) + rimCouple;
       }
       float w = 0.0;
       w += uChladniModeWeight.x * sampleCircleModeRadial(r, uChladniModeIdx.x) * cos(uChladniModeM.x * theta);
@@ -885,9 +885,9 @@ export const CYMATICS_VERTEX_SHADER = /* glsl */ `
         (uShapeType == 10 && p.y < -0.58) ||
         (uShapeType == 19 && p.y < -0.35 && p.y > -0.92);
 
-      // Single fast Newton projection step (eliminates 2x DX11 FXC unroll bloat on Low/Grid)
+      // Fast Newton projection with 2D scalar second-pass refinement on flat plates (zero loop unroll overhead)
       float eps = 0.024;
-      float maxStep = isMeshModel ? 0.065 : (isFlatPlate ? 0.22 : 0.14);
+      float maxStep = isMeshModel ? 0.065 : (isFlatPlate ? 0.24 : 0.14);
       float w0 = combinedWave(p);
       vec3 grad = vec3(
         combinedWave(p + vec3(eps, 0.0, 0.0)) - w0,
@@ -899,9 +899,15 @@ export const CYMATICS_VERTEX_SHADER = /* glsl */ `
       }
       float gLen = length(grad) + 0.0001;
       vec3 stepDir = grad / gLen;
-      float disp = clamp(w0 * 0.18, -maxStep, maxStep);
+      float disp = clamp(w0 * (isFlatPlate ? 0.24 : 0.18), -maxStep, maxStep);
       p -= stepDir * disp;
       p = clampToContainer(p, uShapeType);
+
+      if (isFlatPlate) {
+        float w1 = combinedWave(p);
+        p -= stepDir * clamp(w1 * 0.20, -0.14, 0.14);
+        p = clampToContainer(p, uShapeType);
+      }
 
       float finalW = abs(combinedWave(p));
       float plateSharpScale = (uShapeType == 7 || uShapeType == 8)
@@ -939,7 +945,8 @@ export const CYMATICS_VERTEX_SHADER = /* glsl */ `
     vDepth = clamp((-mvPosition.z - 1.2) / 5.5, 0.0, 1.0);
 
     float grainBoost = mix(0.82, plateNow ? 2.15 : 1.48, clamp(nodalSharpness, 0.0, 1.0));
-    gl_PointSize = clamp((uPointScale * grainBoost) / max(0.75, -mvPosition.z), 1.0, 5.6);
+    float maxPt = min(9.5, 5.6 * max(1.0, uPointScale / 3.1));
+    gl_PointSize = clamp((uPointScale * grainBoost) / max(0.75, -mvPosition.z), 1.0, maxPt);
     gl_Position = projectionMatrix * mvPosition;
   }
 `;
@@ -1099,6 +1106,7 @@ export const WATER3D_VERTEX_SHADER = /* glsl */ `
   varying vec3 vWorldPos;
   varying vec3 vLocalPos;
   varying float vWaveHeight;
+  varying float vCrestEnv;
 
   float waterBessel(float mFloat, float xRaw) {
     float x = clamp(abs(xRaw) / 30.0, 0.0, 1.0) * 127.0;
@@ -1131,45 +1139,70 @@ export const WATER3D_VERTEX_SHADER = /* glsl */ `
     float rn = clamp(r / 0.95, 0.0, 1.0);
     float theta = atan(xz.y, xz.x);
 
+    // Capillary-scaled Bessel dish modes J_m(k * r) * cos(m * theta) matching real water dish physics
     float f0 = max(24.0, uFreqs.x);
-    float k0 = 6.2 + clamp(log2(f0 / 24.0), 0.0, 6.0) * 4.2;
-    float petals0 = 4.0 + 2.0 * floor(mod(floor(uChladniModeM.x + f0 * 0.015), 5.0));
+    float capScale0 = pow(clamp(f0 / 60.0, 0.4, 32.0), 0.42);
+    float k0 = clamp(4.2 + capScale0 * 4.1, 4.2, 22.0);
+    float petals0 = 3.0 + floor(mod(floor(uChladniModeM.x + f0 * 0.015), 6.0));
 
     float f1 = uFreqs.y > 20.0 ? uFreqs.y : f0 * 1.5;
-    float k1 = 6.2 + clamp(log2(f1 / 24.0), 0.0, 6.0) * 3.8;
+    float capScale1 = pow(clamp(f1 / 60.0, 0.4, 32.0), 0.42);
+    float k1 = clamp(4.4 + capScale1 * 3.8, 4.4, 22.0);
     float petals1 = petals0 + 2.0;
 
-    float osc = mix(0.75, cos(uTime * clamp(4.2 + log2(f0 / 24.0) * 2.4, 4.2, 16.0)), 0.45 + 0.55 * uAudioActive);
-    float w0 = 0.54 * waterBessel(0.0, k0 * rn) + 0.46 * waterBessel(petals0, k0 * rn) * cos(petals0 * theta);
-    float w1 = 0.48 * waterBessel(0.0, k1 * rn) + 0.52 * waterBessel(petals1, k1 * rn) * cos(petals1 * theta);
-    float standing = mix(w0, w0 * 0.65 + w1 * 0.35, clamp(uWeights.y, 0.0, 0.7)) * osc;
+    // Gentle continuous standing-wave oscillation (never blacks out specular crests)
+    float omega = clamp(2.6 + log2(f0 / 24.0) * 1.15, 2.6, 7.2);
+    float osc = mix(
+      0.92 + 0.08 * cos(uTime * 1.8),
+      0.55 + 0.45 * cos(uTime * omega),
+      uAudioActive
+    );
+    // Compensate natural 1/sqrt(kr) Bessel radial decay mildly so outer capillary rings stay visible across the whole dish
+    float radialGain0 = mix(1.0, 1.85, smoothstep(0.12, 0.88, rn));
+    float w0 = (0.24 * waterBessel(0.0, k0 * rn) + 0.76 * waterBessel(petals0, k0 * rn) * cos(petals0 * theta)) * radialGain0;
+    float w1 = (0.24 * waterBessel(0.0, k1 * rn) + 0.76 * waterBessel(petals1, k1 * rn) * cos(petals1 * theta)) * radialGain0;
+    float standing = mix(w0, w0 * 0.68 + w1 * 0.32, clamp(uWeights.y, 0.0, 0.65)) * osc;
 
     if (uPlateWaveActive > 0.5) {
-      float pde = waterRipple2D(xz);
-      standing = standing * 0.55 + pde * (0.50 + 0.40 * uBeatPulse + 0.30 * uSubEnergy);
+      float pde = clamp(waterRipple2D(xz) * 0.28, -0.75, 0.75);
+      standing = standing * 0.64 + pde * (0.36 + 0.20 * uBeatPulse + 0.14 * uSubEnergy);
     }
+    standing = clamp(standing, -1.0, 1.0);
 
-    // Faraday rim edge damping right at dish wall (keeps crisp crests across [0..0.93])
-    float wallFade = 1.0 - smoothstep(0.91, 0.96, r);
-    float amp = mix(0.036, 0.088 + uBeatPulse * 0.034 + uSubEnergy * 0.026 + uMidEnergy * 0.018, uAudioActive);
+    // Subtle physical liquid displacement (~1.9-3.4% of dish radius) + clean meniscus damping at dish wall
+    float wallFade = 1.0 - smoothstep(0.90, 0.955, r);
+    float amp = mix(0.019, 0.032 + uBeatPulse * 0.012 + uSubEnergy * 0.008 + uMidEnergy * 0.006, uAudioActive);
     return standing * amp * wallFade;
+  }
+
+  float evalWaterEnvelope(vec2 xz) {
+    float r = length(xz);
+    float rn = clamp(r / 0.95, 0.0, 1.0);
+    float theta = atan(xz.y, xz.x);
+    float f0 = max(24.0, uFreqs.x);
+    float k0 = clamp(4.2 + pow(clamp(f0 / 60.0, 0.4, 32.0), 0.42) * 4.1, 4.2, 22.0);
+    float petals0 = 3.0 + floor(mod(floor(uChladniModeM.x + f0 * 0.015), 6.0));
+    float radialGain0 = mix(1.0, 1.85, smoothstep(0.12, 0.88, rn));
+    return abs((0.24 * waterBessel(0.0, k0 * rn) + 0.76 * waterBessel(petals0, k0 * rn) * cos(petals0 * theta)) * radialGain0);
   }
 
   void main() {
     vec2 xz = position.xz;
     float h = evalWaterHeight(xz);
-    float eps = 0.016;
+    float eps = 0.010;
     float hx = evalWaterHeight(xz + vec2(eps, 0.0));
     float hz = evalWaterHeight(xz + vec2(0.0, eps));
 
     vec3 displaced = vec3(xz.x, h, xz.y);
-    vec3 nLocal = normalize(vec3((h - hx) / eps, 1.0, (h - hz) / eps));
+    // Boost visual slope gradient slightly for realistic liquid mirror reflections
+    vec3 nLocal = normalize(vec3(((h - hx) / eps) * 1.45, 1.0, ((h - hz) / eps) * 1.45));
 
     vec4 worldPos = modelMatrix * vec4(displaced, 1.0);
     vNormalW = normalize(mat3(modelMatrix) * nLocal);
     vWorldPos = worldPos.xyz;
     vLocalPos = displaced;
-    vWaveHeight = h;
+    vWaveHeight = h / mix(0.019, 0.038, uAudioActive);
+    vCrestEnv = clamp(evalWaterEnvelope(xz), 0.0, 1.3);
     gl_Position = projectionMatrix * viewMatrix * worldPos;
   }
 `;
@@ -1184,6 +1217,7 @@ export const WATER3D_FRAGMENT_SHADER = /* glsl */ `
   varying vec3 vWorldPos;
   varying vec3 vLocalPos;
   varying float vWaveHeight;
+  varying float vCrestEnv;
 
   vec3 waterHsv2rgb(vec3 c) {
     vec4 K = vec4(1.0, 2.0 / 3.0, 1.0 / 3.0, 3.0);
@@ -1193,57 +1227,60 @@ export const WATER3D_FRAGMENT_SHADER = /* glsl */ `
 
   vec3 waterPalette(vec3 baseCol, int theme, vec3 localPos, float k, float tVal) {
     if (theme == 0) {
-      // If user left solid white, default 3D water tint to crisp liquid Cyan over deep dark water
       float isDefaultWhite = step(2.85, baseCol.r + baseCol.g + baseCol.b);
-      vec3 tint = mix(baseCol, vec3(0.28, 0.92, 1.0), isDefaultWhite);
-      return mix(tint * 0.04, mix(tint, vec3(0.94, 0.99, 1.0), 0.55), k);
+      vec3 tint = mix(baseCol, vec3(0.22, 0.88, 1.0), isDefaultWhite);
+      return mix(vec3(0.005, 0.012, 0.026), mix(tint, vec3(0.92, 0.99, 1.0), 0.38), k);
     }
     float normR = clamp(length(localPos.xz), 0.0, 1.0);
     float ang = atan(localPos.z, localPos.x);
-    if (theme == 1) return mix(vec3(0.01, 0.05, 0.10), vec3(0.62, 0.99, 1.0), k);
+    if (theme == 1) return mix(vec3(0.005, 0.015, 0.038), vec3(0.55, 0.98, 1.0), k);
     if (theme == 2) {
       float hue = fract(normR * 0.65 + (ang / 6.28318) + tVal * 0.03);
-      return waterHsv2rgb(vec3(hue, 0.85, 0.08 + 0.92 * k));
+      return waterHsv2rgb(vec3(hue, 0.85, 0.02 + 0.98 * k));
     }
-    if (theme == 3) return mix(vec3(0.10, 0.02, 0.01), vec3(1.0, 0.86, 0.48), k);
-    if (theme == 4) return mix(vec3(0.03, 0.07, 0.04), vec3(0.88, 0.72, 0.46), k);
-    if (theme == 5) return mix(vec3(0.09, 0.05, 0.01), vec3(1.0, 0.92, 0.58), k);
+    if (theme == 3) return mix(vec3(0.04, 0.008, 0.004), vec3(1.0, 0.84, 0.44), k);
+    if (theme == 4) return mix(vec3(0.01, 0.028, 0.015), vec3(0.88, 0.72, 0.46), k);
+    if (theme == 5) return mix(vec3(0.035, 0.020, 0.004), vec3(1.0, 0.92, 0.56), k);
     if (theme == 6) {
       float w = 0.5 + 0.5 * sin(normR * 22.0 - tVal * 2.4);
-      return mix(vec3(0.01, 0.06, 0.14), vec3(0.88, 0.98, 1.0), k * (0.50 + 0.50 * w));
+      return mix(vec3(0.006, 0.02, 0.055), vec3(0.88, 0.98, 1.0), k * (0.45 + 0.55 * w));
     }
     if (theme == 7) {
       vec3 c = mix(vec3(0.18, 0.82, 1.0), vec3(1.0, 0.44, 0.68), smoothstep(-0.22, 0.22, localPos.x));
-      return mix(c * 0.06, vec3(1.0), k);
+      return mix(c * 0.02, vec3(1.0), k);
     }
     float sweep = fract(ang / 6.28318 + tVal * 0.12 + normR * 0.35);
-    return mix(vec3(0.02, 0.05, 0.12), mix(vec3(0.32, 0.62, 1.0), vec3(0.45, 0.98, 0.90), sweep), k);
+    return mix(vec3(0.008, 0.02, 0.055), mix(vec3(0.32, 0.62, 1.0), vec3(0.45, 0.98, 0.90), sweep), k);
   }
 
   void main() {
     vec3 N = normalize(vNormalW);
     vec3 V = normalize(cameraPosition - vWorldPos);
-    vec3 L1 = normalize(vec3(0.6, 1.4, 0.8));
-    vec3 L2 = normalize(vec3(-0.8, 0.9, -0.5));
+    vec3 L1 = normalize(vec3(0.55, 1.75, 0.65));
+    vec3 L2 = normalize(vec3(-0.85, 1.05, -0.55));
     vec3 H1 = normalize(L1 + V);
     vec3 H2 = normalize(L2 + V);
 
-    float ndotl = max(dot(N, L1), 0.0);
-    float spec1 = pow(max(dot(N, H1), 0.0), 96.0) * 1.45;
-    float spec2 = pow(max(dot(N, H2), 0.0), 48.0) * 0.55;
-    float fresnel = pow(1.0 - max(dot(N, V), 0.0), 3.0);
-
+    // Real mirror reflection vector off liquid normals onto narrow overhead studio ring lamp (dark glassy troughs, crisp crest highlights)
+    vec3 R = reflect(-V, N);
     float slope = length(N.xz);
-    float crest = clamp(abs(vWaveHeight) * 24.0 + slope * 1.55, 0.0, 1.0);
-    float nodalRing = smoothstep(0.28, 0.72, crest);
+    float ringLight = exp(-pow((R.y - 0.74) * 16.0, 2.0)) * smoothstep(0.06, 0.34, slope);
+    float spec1 = pow(max(dot(N, H1), 0.0), 180.0) * 1.45 * smoothstep(0.03, 0.25, slope);
+    float spec2 = pow(max(dot(N, H2), 0.0), 80.0) * 0.45 * smoothstep(0.03, 0.25, slope);
+    float fresnel = pow(1.0 - max(dot(N, V), 0.0), 4.5);
 
-    vec3 waterCol = waterPalette(uColor, uColorTheme, vLocalPos, clamp(nodalRing * 0.88 + fresnel * 0.22, 0.0, 1.0), uTime);
-    vec3 col = waterCol * (0.38 + 0.62 * ndotl) + vec3(0.88, 0.97, 1.0) * (spec1 + spec2 + fresnel * 0.18);
+    // Narrow luminous caustic contour lines & crest highlights over deep dark dish water
+    float ridge = smoothstep(0.12, 0.62, slope * 2.4) * 0.78 + smoothstep(0.55, 1.05, vCrestEnv) * 0.24;
+    float mirrorReflect = clamp(ringLight * 0.75 + fresnel * 0.32, 0.0, 1.0);
+    float lightMask = clamp(ridge * 0.66 + mirrorReflect * 0.48 + smoothstep(0.35, 0.95, abs(vWaveHeight)) * 0.20, 0.0, 1.0);
+
+    vec3 waterCol = waterPalette(uColor, uColorTheme, vLocalPos, lightMask, uTime);
+    vec3 col = waterCol + vec3(0.84, 0.97, 1.0) * (spec1 + spec2 + ringLight * 0.48 + fresnel * 0.14);
 
     float r = length(vLocalPos.xz);
-    float rimShade = smoothstep(0.96, 0.88, r);
-    float rimRing = smoothstep(0.015, 0.0, abs(r - 0.945)) * 0.38;
-    col = col * mix(0.25, 1.0, rimShade) + vec3(0.65, 0.88, 1.0) * rimRing;
+    float rimShade = smoothstep(0.955, 0.89, r);
+    float meniscus = smoothstep(0.015, 0.0, abs(r - 0.945)) * 0.32;
+    col = col * mix(0.24, 1.0, rimShade) + vec3(0.45, 0.76, 0.92) * meniscus;
 
     gl_FragColor = vec4(col, 0.98);
   }
