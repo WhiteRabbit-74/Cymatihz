@@ -1,6 +1,6 @@
 <div align="center">
 
-![Banner Cymatihz Orbs](docs/images/banner-hero.svg)
+![Banner Cymatihz Orbs](docs/images/banner-hero.png)
 
 # CYMATIHZ ORBS
 
@@ -21,7 +21,7 @@
 
 </div>
 
-<p align="center"><img src="docs/images/divider-wave.svg" width="100%" alt="" /></p>
+<p align="center"><img src="docs/images/divider-wave.png" width="100%" alt="" /></p>
 
 ## Cos'è
 
@@ -37,7 +37,7 @@
 - **Sand Table Cinetica (`Tools Studio` · `SandTableCanvas.tsx`)**: heightfield continuo `640×640` `Float32Array` con illuminazione direzionale a normale superficiale (zero scie a blocchi), modalità `Curva 2 Toni` (8 rapporti armonici e irrazionali `π`, `φ`, `e`, `√2`, `3:2`, `5:4`, `22:7`, `355:113`), `Onda Sonora` (`20–880 Hz`), `Rosa`, 24 LED perimetrali in 12 temi colore + color picker, velocità (`0.25×`–`16×`), `Spiana sabbia`, `Completa ora` ed export PNG.
 - **Acustica Reale per Monumento & Mini-Player Persistente**: ogni monumento carica la propria risposta all'impulso (`ConvolverNode`) mentre il Mini-Player mantiene viva la musica caricata (**MP3 / WAV / OGG / FLAC**, Demo o Microfono) mentre esplori `Mysteries`.
 
-<p align="center"><img src="docs/images/divider-wave.svg" width="100%" alt="" /></p>
+<p align="center"><img src="docs/images/divider-wave.png" width="100%" alt="" /></p>
 
 ## Galleria
 
@@ -140,7 +140,7 @@ Passa tra **1 Orb Unito**, **4 Orbs Divisi** (Griglia 2×2 con filtri banda in a
 - **`Mysteries` (45 Preset)**: strutture archeoacustiche (`Cheope`, `Chefren · Studio di Malanga SAR`, `Piana di Giza`, `Romboidale`, `Rossa`, `Djoser`, `Göbekli Tepe`, `Newgrange`, `Ipogeo di Malta`, `Chavín de Huántar`, `Epidauro`, `Santa Sofia`, `Battistero di Pisa`, `Gol Gumbaz`, `Kukulcán`, `Pantheon`, `Stonehenge`), **12 Molecole da picchi reali IR/Raman ($\text{cm}^{-1}$ ÷ ottave)**, Fisica e Onde Cerebrali.
 - **`Fonti` contestuali, `Info`, `Impara` & Scudo Aggiornamenti**: **`Fonti`** compare SOLO in `Mysteries` e `Chakras` con link **`Fonte ↗`** multi-studio; dentro `Tools Studio` lascia il posto al pulsante **`Info`** che spiega funzionamento e parametri dello strumento. **`Impara`** raccoglie 6 guide bilingue (`learnGuides.ts`) e lo **Scudo arancione** segnala nuove release su GitHub.
 
-<p align="center"><img src="docs/images/divider-wave.svg" width="100%" alt="" /></p>
+<p align="center"><img src="docs/images/divider-wave.png" width="100%" alt="" /></p>
 
 ## Avvio Rapido
 
@@ -167,7 +167,7 @@ Apri `http://localhost:5173/` nel browser.
 | Esporta PNG o registra WebM | Pulsanti `PNG` · `Record` in alto a destra |
 | Suona le note della scala | Apri `Tasti & Morph` e usa i tasti `A`–`K` |
 
-<p align="center"><img src="docs/images/divider-wave.svg" width="100%" alt="" /></p>
+<p align="center"><img src="docs/images/divider-wave.png" width="100%" alt="" /></p>
 
 ## Struttura del Progetto
 
@@ -199,7 +199,7 @@ src/
 └── types/cymatics.ts        # Tipi TypeScript per stato, ColorTheme, QualityPreset, PlateMedium e preset
 ```
 
-<p align="center"><img src="docs/images/divider-wave.svg" width="100%" alt="" /></p>
+<p align="center"><img src="docs/images/divider-wave.png" width="100%" alt="" /></p>
 
 ## Licenza
 

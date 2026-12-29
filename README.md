@@ -1,6 +1,6 @@
 <div align="center">
 
-![Cymatihz Orbs Banner](docs/images/banner-hero.svg)
+![Cymatihz Orbs Banner](docs/images/banner-hero.png)
 
 # CYMATIHZ ORBS
 
@@ -21,7 +21,7 @@
 
 </div>
 
-<p align="center"><img src="docs/images/divider-wave.svg" width="100%" alt="" /></p>
+<p align="center"><img src="docs/images/divider-wave.png" width="100%" alt="" /></p>
 
 ## What it does
 
@@ -37,7 +37,7 @@
 - **Kinetic Sand Table (`Tools Studio` · `SandTableCanvas.tsx`)**: Continuous `640×640` `Float32Array` heightfield with directional ridge/groove slope shading (zero stroke-chunk artifacts), `Two-tone curve` (8 harmonic & irrational ratios `π`, `φ`, `e`, `√2`, `3:2`, `5:4`, `22:7`, `355:113`), `Sound ripple` (`20–880 Hz`), `Rose`, and 24 perimeter LEDs across 12 `Rim lighting` themes, custom hex color swatches, playback speed (`0.25×`–`16×`), `Smooth sand`, `Finish now`, and PNG export.
 - **Monument Room Acoustics (`ConvolverNode`) & Persistent Mini-Player**: Switching structures loads a procedural Impulse Response (`Cheops`, `Pantheon`, `Red Pyramid`, `Kukulcán` Bragg chirp, `Hagia Sophia`, `Pisa Baptistery`, `Gol Gumbaz`, `Chavín`, `Epidaurus`), while loading **MP3 / WAV / OGG / FLAC**, Demo, or Microphone keeps playing across `Mysteries` via the compact bottom Mini-Player.
 
-<p align="center"><img src="docs/images/divider-wave.svg" width="100%" alt="" /></p>
+<p align="center"><img src="docs/images/divider-wave.png" width="100%" alt="" /></p>
 
 ## Gallery
 
@@ -140,7 +140,7 @@ Switch between **1 Unified Orb**, **4 Split Orbs** (`2x2 Grid` with top-right pe
 - **`Mysteries` (45 Presets)**: Ancient archaeoacoustic structures (`Cheops`, `Khafre · Malanga SAR`, `Giza Plateau`, `Bent & Red Pyramids`, `Djoser`, `Göbekli Tepe`, `Newgrange`, `Ħal Saflieni Hypogeum`, `Chavín de Huántar`, `Epidaurus`, `Hagia Sophia`, `Pisa Baptistery`, `Gol Gumbaz`, `Kukulcán`, `Pantheon`, `Stonehenge`), **12 Molecules octave-folded from measured IR/Raman spectra ($\text{cm}^{-1}$)**, Earth/Physics references, and Brainwaves.
 - **Context-Aware `Sources` / `Info`, `Learn` & Update Shield**: **`Sources`** (`Fonti` in IT) displays only inside `Mysteries` and `Chakras` with labeled multi-study citations; inside `Tools Studio` it turns into **`Info`** explaining the tool's math and parameters. **`Learn`** (`Impara`) includes 6 bilingual guides (`learnGuides.ts`), and an amber **Shield** alerts users when a newer GitHub release is available.
 
-<p align="center"><img src="docs/images/divider-wave.svg" width="100%" alt="" /></p>
+<p align="center"><img src="docs/images/divider-wave.png" width="100%" alt="" /></p>
 
 ## Quick Start
 
@@ -167,7 +167,7 @@ Open `http://localhost:5173/` in a modern WebGL2 browser.
 | Export PNG or record WebM | Top-right `PNG` · `Record` buttons |
 | Play scale notes | Open `Keys & Morph` and press `A`–`K` |
 
-<p align="center"><img src="docs/images/divider-wave.svg" width="100%" alt="" /></p>
+<p align="center"><img src="docs/images/divider-wave.png" width="100%" alt="" /></p>
 
 ## Project Structure
 
@@ -199,7 +199,7 @@ src/
 └── types/cymatics.ts        # App state, ColorTheme, QualityPreset, PlateMedium & preset types
 ```
 
-<p align="center"><img src="docs/images/divider-wave.svg" width="100%" alt="" /></p>
+<p align="center"><img src="docs/images/divider-wave.png" width="100%" alt="" /></p>
 
 ## License
 
