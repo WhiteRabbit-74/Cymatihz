@@ -66,14 +66,17 @@ const VEL_FRAG = /* glsl */ `
     vec3 stepDir = grad / gLen;
 
     // Acoustic radiation force -W * grad(W) with tight nodal-ribbon bandwidth on metal Chladni plates
+    // and luminous capillary wave dispersion + circulation on Fluid (CymaScope) so sweeping never collapses to 1px
     float absW = abs(w0);
     bool isMetalPlate = isFlatPlate && uPlateMedium < 0.5;
-    float deadBand = isMetalPlate ? 0.007 : 0.024;
+    float deadBand = isMetalPlate ? 0.005 : (isFlatPlate ? 0.056 : 0.024);
     float nodeErr = sign(w0) * max(0.0, absW - deadBand);
     float clampedW = clamp(nodeErr, -1.6, 1.6);
     float energyDrive = clamp(uSubEnergy * 2.2 + uMidEnergy * 2.0 + uBeatPulse * 1.6, 0.0, 4.5);
     float driveScale = isMetalPlate
-      ? mix(7.6, 12.2 + energyDrive, uAudioActive)
+      ? mix(9.2, 13.4 + energyDrive, uAudioActive)
+      : isFlatPlate
+      ? mix(1.8, 4.4 + energyDrive, uAudioActive)
       : mix(2.8, 9.8 + energyDrive, uAudioActive);
     vec3 fNodal = -clampedW * stepDir * driveScale;
 
@@ -91,8 +94,9 @@ const VEL_FRAG = /* glsl */ `
     vec3 rnd = hash33(p * 17.3 + vec3(vUv * 39.1, fract(uTime) * 19.7)) * 2.0 - 1.0;
     if (isFlatPlate) rnd.y = 0.0;
 
-    float offRes = (isFlatPlate && uPlateWaveActive < 0.5) ? (1.0 - uChladniResonance) * 0.72 : 0.0;
-    float kineticAmp = uAudioActive * (0.08 + offRes + uBeatPulse * 3.1 + uHighEnergy * 1.9 + uMidEnergy * 1.1 + uSubEnergy * 0.95);
+    float offRes = (isMetalPlate && uPlateWaveActive < 0.5) ? (1.0 - uChladniResonance) * 0.62 : 0.0;
+    float baseKin = (isFlatPlate && !isMetalPlate) ? 0.56 : 0.08;
+    float kineticAmp = uAudioActive * (baseKin + offRes + uBeatPulse * 3.1 + uHighEnergy * 1.9 + uMidEnergy * 1.1 + uSubEnergy * 0.95);
     float radialRipple = 0.0;
     vec2 radialDir = vec2(0.0);
     if (isFlatPlate) {
@@ -104,10 +108,16 @@ const VEL_FRAG = /* glsl */ `
       float rimWave = smoothstep(0.52, 0.95, rr) * (0.35 + uSubEnergy * 0.95 + uBeatPulse * 1.25);
       radialRipple = (travelFront + rimWave * 0.45) * (uBeatPulse * 1.35 + uSubEnergy * 0.95 + uMidEnergy * 0.55) * uAudioActive;
     }
-    vec3 fScatter = rnd * kineticAmp * (isFlatPlate ? (0.025 + antinode * (isMetalPlate ? 0.30 : 0.48) + offRes * 0.24) : (0.04 + antinode * 0.34));
+    vec3 fScatter = rnd * kineticAmp * (isFlatPlate ? (isMetalPlate ? (0.02 + antinode * 0.30 + offRes * 0.22) : (0.16 + antinode * 0.56)) : (0.04 + antinode * 0.34));
     if (isFlatPlate) {
       float rippleGain = isMetalPlate ? 0.16 : 0.35;
       fScatter.xz += radialDir * radialRipple * (rippleGain + antinode * (isMetalPlate ? 0.35 : 0.85));
+      if (!isMetalPlate && uAudioActive > 0.01) {
+        // Gentle Faraday capillary streaming circulation keeps liquid grains dispersed along wave troughs during sweeps
+        vec2 tangDir = vec2(-radialDir.y, radialDir.x);
+        float rrS = length(p.xz);
+        fScatter.xz += tangDir * (0.16 * uAudioActive * sin(rrS * 9.0 - uTime * 2.1));
+      }
     }
 
     // Time-independent exponential damping so 120Hz/144Hz/240Hz GPUs converge just as fast as 60Hz

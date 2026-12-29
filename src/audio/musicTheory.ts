@@ -58,7 +58,7 @@ export const MYSTERY_PRESETS: MysteryPreset[] = [
     freqHz: 117,
     recommendedShape: 'khafre_malanga',
     description:
-      'Modello 3D del Khafre Project (Corrado Malanga & Filippo Biondi): Piramide di Chefren con gli 8 pozzi verticali a spirale e le camere cubiche sotterranee.',
+      'Modello 3D del Khafre Project (Corrado Malanga & Filippo Biondi): Piramide di Chefren con i 5 pozzi verticali a spirale e le camere cubiche sotterranee.',
   },
   {
     id: 'malanga-spirals',
@@ -577,10 +577,16 @@ export function midiToFreq(midi: number, tuningHz: TuningStandard): number {
   return tuningHz * Math.pow(2, (midi - 69) / 12);
 }
 
-export function formatNoteAndFreq(freqHz: number, tuningHz: TuningStandard): string {
+export function formatNoteAndFreq(
+  freqHz: number,
+  tuningHz: TuningStandard,
+  lang: 'it' | 'en' = 'en'
+): string {
   if (freqHz < 1) {
     const secs = 1 / Math.max(0.01, freqHz);
-    return `Once every ${secs.toFixed(1)} s · ${freqHz.toFixed(2)} Hz`;
+    return lang === 'it'
+      ? `Ogni ${secs.toFixed(1)} s · ${freqHz.toFixed(2)} Hz`
+      : `Once every ${secs.toFixed(1)} s · ${freqHz.toFixed(2)} Hz`;
   }
   const midiFloat = freqToMidi(freqHz, tuningHz);
   const midi = Math.round(midiFloat);
@@ -687,10 +693,10 @@ export function getInstrumentVisualOvertones(
         weights: [1.0, 0.72, 0.38, 0],
       };
     case 'pluck':
-      // Square-wave odd harmonic spectrum (1f, 3f, 5f)
+      // Square odd harmonics + 2f triangle overtone matching getPartialRatios('pluck')
       return {
-        freqs: [baseFreq, baseFreq * 3.0, baseFreq * 5.0, 0],
-        weights: [1.0, 0.46, 0.22, 0],
+        freqs: [baseFreq, baseFreq * 2.0, baseFreq * 3.0, 0],
+        weights: [1.0, 0.55, 0.28, 0],
       };
     case 'pure':
     default:

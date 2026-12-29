@@ -192,44 +192,6 @@ export const GRAINS_COUNT_MAP: Record<GrainsLevel, number> = {
   many: 110000,
 };
 
-export const SHAPE_LABELS: Record<ContainerShape, string> = {
-  sphere: 'Sphere (Orb)',
-  cube: 'Cube',
-  cylinder: 'Cylinder',
-  pyramid: 'Pyramid',
-  torus: 'Torus',
-  chladni_circle: 'Piastra Cimatica (Cerchio)',
-  chladni_square: 'Piastra Cimatica (Quadrata)',
-  cheops: 'Cheope (Khufu, Giza)',
-  khafre_malanga: 'Chefren · Studio di Malanga (SAR)',
-  giza_plateau: 'Piana di Giza (3 Piramidi)',
-  bent_pyramid: 'Piramide Romboidale (Dahshur)',
-  red_pyramid: 'Piramide Rossa (Dahshur)',
-  djoser_saqqara: 'Piramide di Djoser (Saqqara)',
-  gobekli_tepe: 'Göbekli Tepe (Recinto D)',
-  newgrange: 'Newgrange (Tomba a Corridoio)',
-  step_pyramid: 'Kukulcán (Chichén Itzá)',
-  dome_temple: 'Cupola / Pantheon',
-  hypogeum: 'Hypogeum di Malta (Ħal Saflieni)',
-  chavin_huantar: 'Chavín de Huántar (Perù)',
-  epidaurus: 'Teatro di Epidauro (Grecia)',
-  hagia_sophia: 'Santa Sofia / Hagia Sophia',
-  pisa_baptistery: 'Battistero di Pisa',
-  gol_gumbaz: 'Gol Gumbaz (Bijapur, India)',
-  merkaba: 'Merkaba (Stella 3D)',
-  megalith: 'Stonehenge (Cerchio)',
-  custom_glb: 'Modello 3D (.glb)',
-};
-
-export const ANGLE_LABELS: Record<CameraAngle, string> = {
-  symmetrical: 'Symmetrical side',
-  front: 'Front',
-  above: 'Above (Top-Down)',
-  edge: 'Edge',
-  high: 'High up',
-  threeQuarter: 'Three-quarter',
-};
-
 export const DEFAULT_STATE: CymaticsState = {
   language: 'it',
   mode: 'freqs',

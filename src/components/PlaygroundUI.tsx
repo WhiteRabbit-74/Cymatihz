@@ -356,6 +356,20 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
     }
   }, [state.mode, musicSource, musicFeatures.active, showKeyboardDock]);
 
+  useEffect(() => {
+    if (
+      state.mode === 'tools' &&
+      openDrawer !== 'none' &&
+      openDrawer !== 'mode' &&
+      openDrawer !== 'toolsCatalog' &&
+      openDrawer !== 'learn' &&
+      openDrawer !== 'toolInfo' &&
+      openDrawer !== 'update'
+    ) {
+      setOpenDrawer('none');
+    }
+  }, [state.mode, openDrawer]);
+
   const [adminName, setAdminName] = useState('');
   const [adminFreq, setAdminFreq] = useState('117');
   const [adminCat, setAdminCat] = useState<Exclude<MysteryCategory, 'all'>>('monuments');
@@ -414,12 +428,12 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
       const hz = midiToFreq(baseMidi + oct * 12 + step, state.tuningHz);
       out.push({
         keyChar: KEY_BINDINGS[i]?.toUpperCase() ?? '',
-        label: formatNoteAndFreq(hz, state.tuningHz).split(',')[0],
+        label: formatNoteAndFreq(hz, state.tuningHz, lang).split(',')[0],
         freqHz: hz,
       });
     }
     return out;
-  }, [state.scale, state.tuningHz]);
+  }, [state.scale, state.tuningHz, lang]);
 
   useEffect(() => {
     const onEsc = (e: KeyboardEvent) => {
@@ -463,20 +477,21 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
       ? focusedBandIdx !== null
         ? `${bandLabels[focusedBandIdx]} · ${formatNoteAndFreq(
             musicFeatures.bandFreqs[focusedBandIdx],
-            state.tuningHz
+            state.tuningHz,
+            lang
           )}`
-        : `${formatNoteAndFreq(musicFeatures.dominantFreq, state.tuningHz)} · Harm ${Math.round(
+        : `${formatNoteAndFreq(musicFeatures.dominantFreq, state.tuningHz, lang)} · ${t.harmShort} ${Math.round(
             musicFeatures.harmonicFreq
           )} Hz`
-      : formatNoteAndFreq(state.freqHz, state.tuningHz);
+      : formatNoteAndFreq(state.freqHz, state.tuningHz, lang);
   const activeNotePart =
     focusedBandIdx !== null
-      ? formatNoteAndFreq(musicFeatures.bandFreqs[focusedBandIdx], state.tuningHz)
-      : formatNoteAndFreq(musicFeatures.dominantFreq, state.tuningHz);
+      ? formatNoteAndFreq(musicFeatures.bandFreqs[focusedBandIdx], state.tuningHz, lang)
+      : formatNoteAndFreq(musicFeatures.dominantFreq, state.tuningHz, lang);
   const activeHarmPart =
     focusedBandIdx !== null
       ? bandLabels[focusedBandIdx]
-      : `Harm ${Math.round(musicFeatures.harmonicFreq)} Hz`;
+      : `${t.harmShort} ${Math.round(musicFeatures.harmonicFreq)} Hz`;
   const isMusicPlayingNow =
     musicFeatures.active ||
     musicSource === 'demo' ||
@@ -547,6 +562,29 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
     setState((prev) => ({ ...prev, angle: next }));
   };
 
+  const applyMysterySync = (prev: CymaticsState, m: MysteryPreset): CymaticsState => {
+    const isTargetPlate =
+      m.recommendedShape === 'chladni_circle' || m.recommendedShape === 'chladni_square';
+    return {
+      ...prev,
+      mode: 'mysteries',
+      mysteryId: m.id,
+      freqHz: m.freqHz,
+      shape: m.recommendedShape,
+      chord: 'Single',
+      chordLayout: 'layers',
+      angle:
+        isTargetPlate && m.recommendedShape === 'chladni_circle' && prev.plateMedium === 'water3d'
+          ? 'high'
+          : isTargetPlate
+          ? 'above'
+          : prev.angle === 'above' || prev.angle === 'high'
+          ? 'symmetrical'
+          : prev.angle,
+      orbit: isTargetPlate ? 'still' : prev.orbit,
+    };
+  };
+
   const selectShape = (sh: ContainerShape) => {
     const wasPlate = state.shape === 'chladni_circle' || state.shape === 'chladni_square';
     const isPlate = sh === 'chladni_circle' || sh === 'chladni_square';
@@ -562,8 +600,11 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
       shape: sh,
       ...(leavingMysteryShape ? { mode: hasActiveMusic ? 'music' : 'freqs' } : {}),
       ...(isPlate
-        ? { angle: 'above', orbit: 'still' }
-        : wasPlate && p.angle === 'above' && p.orbit === 'still'
+        ? {
+            angle: sh === 'chladni_circle' && p.plateMedium === 'water3d' ? 'high' : 'above',
+            orbit: 'still',
+          }
+        : wasPlate && (p.angle === 'above' || p.angle === 'high') && p.orbit === 'still'
         ? last3dViewRef.current
         : {}),
     }));
@@ -630,7 +671,7 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
                 `${t.bandHigh} · ${Math.round(musicFeatures.bandFreqs[3])} Hz`,
               ]
             : [0, 1, 2, 3].map((i) =>
-                formatNoteAndFreq(chordFreqs[i % chordFreqs.length], state.tuningHz)
+                formatNoteAndFreq(chordFreqs[i % chordFreqs.length], state.tuningHz, lang)
               )
           ).map((label, idx) => (
             <div
@@ -805,6 +846,9 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
           zIndex: 30,
           display: 'flex',
           alignItems: 'center',
+          justifyContent: 'flex-end',
+          flexWrap: 'wrap',
+          maxWidth: 'min(540px, calc(100vw - 48px))',
           gap: 8,
         }}
       >
@@ -948,7 +992,7 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
           </button>
         )}
 
-        {state.mode !== 'tools' && (
+        {(state.mode !== 'tools' || isRecording) && (
           <button
             onClick={onToggleRecord}
             className="pill-btn"
@@ -1128,7 +1172,7 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
                   {showAllSources
                     ? t.sourcesSubtitle
                     : state.mode === 'chakras'
-                    ? '7 Chakra Solfeggio'
+                    ? t.modeChakrasFull
                     : activeMysteryCopy.name}
                 </div>
               </div>
@@ -1679,7 +1723,7 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
                 />
               </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 8 }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 8 }}>
                 <select
                   value={adminCat}
                   onChange={(e) => setAdminCat(e.target.value as Exclude<MysteryCategory, 'all'>)}
@@ -1805,13 +1849,7 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
                     >
                       <button
                         onClick={() => {
-                          setState((p) => ({
-                            ...p,
-                            mode: 'mysteries',
-                            mysteryId: item.id,
-                            freqHz: item.freqHz,
-                            shape: item.recommendedShape,
-                          }));
+                          setState((p) => applyMysterySync(p, item));
                           setOpenDrawer('none');
                         }}
                         style={{
@@ -1955,6 +1993,9 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
               onClick={() => {
                 setCameFromMusic(false);
                 if (m.id === 'chakras') {
+                  if (musicSource !== 'none' || musicFeatures.active) {
+                    onStopMusic();
+                  }
                   setState((prev) => ({
                     ...prev,
                     mode: 'chakras',
@@ -1963,8 +2004,12 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
                     chordLayout: 'layers',
                     colorTheme: 'custom',
                     particleColor: activeChakra.color,
+                    soundOn: false,
                   }));
                   setOpenDrawer('none');
+                } else if (m.id === 'mysteries') {
+                  setState((prev) => applyMysterySync(prev, activeMystery));
+                  setOpenDrawer('options');
                 } else {
                   setState((prev) => ({ ...prev, mode: m.id }));
                   setOpenDrawer(m.id === 'freqs' ? 'none' : 'options');
@@ -2052,6 +2097,9 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
               type="button"
               onClick={() => {
                 setCameFromMusic(false);
+                if (musicSource !== 'none' || musicFeatures.active) {
+                  onStopMusic();
+                }
                 setState((prev) => ({
                   ...prev,
                   mode: 'tools',
@@ -2206,103 +2254,109 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
                 <div style={{ fontSize: 10, color: 'rgba(255,255,255,0.48)', letterSpacing: '0.07em' }}>
                   {t.musicStepView}
                 </div>
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                  <button
-                    className={`option-chip ${
-                      state.chordLayout === 'layers' &&
-                      state.shape !== 'chladni_circle' &&
-                      state.shape !== 'chladni_square'
-                        ? 'active'
-                        : ''
-                    }`}
-                    onClick={() =>
-                      setState((p) => ({
-                        ...p,
-                        chordLayout: 'layers',
-                        shape:
-                          p.shape === 'chladni_circle' || p.shape === 'chladni_square'
-                            ? 'sphere'
-                            : p.shape,
-                        angle:
-                          p.shape === 'chladni_circle' || p.shape === 'chladni_square'
-                            ? 'symmetrical'
-                            : p.angle,
-                        orbit:
-                          p.shape === 'chladni_circle' || p.shape === 'chladni_square'
-                            ? last3dViewRef.current.orbit
-                            : p.orbit,
-                      }))
-                    }
-                  >
-                    {t.oneOrbUnified}
-                  </button>
-                  <button
-                    className={`option-chip ${state.chordLayout === 'grid' ? 'active' : ''}`}
-                    onClick={() =>
-                      setState((p) => {
-                        const wasPlate =
-                          p.shape === 'chladni_circle' || p.shape === 'chladni_square';
-                        return {
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 6 }}>
+                    <button
+                      className={`option-chip ${
+                        state.chordLayout === 'layers' &&
+                        state.shape !== 'chladni_circle' &&
+                        state.shape !== 'chladni_square'
+                          ? 'active'
+                          : ''
+                      }`}
+                      onClick={() =>
+                        setState((p) => ({
                           ...p,
-                          chordLayout: 'grid',
-                          shape: wasPlate ? 'sphere' : p.shape,
-                          angle: wasPlate ? 'symmetrical' : p.angle,
-                          orbit: wasPlate ? last3dViewRef.current.orbit : p.orbit,
-                        };
-                      })
-                    }
-                  >
-                    {t.fourOrbsSplit}
-                  </button>
-                  <button
-                    className={`option-chip ${
-                      state.chordLayout === 'layers' && state.shape === 'chladni_circle'
-                        ? 'active'
-                        : ''
-                    }`}
-                    onClick={() =>
-                      setState((p) => ({
-                        ...p,
-                        chordLayout: 'layers',
-                        shape: 'chladni_circle',
-                        angle: 'above',
-                        orbit: 'still',
-                      }))
-                    }
-                    style={{ display: 'flex', alignItems: 'center', gap: 5 }}
-                  >
-                    <Disc size={12} /> {t.topPlateBtn}
-                  </button>
-                  <button
-                    className={`option-chip ${
-                      state.chordLayout === 'layers' && state.shape === 'chladni_square'
-                        ? 'active'
-                        : ''
-                    }`}
-                    onClick={() =>
-                      setState((p) => ({
-                        ...p,
-                        chordLayout: 'layers',
-                        shape: 'chladni_square',
-                        angle: 'above',
-                        orbit: 'still',
-                      }))
-                    }
-                    style={{ display: 'flex', alignItems: 'center', gap: 5 }}
-                  >
-                    <Square size={12} /> {t.topSquarePlateBtn}
-                  </button>
-                  <button
-                    className="option-chip"
-                    onClick={() => {
-                      setCameFromMusic(true);
-                      setState((p) => ({ ...p, mode: 'mysteries', chordLayout: 'layers' }));
-                      setOpenDrawer('options');
-                    }}
-                    style={{ display: 'flex', alignItems: 'center', gap: 5 }}
-                  >
-                    <Pyramid size={12} /> {t.browseMonumentsBtn}
-                  </button>
+                          chordLayout: 'layers',
+                          shape:
+                            p.shape === 'chladni_circle' || p.shape === 'chladni_square'
+                              ? 'sphere'
+                              : p.shape,
+                          angle:
+                            p.shape === 'chladni_circle' || p.shape === 'chladni_square'
+                              ? 'symmetrical'
+                              : p.angle,
+                          orbit:
+                            p.shape === 'chladni_circle' || p.shape === 'chladni_square'
+                              ? last3dViewRef.current.orbit
+                              : p.orbit,
+                        }))
+                      }
+                      style={{ width: '100%', textAlign: 'center', justifyContent: 'center' }}
+                    >
+                      {t.oneOrbUnified}
+                    </button>
+                    <button
+                      className={`option-chip ${state.chordLayout === 'grid' ? 'active' : ''}`}
+                      onClick={() =>
+                        setState((p) => {
+                          const wasPlate =
+                            p.shape === 'chladni_circle' || p.shape === 'chladni_square';
+                          return {
+                            ...p,
+                            chordLayout: 'grid',
+                            shape: wasPlate ? 'sphere' : p.shape,
+                            angle: wasPlate ? 'symmetrical' : p.angle,
+                            orbit: wasPlate ? last3dViewRef.current.orbit : p.orbit,
+                          };
+                        })
+                      }
+                      style={{ width: '100%', textAlign: 'center', justifyContent: 'center' }}
+                    >
+                      {t.fourOrbsSplit}
+                    </button>
+                  </div>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 6 }}>
+                    <button
+                      className={`option-chip ${
+                        state.chordLayout === 'layers' && state.shape === 'chladni_circle'
+                          ? 'active'
+                          : ''
+                      }`}
+                      onClick={() =>
+                        setState((p) => ({
+                          ...p,
+                          chordLayout: 'layers',
+                          shape: 'chladni_circle',
+                          angle: p.plateMedium === 'water3d' ? 'high' : 'above',
+                          orbit: 'still',
+                        }))
+                      }
+                      style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 5, width: '100%' }}
+                    >
+                      <Disc size={12} /> {t.topPlateBtn}
+                    </button>
+                    <button
+                      className={`option-chip ${
+                        state.chordLayout === 'layers' && state.shape === 'chladni_square'
+                          ? 'active'
+                          : ''
+                      }`}
+                      onClick={() =>
+                        setState((p) => ({
+                          ...p,
+                          chordLayout: 'layers',
+                          shape: 'chladni_square',
+                          angle: 'above',
+                          orbit: 'still',
+                        }))
+                      }
+                      style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 5, width: '100%' }}
+                    >
+                      <Square size={12} /> {t.topSquarePlateBtn}
+                    </button>
+                    <button
+                      className="option-chip"
+                      onClick={() => {
+                        setCameFromMusic(true);
+                        setState((p) => applyMysterySync(p, activeMystery));
+                        setOpenDrawer('options');
+                      }}
+                      style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 5, width: '100%' }}
+                    >
+                      <Pyramid size={12} /> {t.browseMonumentsBtn}
+                    </button>
+                  </div>
                 </div>
               </div>
 
@@ -2457,39 +2511,11 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
                             key={m.id}
                             role="button"
                             tabIndex={0}
-                            onClick={() =>
-                              setState((prev) => {
-                                const isTargetPlate =
-                                  m.recommendedShape === 'chladni_circle' ||
-                                  m.recommendedShape === 'chladni_square';
-                                return {
-                                  ...prev,
-                                  mysteryId: m.id,
-                                  freqHz: m.freqHz,
-                                  shape: m.recommendedShape,
-                                  chord: 'Single',
-                                  chordLayout: 'layers',
-                                  angle: isTargetPlate
-                                    ? 'above'
-                                    : prev.angle === 'above'
-                                    ? 'symmetrical'
-                                    : prev.angle,
-                                  orbit: isTargetPlate
-                                    ? 'still'
-                                    : prev.orbit,
-                                };
-                              })
-                            }
+                            onClick={() => setState((prev) => applyMysterySync(prev, m))}
                             onKeyDown={(e) => {
                               if (e.key === 'Enter' || e.key === ' ') {
                                 e.preventDefault();
-                                setState((prev) => ({
-                                  ...prev,
-                                  mysteryId: m.id,
-                                  freqHz: m.freqHz,
-                                  shape: m.recommendedShape,
-                                  chord: 'Single',
-                                }));
+                                setState((prev) => applyMysterySync(prev, m));
                               }
                             }}
                             style={{
@@ -2671,6 +2697,7 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
                 label={t.scale}
                 options={Object.keys(SCALES) as ScaleName[]}
                 value={state.scale}
+                columns={2}
                 formatOption={(v) => t.scaleLabels[v] ?? v}
                 onChange={(scale) => setState((p) => ({ ...p, scale }))}
               />
@@ -2678,6 +2705,7 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
                 label={t.chord}
                 options={Object.keys(CHORD_INTERVALS) as ChordName[]}
                 value={state.chord}
+                columns={4}
                 formatOption={(v) => t.chordLabels[v] ?? v}
                 onChange={(chord) => setState((p) => ({ ...p, chord }))}
               />
@@ -2687,6 +2715,7 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
                     label={t.instrument}
                     options={ALL_INSTRUMENTS}
                     value={state.instrument}
+                    columns={3}
                     formatOption={(v) => t.instrumentLabels[v] ?? v}
                     onChange={(instrument) => setState((p) => ({ ...p, instrument }))}
                   />
@@ -2694,6 +2723,7 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
                     label={t.detune}
                     options={ALL_DETUNES.map((d) => (d === 0 ? 'Off' : `${d} Hz`))}
                     value={state.detuneHz === 0 ? 'Off' : `${state.detuneHz} Hz`}
+                    columns={3}
                     formatOption={(v) => (v === 'Off' ? t.detuneOff : v)}
                     onChange={(v) =>
                       setState((p) => ({
@@ -2855,7 +2885,7 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
                 if (state.mode === 'music' || musicSource !== 'none' || musicFeatures.active) {
                   setCameFromMusic(true);
                 }
-                setState((p) => ({ ...p, mode: 'mysteries' }));
+                setState((p) => applyMysterySync(p, activeMystery));
                 setOpenDrawer('options');
               }}
               style={{ textAlign: 'left', display: 'flex', alignItems: 'center', gap: 6 }}
@@ -2902,7 +2932,17 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 6, flex: 1 }}>
               {(
                 [
-                  { id: 'auto', label: t.qualityAuto, tip: `Auto (${effectiveQuality})` },
+                  {
+                    id: 'auto',
+                    label: t.qualityAuto,
+                    tip: `${t.qualityAuto} (${
+                      effectiveQuality === 'low'
+                        ? t.qualityLowShort
+                        : effectiveQuality === 'medium'
+                        ? t.qualityMedShort
+                        : t.qualityHighShort
+                    })`,
+                  },
                   { id: 'low', label: t.qualityLowShort, tip: t.qualityLow },
                   { id: 'medium', label: t.qualityMedShort, tip: t.qualityMedium },
                   { id: 'high', label: t.qualityHighShort, tip: t.qualityHigh },
@@ -2973,6 +3013,8 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
           zIndex: 30,
           display: 'flex',
           alignItems: 'center',
+          flexWrap: 'wrap',
+          maxWidth: state.mode === 'tools' ? 'calc(100vw - 48px)' : 'calc(100vw - 196px)',
           gap: 10,
         }}
       >
@@ -3163,6 +3205,9 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
           zIndex: 30,
           display: 'flex',
           alignItems: 'center',
+          justifyContent: 'flex-end',
+          flexWrap: 'wrap',
+          maxWidth: 'calc(100vw - 48px)',
           gap: 8,
         }}
       >
@@ -3437,7 +3482,7 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
               title={loadedTrackName ?? ''}
             >
               {musicSource === 'file'
-                ? loadedTrackName ?? 'Audio File'
+                ? loadedTrackName ?? t.audioFileLabel
                 : musicSource === 'demo'
                 ? t.demoTrackName
                 : t.micTrackName}
@@ -3449,7 +3494,7 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
                   className="option-chip"
                   onClick={onTogglePlayPauseTrack}
                   style={{ padding: '4px 8px', display: 'flex', alignItems: 'center' }}
-                  title={isTrackPlaying ? 'Pause' : 'Play'}
+                  title={isTrackPlaying ? t.pauseBtn : t.playBtn}
                 >
                   {isTrackPlaying ? <Pause size={12} /> : <Play size={12} />}
                 </button>

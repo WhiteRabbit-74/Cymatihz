@@ -33,12 +33,14 @@ export class CymaticsAudioEngine {
   private lastInstrument: InstrumentType = 'pure';
 
   private chakraMasterGain: GainNode | null = null;
+  private chakraPadFilter: BiquadFilterNode | null = null;
   private chakraPadOscs: OscillatorNode[] = [];
   private chakraOmGain: GainNode | null = null;
   private chakraOmOscs: OscillatorNode[] = [];
   private chakraAmbGain: GainNode | null = null;
   private chakraAmbNodes: AudioNode[] = [];
   private chakraAmbStops: Array<() => void> = [];
+  private chakraSpaceOscs: Array<{ osc: OscillatorNode; mul: number }> = [];
   private chakraAmbTimer: number | null = null;
   private chakraCurrentAmb: ChakraAmbience | null = null;
   private chakraCurrentFreq = 0;
@@ -62,7 +64,7 @@ export class CymaticsAudioEngine {
   private freqBins: Uint8Array<ArrayBuffer> = new Uint8Array(new ArrayBuffer(4096));
   private prevFreqBins: Float32Array<ArrayBuffer> = new Float32Array(new ArrayBuffer(4096 * 4));
   private timeBins: Float32Array<ArrayBuffer> = new Float32Array(new ArrayBuffer(8192 * 4));
-  private yinBuffer: Float32Array = new Float32Array(1200);
+  private yinBuffer: Float32Array = new Float32Array(2200);
 
   private smoothSubFreq = 62;
   private smoothDomFreq = 160;
@@ -91,6 +93,7 @@ export class CymaticsAudioEngine {
     this.agcHighPeak = 0.22;
     this.avgSub = 0.05;
     this.beatPulse = 0;
+    this.prevFreqBins.fill(0);
   }
 
   public ensureContext(): AudioContext {
@@ -134,8 +137,9 @@ export class CymaticsAudioEngine {
     reverbSend.connect(reverbNode);
     reverbNode.connect(masterGain);
 
+    // Sidechain analyser tap so live microphone feeds DSP only without acoustic speaker feedback
     musicOutGain.connect(analyser);
-    analyser.connect(masterGain);
+    musicOutGain.connect(masterGain);
 
     masterGain.connect(compressor);
     compressor.connect(ctx.destination);
@@ -428,19 +432,19 @@ export class CymaticsAudioEngine {
       case 'tanpura':
         return { cutoff: Math.min(2200, Math.max(420, freq * 4.5)), q: 1.6 };
       case 'bowl':
-        return { cutoff: Math.min(5500, freq * 7.0), q: 1.1 };
+        return { cutoff: Math.min(5500, Math.max(380, freq * 7.0)), q: 1.1 };
       case 'bansuri':
-        return { cutoff: Math.min(2600, freq * 3.8), q: 0.9 };
+        return { cutoff: Math.min(2600, Math.max(360, freq * 3.8)), q: 0.9 };
       case 'piano':
-        return { cutoff: Math.min(3400, freq * 4.8), q: 1.2 };
+        return { cutoff: Math.min(3400, Math.max(380, freq * 4.8)), q: 1.2 };
       case 'handpan':
-        return { cutoff: Math.min(3800, freq * 5.2), q: 1.3 };
+        return { cutoff: Math.min(3800, Math.max(380, freq * 5.2)), q: 1.3 };
       case 'koto':
-        return { cutoff: Math.min(3800, freq * 4.8), q: 2.2 };
+        return { cutoff: Math.min(3800, Math.max(380, freq * 4.8)), q: 2.2 };
       case 'synth':
-        return { cutoff: Math.min(2200, freq * 3.4), q: 2.0 };
+        return { cutoff: Math.min(2200, Math.max(360, freq * 3.4)), q: 2.0 };
       case 'pluck':
-        return { cutoff: Math.min(1800, freq * 2.8), q: 2.6 };
+        return { cutoff: Math.min(1800, Math.max(360, freq * 2.8)), q: 2.6 };
       default:
         return { cutoff: 12000, q: 0.7 };
     }
@@ -459,8 +463,14 @@ export class CymaticsAudioEngine {
         clearInterval(this.pulseInterval);
         this.pulseInterval = null;
       }
-      if (this.synthGain && this.ctx) {
-        this.synthGain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.06);
+      if (this.ctx) {
+        const now = this.ctx.currentTime;
+        if (this.synthGain) {
+          this.synthGain.gain.setTargetAtTime(0, now, 0.06);
+        }
+        for (const v of this.activeVoices) {
+          v.panner?.pan.setTargetAtTime(0, now, 0.05);
+        }
       }
       return;
     }
@@ -533,7 +543,9 @@ export class CymaticsAudioEngine {
           lfoGain.gain.value = params.instrument === 'bansuri' ? 3.2 : 120;
           lfo.connect(lfoGain);
           if (params.instrument === 'bansuri') {
-            lfoGain.connect(oscs[0].frequency);
+            for (const o of oscs) {
+              lfoGain.connect(o.frequency);
+            }
           } else {
             lfoGain.connect(filter.frequency);
           }
@@ -921,23 +933,23 @@ export class CymaticsAudioEngine {
    * Time-domain YIN fundamental frequency tracker (50-950 Hz) to eliminate harmonic bin jumping on melodic audio.
    */
   private detectPitchYin(sampleRate: number): { freqHz: number; confidence: number } {
-    if (!this.analyser || this.timeBins.length < 2048) {
+    if (!this.analyser || this.timeBins.length < 4096) {
       return { freqHz: 0, confidence: 0 };
     }
     this.analyser.getFloatTimeDomainData(this.timeBins);
-    const start = this.timeBins.length - 2048;
     const tauMin = Math.max(8, Math.floor(sampleRate / 950));
-    const tauMax = Math.min(1150, Math.ceil(sampleRate / 48));
-    const windowSize = 512;
+    const tauMax = Math.min(this.yinBuffer.length - 2, Math.ceil(sampleRate / 48));
+    const windowSize = 1024;
+    const start = Math.max(0, this.timeBins.length - (windowSize + tauMax));
 
     let rmsSq = 0;
     let dcMean = 0;
-    for (let i = 0; i < windowSize + tauMax; i++) {
+    const totalN = windowSize + tauMax;
+    for (let i = 0; i < totalN; i++) {
       const s = this.timeBins[start + i];
       dcMean += s;
       rmsSq += s * s;
     }
-    const totalN = windowSize + tauMax;
     dcMean /= totalN;
     const rms = Math.sqrt(Math.max(0, rmsSq / totalN - dcMean * dcMean));
     if (rms < 0.012) {
@@ -948,6 +960,7 @@ export class CymaticsAudioEngine {
     yin[0] = 1;
     let runningSum = 0;
     let minTau = -1;
+    let belowThresh = false;
     let globalMinVal = 10;
     let globalMinTau = tauMin;
 
@@ -968,9 +981,13 @@ export class CymaticsAudioEngine {
           globalMinVal = cmnd;
           globalMinTau = tau;
         }
-        if (minTau < 0 && cmnd < 0.16) {
-          // Walk down into exact local valley
-          if (tau > tauMin && cmnd > yin[tau - 1]) {
+        if (minTau < 0) {
+          if (cmnd < 0.16) {
+            belowThresh = true;
+          } else if (belowThresh) {
+            minTau = tau - 1;
+          }
+          if (belowThresh && tau > tauMin && cmnd > yin[tau - 1]) {
             minTau = tau - 1;
           }
         }
@@ -1318,8 +1335,9 @@ export class CymaticsAudioEngine {
       // Soft warm Chakra harmonic pad (fundamental + gentle sub-octave/octave + +-1.1Hz spatial warmth)
       const padFilter = ctx.createBiquadFilter();
       padFilter.type = 'lowpass';
-      padFilter.frequency.value = Math.min(1500, safeHz * 2.4);
+      padFilter.frequency.value = Math.min(2200, Math.max(520, safeHz * 2.4));
       padFilter.Q.value = 0.65;
+      this.chakraPadFilter = padFilter;
       const padGain = ctx.createGain();
       padGain.gain.value = 0.24;
       padFilter.connect(padGain);
@@ -1395,6 +1413,16 @@ export class CymaticsAudioEngine {
       for (let i = 0; i < 5; i++) {
         this.chakraPadOscs[i].frequency.setTargetAtTime(safeHz * mulDet[i][0] + mulDet[i][1], now, 0.18);
       }
+      if (this.chakraPadFilter) {
+        this.chakraPadFilter.frequency.setTargetAtTime(
+          Math.min(2200, Math.max(520, safeHz * 2.4)),
+          now,
+          0.18
+        );
+      }
+      for (const sOsc of this.chakraSpaceOscs) {
+        sOsc.osc.frequency.setTargetAtTime(safeHz * sOsc.mul, now, 0.18);
+      }
       this.chakraCurrentFreq = safeHz;
     }
 
@@ -1412,6 +1440,7 @@ export class CymaticsAudioEngine {
         }
       }
       this.chakraAmbStops = [];
+      this.chakraSpaceOscs = [];
       this.chakraCurrentAmb = params.ambience;
 
       const ambGain = this.chakraAmbGain;
@@ -1512,7 +1541,8 @@ export class CymaticsAudioEngine {
           this.chakraAmbTimer = window.setInterval(() => {
             if (!this.ctx || !this.chakraAmbGain) return;
             const tNow = this.ctx.currentTime;
-            const note = safeHz * [1, 1.25, 1.5, 2][Math.floor(Math.random() * 4)];
+            const base = this.chakraCurrentFreq || safeHz;
+            const note = base * [1, 1.25, 1.5, 2][Math.floor(Math.random() * 4)];
             const o = this.ctx.createOscillator();
             const og = this.ctx.createGain();
             o.type = 'sine';
@@ -1529,6 +1559,7 @@ export class CymaticsAudioEngine {
           const hitBowl = () => {
             if (!this.ctx || !this.chakraAmbGain) return;
             const tNow = this.ctx.currentTime;
+            const base = this.chakraCurrentFreq || safeHz;
             for (const [ratio, amp] of [
               [1.0, 0.14],
               [2.0, 0.05],
@@ -1537,7 +1568,7 @@ export class CymaticsAudioEngine {
               const o = this.ctx.createOscillator();
               const og = this.ctx.createGain();
               o.type = 'sine';
-              o.frequency.setValueAtTime(safeHz * 0.5 * ratio, tNow);
+              o.frequency.setValueAtTime(base * 0.5 * ratio, tNow);
               og.gain.setValueAtTime(0.0001, tNow);
               og.gain.linearRampToValueAtTime(amp, tNow + 0.08);
               og.gain.exponentialRampToValueAtTime(0.0001, tNow + 4.4);
@@ -1560,6 +1591,7 @@ export class CymaticsAudioEngine {
             o.connect(g);
             g.connect(ambGain);
             o.start(now);
+            this.chakraSpaceOscs.push({ osc: o, mul });
             this.chakraAmbStops.push(() => {
               o.stop();
               o.disconnect();
@@ -1570,7 +1602,8 @@ export class CymaticsAudioEngine {
           const pluckTanpura = () => {
             if (!this.ctx || !this.chakraAmbGain) return;
             const tNow = this.ctx.currentTime;
-            const freqs = [safeHz * 0.5, safeHz * 0.75, safeHz * 0.5, safeHz * 0.25];
+            const base = this.chakraCurrentFreq || safeHz;
+            const freqs = [base * 0.5, base * 0.75, base * 0.5, base * 0.25];
             freqs.forEach((fVal, idx) => {
               const start = tNow + idx * 0.55;
               const o = this.ctx!.createOscillator();

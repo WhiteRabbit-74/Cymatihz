@@ -556,7 +556,7 @@ export const MYSTERY_SOURCES: Record<string, MysterySourceEntry> = {
   'earth-day': {
     citation: 'Hans Cousto — The Cosmic Octave (Transposizione matematica 24h)',
     url: 'https://scholar.google.com/scholar?q=Hans+Cousto+Earth+rotation+octave+194.18+Hz',
-    titleIt: 'Periodo siderale/solare di rotazione terrestre (24h × 2²⁴)',
+    titleIt: 'Periodo solare di rotazione terrestre (24h × 2²⁴)',
     titleEn: '24-Hour Earth Rotation Period Transposed 24 Octaves',
     findingIt:
       'Calcolo astronomico-matematico: 1 ciclo / 86.400 s moltiplicato per 2²⁴ produce 194.18 Hz. È una trasposizione aritmetica per ottave, non un suono prodotto nello spazio.',

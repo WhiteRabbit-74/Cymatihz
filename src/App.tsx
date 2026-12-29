@@ -89,7 +89,11 @@ export function App() {
     const handleHashChange = () => {
       const parsed = parseHashState();
       if (Object.keys(parsed).length > 0) {
-        setState((prev) => ({ ...prev, ...parsed }));
+        setState((prev) => ({
+          ...DEFAULT_STATE,
+          language: prev.language,
+          ...parsed,
+        }));
       }
     };
     window.addEventListener('hashchange', handleHashChange);
@@ -139,15 +143,27 @@ export function App() {
   const [statusToast, setStatusToast] = useState<string | null>(null);
   const [isSweeping, setIsSweeping] = useState(false);
   const sweepFreqRef = useRef(state.freqHz);
+  const toastTimerRef = useRef<number>(0);
   const [lastImpulseAt, setLastImpulseAt] = useState(0);
   const [effectiveQuality, setEffectiveQuality] = useState<Exclude<QualityPreset, 'auto'>>('medium');
 
   const showToast = useCallback((msg: string) => {
     setStatusToast(msg);
-    window.setTimeout(() => {
+    window.clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = window.setTimeout(() => {
       setStatusToast((cur) => (cur === msg ? null : cur));
     }, 2800);
   }, []);
+
+  useEffect(() => () => window.clearTimeout(toastTimerRef.current), []);
+
+  const handleDismissIntro = useCallback(() => setShowIntro(false), []);
+
+  // Reset Sand Table drawing/finish signals whenever entering or leaving a Tool workspace so tools ALWAYS start paused & fresh
+  useEffect(() => {
+    setSandIsDrawing(false);
+    setSandFinishSignal(0);
+  }, [state.mode, state.activeTool]);
 
   useEffect(() => {
     if (!isSweeping) {
@@ -232,6 +248,22 @@ export function App() {
     audioEngine,
   ]);
 
+  const handleStopSweep = useCallback(() => {
+    setIsSweeping(false);
+    const landedHz = sweepFreqRef.current;
+    setState((prev) => (prev.mode === 'freqs' ? { ...prev, freqHz: landedHz } : prev));
+  }, []);
+
+  const handleToggleSweep = useCallback(() => {
+    if (isSweeping) {
+      handleStopSweep();
+    } else {
+      sweepFreqRef.current = 20;
+      setState((p) => ({ ...p, mode: 'freqs', freqHz: 20 }));
+      setIsSweeping(true);
+    }
+  }, [handleStopSweep, isSweeping]);
+
   const handleTriggerKeyNote = useCallback(
     (freqHz: number) => {
       setIsSweeping(false);
@@ -243,6 +275,7 @@ export function App() {
   );
 
   useEffect(() => {
+    if (isSweeping) return;
     const isMusicPlaybackRunning =
       musicSource === 'demo' ||
       musicSource === 'mic' ||
@@ -377,11 +410,27 @@ export function App() {
       setCustomMysteries((prev) => {
         const next = prev.filter((item) => item.id !== id);
         saveCustomMysteries(next);
+        if (state.mysteryId === id) {
+          const fallback = next[0] ?? MYSTERY_PRESETS[0];
+          const fbPlate =
+            fallback.recommendedShape === 'chladni_circle' ||
+            fallback.recommendedShape === 'chladni_square';
+          setState((p) => ({
+            ...p,
+            mysteryId: fallback.id,
+            freqHz: fallback.freqHz,
+            shape: fallback.recommendedShape,
+            chord: 'Single',
+            chordLayout: 'layers',
+            angle: fbPlate ? 'above' : p.angle === 'above' ? 'symmetrical' : p.angle,
+            orbit: fbPlate ? 'still' : p.orbit,
+          }));
+        }
         return next;
       });
       showToast(state.language === 'en' ? 'Preset deleted' : 'Preset eliminato');
     },
-    [showToast, state.language]
+    [showToast, state.language, state.mysteryId]
   );
 
   const handleExportCustomMysteries = useCallback(() => {
@@ -394,15 +443,19 @@ export function App() {
     a.download = `cymatihz-admin-presets-${Date.now()}.json`;
     a.click();
     URL.revokeObjectURL(url);
-    showToast('Libreria Admin esportata (.json)');
-  }, [customMysteries, showToast]);
+    showToast(
+      state.language === 'en'
+        ? 'Admin preset library exported (.json)'
+        : 'Libreria Admin esportata (.json)'
+    );
+  }, [customMysteries, showToast, state.language]);
 
   const handleImportCustomMysteries = useCallback(
     async (file: File) => {
       try {
         const txt = await file.text();
         const parsed = JSON.parse(txt);
-        if (!Array.isArray(parsed)) throw new Error('JSON non valido');
+        if (!Array.isArray(parsed)) throw new Error('Invalid JSON');
         const valid: MysteryPreset[] = parsed
           .filter((p) => p && typeof p.name === 'string' && typeof p.freqHz === 'number')
           .map((p, idx) => ({
@@ -421,12 +474,20 @@ export function App() {
           saveCustomMysteries(next);
           return next;
         });
-        showToast(`Importati ${valid.length} preset`);
+        showToast(
+          state.language === 'en'
+            ? `Imported ${valid.length} presets`
+            : `Importati ${valid.length} preset`
+        );
       } catch {
-        showToast('Impossibile importare il file JSON');
+        showToast(
+          state.language === 'en'
+            ? 'Could not import JSON file'
+            : 'Impossibile importare il file JSON'
+        );
       }
     },
-    [showToast]
+    [showToast, state.language]
   );
 
   const handleUploadAudio = useCallback(
@@ -437,12 +498,18 @@ export function App() {
         setLoadedTrackName(file.name);
         setIsTrackPlaying(true);
         setState((prev) => ({ ...prev, mode: 'music', soundOn: false }));
-        showToast(`In riproduzione: ${file.name}`);
+        showToast(
+          state.language === 'en' ? `Playing: ${file.name}` : `In riproduzione: ${file.name}`
+        );
       } catch (err) {
-        showToast(`Impossibile leggere il file audio: ${String(err)}`);
+        showToast(
+          state.language === 'en'
+            ? `Could not read audio file: ${String(err)}`
+            : `Impossibile leggere il file audio: ${String(err)}`
+        );
       }
     },
-    [audioEngine, showToast]
+    [audioEngine, showToast, state.language]
   );
 
   const handleToggleDemoTrack = useCallback(() => {
@@ -450,22 +517,22 @@ export function App() {
       audioEngine.stopDemo();
       setMusicSource('none');
       setMusicFeatures(INITIAL_MUSIC_FEATURES);
-      showToast('Demo fermata');
+      showToast(state.language === 'en' ? 'Demo stopped' : 'Demo fermata');
     } else {
       audioEngine.startDemoTrack();
       setMusicSource('demo');
       setLoadedTrackName(null);
       setState((prev) => ({ ...prev, mode: 'music', soundOn: false }));
-      showToast('Traccia Demo avviata');
+      showToast(state.language === 'en' ? 'Demo track started' : 'Traccia Demo avviata');
     }
-  }, [audioEngine, showToast]);
+  }, [audioEngine, showToast, state.language]);
 
   const handleToggleMic = useCallback(async () => {
     if (musicSource === 'mic') {
       audioEngine.stopMic();
       setMusicSource('none');
       setMusicFeatures(INITIAL_MUSIC_FEATURES);
-      showToast('Microfono disattivato');
+      showToast(state.language === 'en' ? 'Microphone stopped' : 'Microfono disattivato');
       return;
     }
     try {
@@ -473,11 +540,15 @@ export function App() {
       setMusicSource('mic');
       setLoadedTrackName(null);
       setState((prev) => ({ ...prev, mode: 'music', soundOn: false }));
-      showToast('Microfono attivo');
+      showToast(state.language === 'en' ? 'Microphone active' : 'Microfono attivo');
     } catch {
-      showToast('Permesso microfono negato o non disponibile');
+      showToast(
+        state.language === 'en'
+          ? 'Microphone permission denied or unavailable'
+          : 'Permesso microfono negato o non disponibile'
+      );
     }
-  }, [audioEngine, musicSource, showToast]);
+  }, [audioEngine, musicSource, showToast, state.language]);
 
   const handleStopMusic = useCallback(() => {
     audioEngine.stopAllMusic();
@@ -609,17 +680,29 @@ export function App() {
   const handleUploadGlb = useCallback(
     async (file: File) => {
       try {
-        showToast(`Caricamento e voxelizzazione 3D: ${file.name}…`);
+        showToast(
+          state.language === 'en'
+            ? `Loading & voxelizing 3D mesh: ${file.name}…`
+            : `Caricamento e voxelizzazione 3D: ${file.name}…`
+        );
         const parsed = await parseAndVoxelizeGLB(file);
         setCustomGlbParsed(parsed);
         setLoadedGlbName(file.name);
         setState((p) => ({ ...p, shape: 'custom_glb', showWireframe: true }));
-        showToast(`Modello 3D pronto (FDTD & SDF attivi): ${file.name}`);
+        showToast(
+          state.language === 'en'
+            ? `3D model ready (FDTD & SDF active): ${file.name}`
+            : `Modello 3D pronto (FDTD & SDF attivi): ${file.name}`
+        );
       } catch (err) {
-        showToast(`Errore caricamento .glb: ${String(err)}`);
+        showToast(
+          state.language === 'en'
+            ? `Error loading .glb: ${String(err)}`
+            : `Errore caricamento .glb: ${String(err)}`
+        );
       }
     },
-    [showToast]
+    [showToast, state.language]
   );
 
   const handleUnloadGlb = useCallback(() => {
@@ -675,17 +758,25 @@ export function App() {
         a.download = `cymatihz-orbs-${Date.now()}.webm`;
         a.click();
         URL.revokeObjectURL(url);
-        showToast('Video registrato e scaricato (.webm)');
+        showToast(
+          state.language === 'en'
+            ? 'Video recorded & downloaded (.webm)'
+            : 'Video registrato e scaricato (.webm)'
+        );
       };
 
       recorder.start();
       recorderRef.current = recorder;
       setIsRecording(true);
-      showToast('Registrazione avviata…');
+      showToast(state.language === 'en' ? 'Recording started…' : 'Registrazione avviata…');
     } catch {
-      showToast('Registrazione non supportata in questo browser');
+      showToast(
+        state.language === 'en'
+          ? 'Recording not supported in this browser'
+          : 'Registrazione non supportata in questo browser'
+      );
     }
-  }, [audioEngine, isRecording, showToast]);
+  }, [audioEngine, isRecording, showToast, state.language]);
 
   const handleRandomize = useCallback(() => {
     if (state.mode === 'tools' && state.activeTool === 'sand_table') {
@@ -746,6 +837,26 @@ export function App() {
     const isPlate = chosenShape === 'chladni_circle' || chosenShape === 'chladni_square';
 
     setState((prev) => {
+      if (prev.mode === 'chakras') {
+        const chosenChakra = pick(CHAKRA_PRESETS);
+        return {
+          ...prev,
+          chakraId: chosenChakra.id,
+          freqHz: chosenChakra.freqHz,
+          shape: chosenShape,
+          chord: 'Single',
+          mirror: pick(mirrors),
+          orbit: isPlate ? 'still' : pick(orbits),
+          angle:
+            isPlate && chosenShape === 'chladni_circle' && prev.plateMedium === 'water3d'
+              ? 'high'
+              : isPlate
+              ? 'above'
+              : prev.angle,
+          colorTheme: 'custom',
+          particleColor: chosenChakra.color,
+        };
+      }
       if (prev.mode === 'mysteries' && allMysteries.length > 0) {
         const chosenMystery = pick(allMysteries);
         const mysteryPlate =
@@ -759,7 +870,14 @@ export function App() {
           chord: 'Single',
           mirror: pick(mirrors),
           orbit: mysteryPlate ? 'still' : pick(orbits),
-          angle: mysteryPlate ? 'above' : prev.angle,
+          angle:
+            mysteryPlate &&
+            chosenMystery.recommendedShape === 'chladni_circle' &&
+            prev.plateMedium === 'water3d'
+              ? 'high'
+              : mysteryPlate
+              ? 'above'
+              : prev.angle,
         };
       }
       return {
@@ -769,7 +887,12 @@ export function App() {
         chord: prev.mode === 'music' ? prev.chord : pick(chords),
         mirror: pick(mirrors),
         orbit: isPlate ? 'still' : pick(orbits),
-        angle: isPlate ? 'above' : prev.angle,
+        angle:
+          isPlate && chosenShape === 'chladni_circle' && prev.plateMedium === 'water3d'
+            ? 'high'
+            : isPlate
+            ? 'above'
+            : prev.angle,
         freqHz: randomFreq,
       };
     });
@@ -778,10 +901,20 @@ export function App() {
   const handleShare = useCallback(() => {
     const url = window.location.href;
     navigator.clipboard?.writeText(url).then(
-      () => showToast('Link configurazione copiato negli appunti'),
-      () => showToast('URL aggiornato nella barra indirizzi')
+      () =>
+        showToast(
+          state.language === 'en'
+            ? 'Configuration link copied to clipboard'
+            : 'Link configurazione copiato negli appunti'
+        ),
+      () =>
+        showToast(
+          state.language === 'en'
+            ? 'URL updated in address bar'
+            : 'URL aggiornato nella barra indirizzi'
+        )
     );
-  }, [showToast]);
+  }, [showToast, state.language]);
 
   const handleDrop = useCallback(
     (e: React.DragEvent) => {
@@ -797,10 +930,14 @@ export function App() {
       ) {
         void handleUploadAudio(file);
       } else {
-        showToast('Trascina un file audio (.mp3/.wav) o un modello 3D (.glb)');
+        showToast(
+          state.language === 'en'
+            ? 'Drop an audio file (.mp3/.wav) or a 3D model (.glb)'
+            : 'Trascina un file audio (.mp3/.wav) o un modello 3D (.glb)'
+        );
       }
     },
-    [handleUploadAudio, handleUploadGlb, showToast]
+    [handleUploadAudio, handleUploadGlb, showToast, state.language]
   );
 
   return (
@@ -861,17 +998,8 @@ export function App() {
         isRecording={isRecording}
         statusToast={statusToast}
         isSweeping={isSweeping}
-        onStopSweep={() => setIsSweeping(false)}
-        onToggleSweep={() =>
-          setIsSweeping((v) => {
-            const next = !v;
-            if (next) {
-              sweepFreqRef.current = 20;
-              setState((p) => ({ ...p, mode: 'freqs', freqHz: 20 }));
-            }
-            return next;
-          })
-        }
+        onStopSweep={handleStopSweep}
+        onToggleSweep={handleToggleSweep}
         onTriggerKeyNote={handleTriggerKeyNote}
         onUploadAudio={handleUploadAudio}
         onToggleDemoTrack={handleToggleDemoTrack}
@@ -898,7 +1026,7 @@ export function App() {
         onFinishSand={() => setSandFinishSignal((s) => s + 1)}
         sandProgressPct={sandProgressPct}
       />
-      {showIntro && <IntroParticles onDismiss={() => setShowIntro(false)} />}
+      {showIntro && <IntroParticles onDismiss={handleDismissIntro} />}
     </div>
   );
 }

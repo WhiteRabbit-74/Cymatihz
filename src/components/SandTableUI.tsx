@@ -40,7 +40,14 @@ export const SandTableUI: React.FC<SandTableUIProps> = ({
   setMobilePanelOpen,
 }) => {
   const t = UI_STRINGS[lang];
-  const isNarrow = typeof window !== 'undefined' && window.innerWidth < 980;
+  const [isNarrow, setIsNarrow] = React.useState(
+    () => typeof window !== 'undefined' && window.innerWidth < 980
+  );
+  React.useEffect(() => {
+    const onResize = () => setIsNarrow(window.innerWidth < 980);
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
   const activeRatio =
     SAND_RATIO_PRESETS.find((r) => r.id === config.ratioId) ?? SAND_RATIO_PRESETS[0];
   const speedMult = Math.pow(2, Math.round(config.speedExp));
@@ -135,11 +142,11 @@ export const SandTableUI: React.FC<SandTableUIProps> = ({
           className="glass-panel"
           style={{
             position: 'fixed',
-            top: 72,
+            top: 68,
             right: 24,
             zIndex: 35,
             width: isNarrow ? 'min(340px, calc(100vw - 48px))' : 292,
-            maxHeight: isNarrow ? 'calc(100vh - 180px)' : 'calc(100vh - 96px)',
+            maxHeight: isNarrow ? 'calc(100vh - 208px)' : 'calc(100vh - 96px)',
             overflowY: 'auto',
             padding: 14,
             display: 'flex',
@@ -451,7 +458,7 @@ export const SandTableUI: React.FC<SandTableUIProps> = ({
                       }}
                     />
                     <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                      {th.label}
+                      {lang === 'it' ? th.labelIt : th.label}
                     </span>
                   </button>
                 );

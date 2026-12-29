@@ -34,19 +34,24 @@ export const SAND_RATIO_PRESETS: SandRatioPreset[] = [
   { id: '355_113', label: '355 : 113', ratio: 355 / 113, closes: true },
 ];
 
-export const SAND_RIM_THEMES: Array<{ id: SandThemeId; label: string; preview: string }> = [
-  { id: 'cyan', label: 'Cyan', preview: '#22d3ee' },
-  { id: 'rainbow', label: 'Rainbow', preview: 'linear-gradient(90deg,#f43f5e,#f59e0b,#10b981,#3b82f6)' },
-  { id: 'fire', label: 'Fire', preview: 'linear-gradient(90deg,#ea580c,#fbbf24)' },
-  { id: 'earth', label: 'Earth', preview: 'linear-gradient(90deg,#a16207,#65a30d)' },
-  { id: 'white', label: 'White', preview: '#f8fafc' },
-  { id: 'gold', label: 'Gold', preview: 'linear-gradient(90deg,#ca8a04,#fde047)' },
-  { id: 'rho_fade', label: 'Rho Fade', preview: 'linear-gradient(90deg,#8b5cf6,#ec4899)' },
-  { id: 'spread', label: 'Spread', preview: 'linear-gradient(90deg,#06b6d4,#a855f7)' },
-  { id: 'split', label: 'Split', preview: 'linear-gradient(90deg,#3b82f6 50%,#f97316 50%)' },
-  { id: 'fan', label: 'Fan', preview: 'linear-gradient(90deg,#14b8a6,#f43f5e)' },
-  { id: 'ripples', label: 'Ripples', preview: 'linear-gradient(90deg,#38bdf8,#818cf8)' },
-  { id: 'comet', label: 'Comet', preview: 'linear-gradient(90deg,#1e3a8a,#bae6fd)' },
+export const SAND_RIM_THEMES: Array<{
+  id: SandThemeId;
+  label: string;
+  labelIt: string;
+  preview: string;
+}> = [
+  { id: 'cyan', label: 'Cyan', labelIt: 'Ciano', preview: '#22d3ee' },
+  { id: 'rainbow', label: 'Rainbow', labelIt: 'Arcobaleno', preview: 'linear-gradient(90deg,#f43f5e,#f59e0b,#10b981,#3b82f6)' },
+  { id: 'fire', label: 'Fire', labelIt: 'Fuoco', preview: 'linear-gradient(90deg,#ea580c,#fbbf24)' },
+  { id: 'earth', label: 'Earth', labelIt: 'Terra', preview: 'linear-gradient(90deg,#a16207,#65a30d)' },
+  { id: 'white', label: 'White', labelIt: 'Bianco', preview: '#f8fafc' },
+  { id: 'gold', label: 'Gold', labelIt: 'Oro', preview: 'linear-gradient(90deg,#ca8a04,#fde047)' },
+  { id: 'rho_fade', label: 'Rho Fade', labelIt: 'Sfumato ρ', preview: 'linear-gradient(90deg,#8b5cf6,#ec4899)' },
+  { id: 'spread', label: 'Spread', labelIt: 'Spettro', preview: 'linear-gradient(90deg,#06b6d4,#a855f7)' },
+  { id: 'split', label: 'Split', labelIt: 'Bicolore', preview: 'linear-gradient(90deg,#3b82f6 50%,#f97316 50%)' },
+  { id: 'fan', label: 'Fan', labelIt: 'Ventaglio', preview: 'linear-gradient(90deg,#14b8a6,#f43f5e)' },
+  { id: 'ripples', label: 'Ripples', labelIt: 'Onde', preview: 'linear-gradient(90deg,#38bdf8,#818cf8)' },
+  { id: 'comet', label: 'Comet', labelIt: 'Cometa', preview: 'linear-gradient(90deg,#1e3a8a,#bae6fd)' },
 ];
 
 export const SAND_COLOR_SWATCHES = [

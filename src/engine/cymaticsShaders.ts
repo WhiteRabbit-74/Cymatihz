@@ -586,17 +586,27 @@ const CYMATICS_MATH_GLSL = /* glsl */ `
       float theta = atan(q.z, q.x);
       if (uPlateMedium > 0.5) {
         float rn = clamp(r / 0.95, 0.0, 1.0);
-        float k0 = 5.4 + clamp(log2(max(f, 20.0) / 20.0), 0.0, 6.0) * 3.8;
-        float petals0 = 4.0 + 2.0 * floor(mod(floor(uChladniModeM.x + uFreqs.x * 0.015), 5.0));
+        float logNorm = clamp(log2(max(f, 20.0) / 20.0) / 6.0, 0.0, 1.0);
+        float k0 = mix(9.2, 26.5, logNorm);
+        float pCont = 2.0 + logNorm * 4.0;
+        float pIdx0 = floor(pCont);
+        float pt = smoothstep(0.15, 0.85, fract(pCont));
+        float petalsA = 4.0 + 2.0 * mod(pIdx0, 4.0);
+        float petalsB = 4.0 + 2.0 * mod(pIdx0 + 1.0, 4.0);
+
         float f1 = uFreqs.y > 20.0 ? uFreqs.y : f * 1.5;
-        float k1 = 5.4 + clamp(log2(max(f1, 20.0) / 20.0), 0.0, 6.0) * 3.4;
-        float petals1 = petals0 + 2.0;
-        float wMain = 0.62 * besselJ(0.0, k0 * rn)
-                    + 0.38 * besselJ(petals0, k0 * rn) * cos(petals0 * theta);
+        float logNorm1 = clamp(log2(max(f1, 20.0) / 20.0) / 6.0, 0.0, 1.0);
+        float k1 = mix(9.6, 27.0, logNorm1);
+
+        float wA = 0.56 * besselJ(0.0, k0 * rn)
+                 + 0.44 * besselJ(petalsA, k0 * rn) * cos(petalsA * theta);
+        float wB = 0.56 * besselJ(0.0, k0 * rn)
+                 + 0.44 * besselJ(petalsB, k0 * rn) * cos(petalsB * theta);
+        float wMain = mix(wA, wB, pt);
         float wHarm = 0.54 * besselJ(0.0, k1 * rn)
-                    + 0.46 * besselJ(petals1, k1 * rn) * cos(petals1 * theta);
-        float rimCouple = 0.12 * cos(11.0 * max(0.0, rn - 0.68)) * (0.25 + uSubEnergy * 0.95);
-        return mix(wMain, wMain * 0.70 + wHarm * 0.30, clamp(uWeights.y, 0.0, 0.65)) + rimCouple;
+                    + 0.46 * besselJ(petalsB, k1 * rn) * cos(petalsB * theta);
+        float rimCouple = 0.14 * cos(12.0 * max(0.0, rn - 0.65)) * (0.28 + uSubEnergy * 0.90);
+        return mix(wMain, wMain * 0.72 + wHarm * 0.28, clamp(uWeights.y, 0.0, 0.65)) + rimCouple;
       }
       float w = 0.0;
       w += uChladniModeWeight.x * sampleCircleModeRadial(r, uChladniModeIdx.x) * cos(uChladniModeM.x * theta);
@@ -607,14 +617,23 @@ const CYMATICS_MATH_GLSL = /* glsl */ `
     }
 #endif
 
-    // CHLADNI SQUARE CYMATICS PLATE (Exact D4 Rayleigh-Ritz Kirchhoff free-edge eigenmodes)
+    // CHLADNI SQUARE CYMATICS PLATE (Exact D4 center-clamped Chladni figures: cos(n*pi*x)cos(m*pi*z) +- cos(m*pi*x)cos(n*pi*z))
 #if !defined(ACTIVE_SHAPE) || ACTIVE_SHAPE == 8
     if (uShapeType == 8) {
-      float w = 0.0;
-      w += uChladniModeWeight.x * sampleSquareModeGrid(q.xz, uChladniModeIdx.x);
-      w += uChladniModeWeight.y * sampleSquareModeGrid(q.xz, uChladniModeIdx.y);
-      w += uChladniModeWeight.z * sampleSquareModeGrid(q.xz, uChladniModeIdx.z);
-      w += uChladniModeWeight.w * sampleSquareModeGrid(q.xz, uChladniModeIdx.w);
+      vec2 u = q.xz / 0.92;
+      float pi = 3.14159265;
+      float n0 = uChladniModeIdx.x;
+      float m0 = uChladniModeIdx.y;
+      float s0 = uChladniModeIdx.z;
+      float w0 = 0.5 * (cos(n0 * pi * u.x) * cos(m0 * pi * u.y) + s0 * cos(m0 * pi * u.x) * cos(n0 * pi * u.y));
+      float w = uChladniModeWeight.x * w0;
+      if (uChladniModeWeight.y > 0.01) {
+        float n1 = uChladniModeIdx.w;
+        float m1 = uChladniModeM.x;
+        float s1 = uChladniModeM.y;
+        float w1 = 0.5 * (cos(n1 * pi * u.x) * cos(m1 * pi * u.y) + s1 * cos(m1 * pi * u.x) * cos(n1 * pi * u.y));
+        w += uChladniModeWeight.y * w1;
+      }
       return w;
     }
 #endif
@@ -907,9 +926,9 @@ export const CYMATICS_VERTEX_SHADER = /* glsl */ `
         (uShapeType == 10 && p.y < -0.58) ||
         (uShapeType == 19 && p.y < -0.35 && p.y > -0.92);
 
-      // Zero-loop Newton projection (1 grad on analytic field + 1 plate refinement -> fast DX11 FXC compile)
-      float eps = 0.022;
-      float maxStep = isMeshModel ? 0.065 : (isFlatPlate ? 0.32 : 0.14);
+      // Zero-loop damped Newton projection (1 grad on analytic field + 1 plate refinement -> fast DX11 FXC compile)
+      float eps = 0.018;
+      float maxStep = isMeshModel ? 0.065 : (isFlatPlate ? 0.36 : 0.14);
       float w0 = combinedWave(p);
       float wBase = isFlatPlate ? w0 : combinedWaveAnalytic(p);
       vec3 grad = vec3(
@@ -922,13 +941,14 @@ export const CYMATICS_VERTEX_SHADER = /* glsl */ `
       }
       float gLen = length(grad) + 0.0001;
       vec3 stepDir = grad / gLen;
-      p -= stepDir * clamp(w0 * (isFlatPlate ? 0.34 : 0.18), -maxStep, maxStep);
+      float stepLen = isFlatPlate ? clamp((w0 * 0.85) / max(gLen, 1.6), -maxStep, maxStep) : clamp(w0 * 0.18, -maxStep, maxStep);
+      p -= stepDir * stepLen;
       p = clampToContainer(p, uShapeType);
 
       float finalW = abs(w0);
       if (isFlatPlate) {
         float w1 = combinedWaveAnalytic(p);
-        p -= stepDir * clamp(w1 * 0.28, -0.22, 0.22);
+        p -= stepDir * clamp((w1 * 0.85) / max(gLen, 1.6), -0.26, 0.26);
         p = clampToContainer(p, uShapeType);
         finalW = abs(w1) * 0.55;
       } else {
@@ -962,7 +982,9 @@ export const CYMATICS_VERTEX_SHADER = /* glsl */ `
     bool monumentNow = (uShapeType == 5 || uShapeType >= 9);
     float extraGlow = aAccent * (monumentNow ? 0.42 + uSubEnergy * 0.55 : 0.28 + uSubEnergy * 0.55);
     float sharpPow = pow(clamp(nodalSharpness, 0.0, 1.15), uShapeType == 0 ? 1.28 : 1.0);
-    vIntensity = clamp((0.09 + sharpPow * 1.05 + extraGlow + uBeatPulse * 0.22) * (plateNow ? 1.28 : monumentNow ? 1.15 : 1.05), 0.06, 1.45);
+    bool isLiquidPlate = (uShapeType == 7 && uPlateMedium > 0.5);
+    float baseFloor = isLiquidPlate ? 0.17 : 0.09;
+    vIntensity = clamp((baseFloor + sharpPow * 1.05 + extraGlow + uBeatPulse * 0.22) * (plateNow ? 1.28 : monumentNow ? 1.15 : 1.05), 0.06, 1.45);
     vAccent = aAccent;
 
     vec4 mvPosition = modelViewMatrix * vec4(p, 1.0);
@@ -1133,29 +1155,15 @@ export const WATER3D_VERTEX_SHADER = /* glsl */ `
   varying vec3 vAxisZ;
 
   float waterBesselV(float mFloat, float xRaw) {
-    float x = clamp(abs(xRaw) / 30.0, 0.0, 1.0) * 127.0;
-    float x0 = floor(x);
-    float x1 = min(127.0, x0 + 1.0);
-    float tx = x - x0;
+    float u = (0.5 + clamp(abs(xRaw) / 30.0, 0.0, 1.0) * 127.0) / 128.0;
     float m = floor(clamp(mFloat, 0.0, 8.0) + 0.5);
     float v = (24.0 + m + 0.5) / 33.0;
-    float s0 = texture2D(uCircleModesTex, vec2((x0 + 0.5) / 128.0, v)).r;
-    float s1 = texture2D(uCircleModesTex, vec2((x1 + 0.5) / 128.0, v)).r;
-    return mix(s0, s1, tx);
+    return texture2D(uCircleModesTex, vec2(u, v)).r;
   }
 
   float waterRipple2DV(vec2 xz) {
-    vec2 g = clamp(xz * 0.5 + 0.5, 0.0, 1.0) * 255.0;
-    float x0 = floor(g.x);
-    float y0 = floor(g.y);
-    float x1 = min(255.0, x0 + 1.0);
-    float y1 = min(255.0, y0 + 1.0);
-    vec2 f = g - vec2(x0, y0);
-    float e00 = texture2D(uPlateWaveTex, (vec2(x0, y0) + 0.5) / 256.0).r;
-    float e10 = texture2D(uPlateWaveTex, (vec2(x1, y0) + 0.5) / 256.0).r;
-    float e01 = texture2D(uPlateWaveTex, (vec2(x0, y1) + 0.5) / 256.0).r;
-    float e11 = texture2D(uPlateWaveTex, (vec2(x1, y1) + 0.5) / 256.0).r;
-    return mix(mix(e00, e10, f.x), mix(e01, e11, f.x), f.y);
+    vec2 uv = (vec2(0.5) + clamp(xz * 0.5 + 0.5, 0.0, 1.0) * 255.0) / 256.0;
+    return texture2D(uPlateWaveTex, uv).r;
   }
 
   float evalWaterHeightV(vec2 xz) {

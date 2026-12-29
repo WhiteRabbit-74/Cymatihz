@@ -30,6 +30,8 @@ interface SpaceParticle {
  */
 export const IntroParticles: React.FC<IntroParticlesProps> = ({ onDismiss }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const onDismissRef = useRef(onDismiss);
+  onDismissRef.current = onDismiss;
   const pointerRef = useRef<{ x: number; y: number; active: boolean }>({
     x: -9999,
     y: -9999,
@@ -39,12 +41,12 @@ export const IntroParticles: React.FC<IntroParticlesProps> = ({ onDismiss }) => 
 
   useEffect(() => {
     let timer = 0;
+    let dismissed = false;
     const triggerDismiss = () => {
-      setFadingOut((already) => {
-        if (already) return already;
-        timer = window.setTimeout(() => onDismiss(), 360);
-        return true;
-      });
+      if (dismissed) return;
+      dismissed = true;
+      setFadingOut(true);
+      timer = window.setTimeout(() => onDismissRef.current(), 360);
     };
 
     const onPointerDown = () => triggerDismiss();
@@ -61,7 +63,7 @@ export const IntroParticles: React.FC<IntroParticlesProps> = ({ onDismiss }) => 
       window.removeEventListener('pointerdown', onPointerDown, true);
       window.removeEventListener('keydown', onKeyDown);
     };
-  }, [onDismiss]);
+  }, []);
 
   useEffect(() => {
     const canvas = canvasRef.current;
