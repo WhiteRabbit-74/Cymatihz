@@ -762,7 +762,7 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
           </span>
         </button>
 
-        {musicFeatures.active && (
+        {musicFeatures.active && state.mode !== 'tools' && (
           <div style={{ display: 'flex', gap: 8, marginTop: 8, alignItems: 'center' }}>
             {[
               { label: 'SUB', val: musicFeatures.subEnergy },

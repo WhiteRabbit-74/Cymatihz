@@ -71,28 +71,28 @@ const WAVE2D_FRAG = /* glsl */ `
     // Multi-band physical acoustic drivers so Bass, Vocals/Melody, and Treble weave evolving standing waves
     float theta = atan(p.y, p.x);
 
-    // 1. Center Bass / 808 piston transducer (strong circular waves)
-    float bassW = 11.0 + clamp((uBassHz - 35.0) * 0.18, 0.0, 18.0);
-    float centerAmp = (0.22 + uSubEnergy * 0.95 + uBeatPulse * 1.55) * uAudioActive;
-    float srcBass = exp(-dot(p, p) / 0.005) * sin(uTime * bassW) * centerAmp;
+    // 1. Center Bass / 808 piston transducer (smooth capillary standing wave drive)
+    float bassW = 4.2 + clamp((uBassHz - 35.0) * 0.075, 0.0, 5.2);
+    float centerAmp = (0.22 + uSubEnergy * 0.90 + uBeatPulse * 1.15) * uAudioActive;
+    float srcBass = exp(-dot(p, p) / 0.0055) * sin(uTime * bassW) * centerAmp;
 
     // 2. Perimeter meniscus / rim acoustic coupling (excites inward circular & angular standing modes all the way from rim r=0.96)
     float rimW = uIsCircle > 0.5 ? exp(-pow(r - 0.955, 2.0) / 0.0055) : exp(-pow(max(abs(p.x), abs(p.y)) - 0.955, 2.0) / 0.0055);
     float melCont = clamp((uMelHz - 130.0) / 115.0 + 2.0, 2.0, 7.0);
     float m0 = floor(melCont);
     float mt = smoothstep(0.0, 1.0, fract(melCont));
-    float melOmega = 16.0 + clamp((uMelHz - 140.0) * 0.04, 0.0, 22.0);
+    float melOmega = 6.5 + clamp((uMelHz - 140.0) * 0.018, 0.0, 7.8);
     float angMel = mix(cos(m0 * theta), cos((m0 + 1.0) * theta), mt);
-    float srcMel = (rimW * 0.95 + exp(-pow(r - 0.38, 2.0) / 0.009) * 0.72) * angMel * sin(uTime * melOmega) * (0.28 + uMidEnergy * 0.92 + uBeatPulse * 0.45) * uAudioActive;
+    float srcMel = (rimW * 0.90 + exp(-pow(r - 0.38, 2.0) / 0.009) * 0.68) * angMel * sin(uTime * melOmega) * (0.24 + uMidEnergy * 0.85 + uBeatPulse * 0.38) * uAudioActive;
 
     // 3. Treble / Hi-Hat fine outer-mid interference driver
     float hCont = clamp((uHighHz - 220.0) / 85.0 + 4.0, 4.0, 9.0);
     float h0 = floor(hCont);
     float ht = smoothstep(0.0, 1.0, fract(hCont));
     float highRing = exp(-pow(r - 0.58, 2.0) / 0.008);
-    float highOmega = 28.0 + clamp((uHighHz - 200.0) * 0.045, 0.0, 28.0);
+    float highOmega = 10.0 + clamp((uHighHz - 200.0) * 0.018, 0.0, 8.5);
     float angHigh = mix(cos(h0 * theta + 0.5), cos((h0 + 1.0) * theta + 0.5), ht);
-    float srcHigh = highRing * angHigh * sin(uTime * highOmega) * (0.12 + uHighEnergy * 0.72) * uAudioActive;
+    float srcHigh = highRing * angHigh * sin(uTime * highOmega) * (0.10 + uHighEnergy * 0.62) * uAudioActive;
 
     // Uniform light fluid viscosity so waves reflect cleanly off free rim (no artificial rim sink)
     float damp = 0.9955;
@@ -134,12 +134,14 @@ export class PlateWave2DFbo {
     this.renderer = renderer;
     const isWebGL2 = renderer.capabilities.isWebGL2;
     const probedType = probeFloatRenderTargetType(renderer, true);
-    const texType = probedType ?? THREE.HalfFloatType;
+    const hasFloatLin = Boolean(renderer.getContext().getExtension('OES_texture_float_linear'));
+    const texType =
+      probedType === THREE.FloatType && hasFloatLin ? THREE.FloatType : THREE.HalfFloatType;
     const opts: THREE.RenderTargetOptions = {
       type: texType,
       format: THREE.RGBAFormat,
-      minFilter: THREE.NearestFilter,
-      magFilter: THREE.NearestFilter,
+      minFilter: THREE.LinearFilter,
+      magFilter: THREE.LinearFilter,
       wrapS: THREE.ClampToEdgeWrapping,
       wrapT: THREE.ClampToEdgeWrapping,
       depthBuffer: false,

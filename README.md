@@ -28,13 +28,13 @@
 **Cymatihz Orbs** is a browser-based 3D & 2D cymatics playground built with **React**, **TypeScript**, **Three.js (custom GLSL shaders + WebGL2 FDTD / FBO compute)**, and the **Web Audio API**.
 
 - **Magnetic Particle Intro & Zero-Lag Startup (`IntroParticles.tsx`)**: Launches instantly at 60 FPS with a borderless particle wordmark floating over deep space dust; moving the pointer scatters letters radially with curl interference and lets them snap magnetically back into shape before entering the 3D GPU simulator.
-- **Physical Standing Waves, FDTD & Safe GPU Tiering (`fboGuard.ts`)**: When silent, particles rest on exact standing-wave nodal surfaces ($W(p) \approx 0$). All quality tiers (`Low`, `Medium 32³`, `High 48³`) keep the **WebGL2 Ping-Pong Particle Simulator (`ParticleSimFbo`)** active for inertial fluid transitions and continuous Auto-Sweep, while `Medium` and `High` additionally couple the **3D Wave Equation FDTD solver (`32³` / `48³` voxel atlas)** and **3D Signed Distance Field (`.glb` SDF)** containment inside chambers, shafts, and pyramids. Every FBO/FDTD stage is verified via `FRAMEBUFFER_COMPLETE` (`fboGuard.ts`) with a WebGL error-recovery banner and laptop-safe `'low'` `Auto` start.
+- **Physical Standing Waves, FDTD, Cached Shaders & Safe GPU Tiering (`fboGuard.ts`)**: When silent, particles rest on exact standing-wave nodal surfaces ($W(p) \approx 0$). **`Low`** runs a zero-loop analytic Newton solver (`USE_SIM_FBO = 0`), while **`Medium 32³`** and **`High 48³`** couple the **WebGL2 Ping-Pong Particle Simulator (`ParticleSimFbo`, 2–3 substeps)** with the **3D Wave Equation FDTD solver (`32³` / `48³` voxel atlas)** and **3D Signed Distance Field (`.glb` SDF)** containment inside chambers, shafts, and pyramids. Per-shape `ShaderMaterial` caching, `HalfFloat` `LinearFilter` LUTs, and background `renderer.compileAsync` pre-warming keep DX11 shape switches stutter-free, and every FBO stage is verified via `FRAMEBUFFER_COMPLETE` (`fboGuard.ts`) with a WebGL recovery banner.
 - **Tri-Medium Chladni Plates (`chladniPhysics.ts` + `plateWave2d.ts` + `water3d`)**: Switchable inside the bottom-right **`Shapes`** drawer:
-  - **Aluminum (Kirchhoff)**: Precomputed free-edge Kirchhoff-Love circular eigenmodes $R_{mn}(r)\cos(m\theta)$ (`Q = 14` continuous sweep overlap) and D4 Rayleigh-Ritz square modes, coupled in Music mode with a **256×256 2D radial Wave PDE ripple solver**.
-  - **Fluid (CymaScope)**: Continuous polar Bessel $J_0 / J_m(kr)\cos(m\theta)$ capillary-gravity standing waves (computed via bounded Bessel integral quadrature).
-  - **3D Water (Faraday)**: Dark liquid specular dish enclosed by a metallic bezel, deforming under capillary-scaled Bessel waves with overhead studio reflection highlights.
+  - **Aluminum (Kirchhoff)**: Centered free-edge Kirchhoff-Love circular eigenmodes $R_{mn}(r)\cos(m\theta)$ (`Q = 20`, suppressing off-center $m=1$ dipole bleed and mismatched angular mixing for centered concentric rings & radial stars with uniform $\sqrt{r}$ grain seeding) plus D4 Rayleigh-Ritz square modes, coupled in Music mode with smoothed pitch lock or Fluid waves.
+  - **Fluid (CymaScope)**: Continuous polar Bessel $J_0 / J_m(kr)\cos(m\theta)$ capillary-gravity standing waves (bounded Bessel integral quadrature) coupled in Music/Chakras with a **256×256 2D radial Wave PDE ripple solver**.
+  - **3D Water (Faraday)**: Dark Snell-refractive specular liquid dish enclosed by a metallic bezel, deforming via per-pixel C2 Catmull-Rom Bessel normals, continuous caustics, and studio ring reflections.
 - **7 Chakras Mode (`chakras.ts` + `ChakraOverlay.tsx`)**: Dedicated 4th bottom-left tab featuring traditional `396–963 Hz` Solfeggio cards (click to play, re-click active card to mute), optional `Om 136 Hz`, camera-aligned centered lotus yantra & radial glow across all 3D shapes (including Sphere, Square & Pyramid), `0.1 Hz (4s / 6s)` breathing guide ring, `3m / 5m / 10m` session timer, and 7 procedural Web Audio ambient textures (`Ocean`, `Brook`, `Campfire`, `Meadow`, `Singing Bowl`, `Space`, `Tambura`).
-- **Kinetic Sand Table (`Tools Studio` · `SandTableCanvas.tsx`)**: Continuous `640×640` `Float32Array` heightfield with directional ridge/groove slope shading (zero stroke-chunk artifacts), `Two-tone curve` (8 harmonic & irrational ratios `π`, `φ`, `e`, `√2`, `3:2`, `5:4`, `22:7`, `355:113`), `Sound ripple` (`20–880 Hz`), `Rose`, and 24 perimeter LEDs across 12 `Rim lighting` themes, custom hex color swatches, playback speed (`0.25×`–`16×`), `Smooth sand`, `Finish now`, and PNG export.
+- **Kinetic Sand Table (`Tools Studio` · `SandTableCanvas.tsx`)**: Continuous `960×960` `Float32Array` heightfield with directional ridge/groove slope shading (zero stroke-chunk artifacts), `Two-tone curve` (8 harmonic & irrational ratios `π`, `φ`, `e`, `√2`, `3:2`, `5:4`, `22:7`, `355:113`), `Sound ripple` (`20–880 Hz`), `Rose`, and 24 perimeter LEDs across 12 `Rim lighting` themes, custom hex color swatches, playback speed (`0.25×`–`16×`), `Smooth sand`, `Finish now`, and PNG export.
 - **Monument Room Acoustics (`ConvolverNode`) & Persistent Mini-Player**: Switching structures loads a procedural Impulse Response (`Cheops`, `Pantheon`, `Red Pyramid`, `Kukulcán` Bragg chirp, `Hagia Sophia`, `Pisa Baptistery`, `Gol Gumbaz`, `Chavín`, `Epidaurus`), while loading **MP3 / WAV / OGG / FLAC**, Demo, or Microphone keeps playing across `Mysteries` via the compact bottom Mini-Player.
 
 <p align="center"><img src="docs/images/divider-wave.png" width="100%" alt="" /></p>
@@ -105,7 +105,7 @@
   <tr>
     <td width="50%" align="center">
       <img src="docs/images/sand-table.png" alt="Kinetic Sand Table Heightfield" />
-      <br /><sub><b>Kinetic Sand Table</b> · Seamless <code>640×640</code> heightfield + ridge lighting</sub>
+      <br /><sub><b>Kinetic Sand Table</b> · Seamless <code>960×960</code> heightfield + ridge lighting</sub>
     </td>
     <td width="50%" align="center">
       <img src="docs/images/sand-table-led.png" alt="Sand Table Sound Ripple and Rim LED" />
@@ -183,7 +183,7 @@ src/
 │   ├── ChakraOverlay.tsx    # Centered Chakra radial aura, lotus yantra Canvas 2D & 4s/6s breath ring
 │   ├── IntroParticles.tsx   # Canvas 2D magnetic particle wordmark intro & space dust backdrop
 │   ├── PlaygroundUI.tsx     # 4-corner HUD, Chakra dock, Tools Studio modal, Color Themes, Learn, Sources & Info
-│   ├── SandTableCanvas.tsx  # 640×640 Float32 heightfield kinetic dish, slope shading & 24 perimeter Rim LEDs
+│   ├── SandTableCanvas.tsx  # 960×960 Float32 heightfield kinetic dish, slope shading & 24 perimeter Rim LEDs
 │   └── SandTableUI.tsx      # Dedicated Sand Table pattern, Rim lighting & playback controls
 ├── engine/
 │   ├── CymaticsCanvas.tsx   # Three.js renderer, auto-FPS quality tiering, 2x2 grid, 16 Mbps WebM & PNG capture

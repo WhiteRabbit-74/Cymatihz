@@ -899,6 +899,11 @@ export function parseHashState(): Partial<CymaticsState> {
   const plate = params.get('plate');
   if (plate === 'metal' || plate === 'fluid' || plate === 'water3d') out.plateMedium = plate;
 
+  if ((out.shape === 'chladni_circle' || out.shape === 'chladni_square') && !params.get('angle')) {
+    out.angle = out.plateMedium === 'water3d' ? 'high' : 'above';
+    if (!params.get('orbit')) out.orbit = 'still';
+  }
+
   return out;
 }
 

@@ -32,63 +32,35 @@ const CYMATICS_UNIFORMS_GLSL = /* glsl */ `
 
 const CYMATICS_MATH_GLSL = /* glsl */ `
 
-  // Loop-free Bessel lookup J_m(x) sampled from rows 24..32 of uCircleModesTex (x in [0, 30])
+  // Single-fetch hardware-bilinear Bessel lookup J_m(x) from rows 24..32 of HalfFloat uCircleModesTex (x in [0, 30])
   float besselJ(float mFloat, float xRaw) {
-    float x = clamp(abs(xRaw) / 30.0, 0.0, 1.0) * 127.0;
-    float x0 = floor(x);
-    float x1 = min(127.0, x0 + 1.0);
-    float tx = x - x0;
+    float u = (0.5 + clamp(abs(xRaw) / 30.0, 0.0, 1.0) * 127.0) / 128.0;
     float m = floor(clamp(mFloat, 0.0, 8.0) + 0.5);
     float v = (24.0 + m + 0.5) / 33.0;
-    float s0 = texture2D(uCircleModesTex, vec2((x0 + 0.5) / 128.0, v)).r;
-    float s1 = texture2D(uCircleModesTex, vec2((x1 + 0.5) / 128.0, v)).r;
-    return mix(s0, s1, tx);
+    return texture2D(uCircleModesTex, vec2(u, v)).r;
   }
 
-  // Linearly interpolate exact Kirchhoff circular plate radial eigenmode R_{mn}(r) scaled to container rim (r <= 0.95)
+  // Single-fetch hardware-bilinear Kirchhoff circular plate radial eigenmode R_{mn}(r) scaled to rim (r <= 0.95)
   float sampleCircleModeRadial(float r, float modeIdx) {
-    float x = clamp(r / 0.95, 0.0, 1.0) * 127.0;
-    float x0 = floor(x);
-    float x1 = min(127.0, x0 + 1.0);
-    float tx = x - x0;
-    float v = (clamp(modeIdx, 0.0, 23.0) + 0.5) / 33.0;
-    float s0 = texture2D(uCircleModesTex, vec2((x0 + 0.5) / 128.0, v)).r;
-    float s1 = texture2D(uCircleModesTex, vec2((x1 + 0.5) / 128.0, v)).r;
-    return mix(s0, s1, tx);
+    float u = (0.5 + clamp(r / 0.95, 0.0, 1.0) * 127.0) / 128.0;
+    float v = (clamp(floor(modeIdx + 0.5), 0.0, 23.0) + 0.5) / 33.0;
+    return texture2D(uCircleModesTex, vec2(u, v)).r;
   }
 
-  // Bilinearly interpolate exact Rayleigh-Ritz square plate eigenmode aligned to container edge (|xz| <= 0.92)
+  // Single-fetch hardware-bilinear Rayleigh-Ritz square plate eigenmode clamped strictly inside each 48x48 tile
   float sampleSquareModeGrid(vec2 xz, float modeIdx) {
-    float tileX = mod(clamp(modeIdx, 0.0, 31.0), 8.0);
-    float tileY = floor(clamp(modeIdx, 0.0, 31.0) / 8.0);
-    vec2 local = clamp((xz / 0.92) * 0.5 + 0.5, 0.0, 1.0) * 47.0;
-    float x0 = floor(local.x);
-    float y0 = floor(local.y);
-    float x1 = min(47.0, x0 + 1.0);
-    float y1 = min(47.0, y0 + 1.0);
-    vec2 f = local - vec2(x0, y0);
-    vec2 atlas = vec2(384.0, 192.0);
-    vec2 base = vec2(tileX * 48.0, tileY * 48.0);
-    float c00 = texture2D(uSquareModesTex, (base + vec2(x0, y0) + 0.5) / atlas).r;
-    float c10 = texture2D(uSquareModesTex, (base + vec2(x1, y0) + 0.5) / atlas).r;
-    float c01 = texture2D(uSquareModesTex, (base + vec2(x0, y1) + 0.5) / atlas).r;
-    float c11 = texture2D(uSquareModesTex, (base + vec2(x1, y1) + 0.5) / atlas).r;
-    return mix(mix(c00, c10, f.x), mix(c01, c11, f.x), f.y);
+    float m = clamp(floor(modeIdx + 0.5), 0.0, 31.0);
+    float tileX = mod(m, 8.0);
+    float tileY = floor(m / 8.0);
+    vec2 local = vec2(0.5) + clamp((xz / 0.92) * 0.5 + 0.5, 0.0, 1.0) * 47.0;
+    vec2 uv = (vec2(tileX * 48.0, tileY * 48.0) + local) / vec2(384.0, 192.0);
+    return texture2D(uSquareModesTex, uv).r;
   }
 
-  // Bilinearly sample instantaneous 2D Wave PDE height (.r) from 256x256 ping-pong FBO
+  // Single-fetch hardware-bilinear sample of instantaneous 2D Wave PDE height (.r) from 256x256 ping-pong FBO
   float samplePlateWaveRipple(vec2 xz) {
-    vec2 g = clamp(xz * 0.5 + 0.5, 0.0, 1.0) * 255.0;
-    float x0 = floor(g.x);
-    float y0 = floor(g.y);
-    float x1 = min(255.0, x0 + 1.0);
-    float y1 = min(255.0, y0 + 1.0);
-    vec2 f = g - vec2(x0, y0);
-    float e00 = texture2D(uPlateWaveTex, (vec2(x0, y0) + 0.5) / 256.0).r;
-    float e10 = texture2D(uPlateWaveTex, (vec2(x1, y0) + 0.5) / 256.0).r;
-    float e01 = texture2D(uPlateWaveTex, (vec2(x0, y1) + 0.5) / 256.0).r;
-    float e11 = texture2D(uPlateWaveTex, (vec2(x1, y1) + 0.5) / 256.0).r;
-    return mix(mix(e00, e10, f.x), mix(e01, e11, f.x), f.y);
+    vec2 uv = (vec2(0.5) + clamp(xz * 0.5 + 0.5, 0.0, 1.0) * 255.0) / 256.0;
+    return texture2D(uPlateWaveTex, uv).r;
   }
 
   vec2 fetchSliceBilinear(float fx, float fy, float iz) {
@@ -778,9 +750,22 @@ const CYMATICS_MATH_GLSL = /* glsl */ `
     return (ch1 - ch2) * 0.85 + radial;
   }
 
-  float combinedWave(vec3 p) {
-#if !defined(ACTIVE_SHAPE) || ACTIVE_SHAPE == 7 || ACTIVE_SHAPE == 8
-    // 2D Chladni plates already pre-blend their 4 eigenmodes / Fluid Bessel harmonics inside waveField -> evaluate ONCE
+  float combinedWaveAnalytic(vec3 p) {
+#if defined(ACTIVE_SHAPE) && (ACTIVE_SHAPE == 7 || ACTIVE_SHAPE == 8)
+    // 2D Chladni plates already pre-blend their 4 eigenmodes / Fluid Bessel harmonics inside waveField -> compile & evaluate ONCE
+    float analyticPlate = waveField(p, uFreqs.x);
+    if (uPlateWaveActive > 0.5) {
+      vec3 q = p;
+      if (uMirror == 1) q.x = abs(q.x);
+      else if (uMirror == 2) q = abs(q);
+      float waveU = samplePlateWaveRipple(q.xz);
+      float edgeR = uShapeType == 7 ? length(q.xz) : max(abs(q.x), abs(q.z));
+      float centerFade = smoothstep(0.02, 0.94, edgeR);
+      return analyticPlate * 0.86 + waveU * (0.09 + 0.12 * uBeatPulse) * (0.85 + 0.35 * centerFade);
+    }
+    return analyticPlate;
+#else
+#if !defined(ACTIVE_SHAPE)
     if (uShapeType == 7 || uShapeType == 8) {
       float analyticPlate = waveField(p, uFreqs.x);
       if (uPlateWaveActive > 0.5) {
@@ -796,27 +781,29 @@ const CYMATICS_MATH_GLSL = /* glsl */ `
     }
 #endif
 
-    float totalW = uWeights.x * waveField(p, uFreqs.x);
-    float sumWeight = max(0.0001, uWeights.x);
-    if (uWeights.y > 0.001) {
-      totalW += uWeights.y * waveField(p, uFreqs.y);
-      sumWeight += uWeights.y;
+    float totalW = 0.0;
+    float sumWeight = 0.0001;
+    for (int hi = 0; hi < 4; hi++) {
+      float wi = hi == 0 ? uWeights.x : (hi == 1 ? uWeights.y : (hi == 2 ? uWeights.z : uWeights.w));
+      if (wi > 0.001 || hi == 0) {
+        float fi = hi == 0 ? uFreqs.x : (hi == 1 ? uFreqs.y : (hi == 2 ? uFreqs.z : uFreqs.w));
+        totalW += wi * waveField(p, fi);
+        sumWeight += wi;
+      }
     }
-    if (uWeights.z > 0.001) {
-      totalW += uWeights.z * waveField(p, uFreqs.z);
-      sumWeight += uWeights.z;
-    }
-    if (uWeights.w > 0.001) {
-      totalW += uWeights.w * waveField(p, uFreqs.w);
-      sumWeight += uWeights.w;
-    }
-    float analyticW = totalW / sumWeight;
+    return totalW / sumWeight;
+#endif
+  }
 
-    if (uWaveEnabled > 0.5 && uAudioActive > 0.05) {
+  float combinedWave(vec3 p) {
+    float analyticW = combinedWaveAnalytic(p);
+#if !defined(ACTIVE_SHAPE) || (ACTIVE_SHAPE != 7 && ACTIVE_SHAPE != 8)
+    if (uShapeType != 7 && uShapeType != 8 && uWaveEnabled > 0.5 && uAudioActive > 0.05) {
       vec2 fdtd = sampleWaveAtlas(p);
       float fdtdNodal = (fdtd.y - 0.14) * 2.4 + fdtd.x * 0.14;
       return mix(analyticW, analyticW * 0.72 + fdtdNodal * 0.42, 0.36 * uAudioActive);
     }
+#endif
     return analyticW;
   }
 `;
@@ -836,41 +823,76 @@ export const CYMATICS_VERTEX_SHADER = /* glsl */ `
   varying float vAccent;
   varying vec3 vLocalPos;
 
+#if !defined(USE_SIM_FBO) || USE_SIM_FBO == 0
   ${CYMATICS_FIELD_GLSL}
+#else
+  uniform float uTime;
+  uniform float uAudioActive;
+  uniform float uBeatPulse;
+  uniform float uSubEnergy;
+  uniform float uMidEnergy;
+  uniform float uHighEnergy;
+  uniform int uShapeType;
+  uniform vec4 uFreqs;
+  uniform vec4 uWeights;
+  uniform int uMirror;
+  uniform vec3 uMetricScale;
+  uniform float uPlateMedium;
+  uniform float uPlateWaveActive;
+  uniform float uChladniResonance;
+
+  vec3 clampToContainer(vec3 p, int shapeType) {
+    if (shapeType == 7) {
+      p.y = clamp(p.y, -0.014, 0.014);
+      float r = length(p.xz);
+      if (r > 0.95) p.xz *= (0.95 / r);
+      return p;
+    }
+    if (shapeType == 8) {
+      p.y = clamp(p.y, -0.014, 0.014);
+      p.xz = clamp(p.xz, vec2(-0.92), vec2(0.92));
+      return p;
+    }
+    return p;
+  }
+#endif
 
   void main() {
     vec3 p = position;
     float nodalSharpness = 0.5;
 
+#if defined(USE_SIM_FBO) && USE_SIM_FBO == 1
+    vec4 sim = texture2D(uSimPosTex, aSimUv);
+    p = sim.xyz;
+    nodalSharpness = clamp(sim.w, 0.0, 1.15);
+
+    bool isFlatPlate = (uShapeType == 7 || uShapeType == 8);
+    if (uAudioActive > 0.01) {
+      float phase = dot(position, vec3(37.2, 51.7, 29.3)) + uTime * 21.0;
+      float antinode = clamp(1.0 - nodalSharpness, 0.0, 1.0);
+      float liveKick = uBeatPulse * 0.018 + uSubEnergy * 0.009;
+      float liveTreble = uHighEnergy * 0.012 + uMidEnergy * 0.006;
+      float vibAmp = uAudioActive * (liveTreble * antinode + liveKick * (0.18 + antinode * 0.95));
+      if (isFlatPlate) {
+        float rr = length(p.xz) + 0.0001;
+        vec2 rad = p.xz / rr;
+        float ripple = sin(rr * 16.0 - uTime * 11.5) * exp(-rr * 0.7) * uAudioActive * (uBeatPulse * 0.014 + uSubEnergy * 0.007);
+        p.xz += rad * (sin(phase) * vibAmp + ripple);
+        p = clampToContainer(p, uShapeType);
+      } else {
+        vec3 dir = normalize(p + vec3(0.0001));
+        p += dir * (sin(phase) * vibAmp);
+      }
+    }
+#else
     if (uUseSimFbo > 0.5) {
       vec4 sim = texture2D(uSimPosTex, aSimUv);
       p = sim.xyz;
       nodalSharpness = clamp(sim.w, 0.0, 1.15);
-
-      bool isFlatPlate = (uShapeType == 7 || uShapeType == 8);
-      if (uAudioActive > 0.01) {
-        // Radial standing-wave agitation off antinodes (settled nodal sand stays sharp; no artificial orbital spin)
-        float phase = dot(position, vec3(37.2, 51.7, 29.3)) + uTime * 21.0;
-        float antinode = clamp(1.0 - nodalSharpness, 0.0, 1.0);
-        float liveKick = uBeatPulse * 0.018 + uSubEnergy * 0.009;
-        float liveTreble = uHighEnergy * 0.012 + uMidEnergy * 0.006;
-        float vibAmp = uAudioActive * (liveTreble * antinode + liveKick * (0.18 + antinode * 0.95));
-        if (isFlatPlate) {
-          float rr = length(p.xz) + 0.0001;
-          vec2 rad = p.xz / rr;
-          float ripple = sin(rr * 16.0 - uTime * 11.5) * exp(-rr * 0.7) * uAudioActive * (uBeatPulse * 0.014 + uSubEnergy * 0.007);
-          p.xz += rad * (sin(phase) * vibAmp + ripple);
-        } else {
-          vec3 dir = normalize(p + vec3(0.0001));
-          p += dir * (sin(phase) * vibAmp);
-        }
-        p = clampToContainer(p, uShapeType);
-      }
     } else {
       bool isFlatPlate = (uShapeType == 7 || uShapeType == 8);
       bool isMeshModel = (uShapeType == 6 || uShapeType == 14 || uShapeType == 17);
 
-      // Subtle acoustic wave drift ONLY while audio/music/sweep is active (stationary nodal lines when quiet)
       float slowPhase = uTime * clamp(0.24 + freqToK(max(0.5, uFreqs.x)) * 0.055, 0.25, 0.85);
       float baseAmp = isFlatPlate ? 0.0022 : (isMeshModel ? 0.0022 : 0.0038);
       float waveAmp = baseAmp * uAudioActive * (0.35 + uMidEnergy * 1.8);
@@ -885,37 +907,38 @@ export const CYMATICS_VERTEX_SHADER = /* glsl */ `
         (uShapeType == 10 && p.y < -0.58) ||
         (uShapeType == 19 && p.y < -0.35 && p.y > -0.92);
 
-      // Fast Newton projection with 2D scalar second-pass refinement on flat plates (zero loop unroll overhead)
-      float eps = 0.024;
-      float maxStep = isMeshModel ? 0.065 : (isFlatPlate ? 0.24 : 0.14);
+      // Zero-loop Newton projection (1 grad on analytic field + 1 plate refinement -> fast DX11 FXC compile)
+      float eps = 0.022;
+      float maxStep = isMeshModel ? 0.065 : (isFlatPlate ? 0.32 : 0.14);
       float w0 = combinedWave(p);
+      float wBase = isFlatPlate ? w0 : combinedWaveAnalytic(p);
       vec3 grad = vec3(
-        combinedWave(p + vec3(eps, 0.0, 0.0)) - w0,
-        isFlatPlate ? 0.0 : (combinedWave(p + vec3(0.0, eps, 0.0)) - w0),
-        combinedWave(p + vec3(0.0, 0.0, eps)) - w0
+        combinedWaveAnalytic(p + vec3(eps, 0.0, 0.0)) - wBase,
+        isFlatPlate ? 0.0 : (combinedWaveAnalytic(p + vec3(0.0, eps, 0.0)) - wBase),
+        combinedWaveAnalytic(p + vec3(0.0, 0.0, eps)) - wBase
       ) / eps;
       if (inNarrowShaft) {
         grad.xz *= 0.22;
       }
       float gLen = length(grad) + 0.0001;
       vec3 stepDir = grad / gLen;
-      float disp = clamp(w0 * (isFlatPlate ? 0.24 : 0.18), -maxStep, maxStep);
-      p -= stepDir * disp;
+      p -= stepDir * clamp(w0 * (isFlatPlate ? 0.34 : 0.18), -maxStep, maxStep);
       p = clampToContainer(p, uShapeType);
 
+      float finalW = abs(w0);
       if (isFlatPlate) {
-        float w1 = combinedWave(p);
-        p -= stepDir * clamp(w1 * 0.20, -0.14, 0.14);
+        float w1 = combinedWaveAnalytic(p);
+        p -= stepDir * clamp(w1 * 0.28, -0.22, 0.22);
         p = clampToContainer(p, uShapeType);
+        finalW = abs(w1) * 0.55;
+      } else {
+        finalW = abs(combinedWaveAnalytic(p));
       }
-
-      float finalW = abs(combinedWave(p));
       float plateSharpScale = (uShapeType == 7 || uShapeType == 8)
-        ? (uPlateWaveActive > 0.5 ? 3.8 : mix(2.8, 6.8, uChladniResonance))
+        ? (uPlateWaveActive > 0.5 ? 4.4 : mix(5.2, 10.2, uChladniResonance))
         : (uShapeType == 0 ? 5.6 : 4.5);
       nodalSharpness = exp(-finalW * plateSharpScale);
 
-      // Antinode vibration (real Chladni grain scatter off loud antinodes or between plate resonances)
       float antinode = clamp(1.0 - nodalSharpness, 0.0, 1.0);
       float offRes = ((uShapeType == 7 || uShapeType == 8) && uPlateWaveActive < 0.5)
         ? (1.0 - uChladniResonance) * 0.014
@@ -932,6 +955,7 @@ export const CYMATICS_VERTEX_SHADER = /* glsl */ `
       }
       p = clampToContainer(p, uShapeType);
     }
+#endif
 
     vLocalPos = p;
     bool plateNow = (uShapeType == 7 || uShapeType == 8);
@@ -1102,13 +1126,13 @@ export const WATER3D_VERTEX_SHADER = /* glsl */ `
   uniform float uMidEnergy;
   uniform float uBeatPulse;
 
-  varying vec3 vNormalW;
   varying vec3 vWorldPos;
   varying vec3 vLocalPos;
-  varying float vWaveHeight;
-  varying float vCrestEnv;
+  varying vec3 vAxisX;
+  varying vec3 vAxisY;
+  varying vec3 vAxisZ;
 
-  float waterBessel(float mFloat, float xRaw) {
+  float waterBesselV(float mFloat, float xRaw) {
     float x = clamp(abs(xRaw) / 30.0, 0.0, 1.0) * 127.0;
     float x0 = floor(x);
     float x1 = min(127.0, x0 + 1.0);
@@ -1120,7 +1144,7 @@ export const WATER3D_VERTEX_SHADER = /* glsl */ `
     return mix(s0, s1, tx);
   }
 
-  float waterRipple2D(vec2 xz) {
+  float waterRipple2DV(vec2 xz) {
     vec2 g = clamp(xz * 0.5 + 0.5, 0.0, 1.0) * 255.0;
     float x0 = floor(g.x);
     float y0 = floor(g.y);
@@ -1134,75 +1158,52 @@ export const WATER3D_VERTEX_SHADER = /* glsl */ `
     return mix(mix(e00, e10, f.x), mix(e01, e11, f.x), f.y);
   }
 
-  float evalWaterHeight(vec2 xz) {
+  float evalWaterHeightV(vec2 xz) {
     float r = length(xz);
     float rn = clamp(r / 0.95, 0.0, 1.0);
     float theta = atan(xz.y, xz.x);
 
-    // Capillary-scaled Bessel dish modes J_m(k * r) * cos(m * theta) matching real water dish physics
-    float f0 = max(24.0, uFreqs.x);
-    float capScale0 = pow(clamp(f0 / 60.0, 0.4, 32.0), 0.42);
-    float k0 = clamp(4.2 + capScale0 * 4.1, 4.2, 22.0);
-    float petals0 = 3.0 + floor(mod(floor(uChladniModeM.x + f0 * 0.015), 6.0));
-
-    float f1 = uFreqs.y > 20.0 ? uFreqs.y : f0 * 1.5;
-    float capScale1 = pow(clamp(f1 / 60.0, 0.4, 32.0), 0.42);
-    float k1 = clamp(4.4 + capScale1 * 3.8, 4.4, 22.0);
-    float petals1 = petals0 + 2.0;
-
-    // Gentle continuous standing-wave oscillation (never blacks out specular crests)
-    float omega = clamp(2.6 + log2(f0 / 24.0) * 1.15, 2.6, 7.2);
-    float osc = mix(
-      0.92 + 0.08 * cos(uTime * 1.8),
-      0.55 + 0.45 * cos(uTime * omega),
-      uAudioActive
-    );
-    // Compensate natural 1/sqrt(kr) Bessel radial decay mildly so outer capillary rings stay visible across the whole dish
-    float radialGain0 = mix(1.0, 1.85, smoothstep(0.12, 0.88, rn));
-    float w0 = (0.24 * waterBessel(0.0, k0 * rn) + 0.76 * waterBessel(petals0, k0 * rn) * cos(petals0 * theta)) * radialGain0;
-    float w1 = (0.24 * waterBessel(0.0, k1 * rn) + 0.76 * waterBessel(petals1, k1 * rn) * cos(petals1 * theta)) * radialGain0;
-    float standing = mix(w0, w0 * 0.68 + w1 * 0.32, clamp(uWeights.y, 0.0, 0.65)) * osc;
-
-    if (uPlateWaveActive > 0.5) {
-      float pde = clamp(waterRipple2D(xz) * 0.28, -0.75, 0.75);
-      standing = standing * 0.64 + pde * (0.36 + 0.20 * uBeatPulse + 0.14 * uSubEnergy);
-    }
-    standing = clamp(standing, -1.0, 1.0);
-
-    // Subtle physical liquid displacement (~1.9-3.4% of dish radius) + clean meniscus damping at dish wall
-    float wallFade = 1.0 - smoothstep(0.90, 0.955, r);
-    float amp = mix(0.019, 0.032 + uBeatPulse * 0.012 + uSubEnergy * 0.008 + uMidEnergy * 0.006, uAudioActive);
-    return standing * amp * wallFade;
-  }
-
-  float evalWaterEnvelope(vec2 xz) {
-    float r = length(xz);
-    float rn = clamp(r / 0.95, 0.0, 1.0);
-    float theta = atan(xz.y, xz.x);
     float f0 = max(24.0, uFreqs.x);
     float k0 = clamp(4.2 + pow(clamp(f0 / 60.0, 0.4, 32.0), 0.42) * 4.1, 4.2, 22.0);
     float petals0 = 3.0 + floor(mod(floor(uChladniModeM.x + f0 * 0.015), 6.0));
-    float radialGain0 = mix(1.0, 1.85, smoothstep(0.12, 0.88, rn));
-    return abs((0.24 * waterBessel(0.0, k0 * rn) + 0.76 * waterBessel(petals0, k0 * rn) * cos(petals0 * theta)) * radialGain0);
+
+    float f1 = uFreqs.y > 20.0 ? uFreqs.y : f0 * 1.5;
+    float k1 = clamp(4.4 + pow(clamp(f1 / 60.0, 0.4, 32.0), 0.42) * 3.8, 4.4, 22.0);
+    float petals1 = petals0 + 2.0;
+
+    // Gentle RMS-modulated capillary phase (keeps crests and slopes alive continuously without blackouts)
+    float omega = clamp(1.35 + log2(f0 / 24.0) * 0.45, 1.35, 3.4);
+    float osc = mix(
+      0.94 + 0.06 * cos(uTime * 1.1),
+      0.84 + 0.16 * cos(uTime * omega),
+      uAudioActive
+    );
+    float radialGain0 = mix(1.0, 1.75, smoothstep(0.12, 0.88, rn));
+    float w0 = (0.30 * waterBesselV(0.0, k0 * rn) + 0.70 * waterBesselV(petals0, k0 * rn) * cos(petals0 * theta)) * radialGain0;
+    float w1 = (0.30 * waterBesselV(0.0, k1 * rn) + 0.70 * waterBesselV(petals1, k1 * rn) * cos(petals1 * theta)) * radialGain0;
+    float standing = mix(w0, w0 * 0.72 + w1 * 0.28, clamp(uWeights.y, 0.0, 0.65)) * osc;
+
+    if (uPlateWaveActive > 0.5) {
+      float pde = clamp(waterRipple2DV(xz) * 0.24, -0.65, 0.65);
+      standing = standing * 0.68 + pde * (0.32 + 0.16 * uBeatPulse + 0.12 * uSubEnergy);
+    }
+    standing = clamp(standing, -1.0, 1.0);
+
+    float wallFade = 1.0 - smoothstep(0.90, 0.955, r);
+    float amp = mix(0.016, 0.026 + uBeatPulse * 0.008 + uSubEnergy * 0.006 + uMidEnergy * 0.005, uAudioActive);
+    return standing * amp * wallFade;
   }
 
   void main() {
     vec2 xz = position.xz;
-    float h = evalWaterHeight(xz);
-    float eps = 0.010;
-    float hx = evalWaterHeight(xz + vec2(eps, 0.0));
-    float hz = evalWaterHeight(xz + vec2(0.0, eps));
-
+    float h = evalWaterHeightV(xz);
     vec3 displaced = vec3(xz.x, h, xz.y);
-    // Boost visual slope gradient slightly for realistic liquid mirror reflections
-    vec3 nLocal = normalize(vec3(((h - hx) / eps) * 1.45, 1.0, ((h - hz) / eps) * 1.45));
-
     vec4 worldPos = modelMatrix * vec4(displaced, 1.0);
-    vNormalW = normalize(mat3(modelMatrix) * nLocal);
     vWorldPos = worldPos.xyz;
     vLocalPos = displaced;
-    vWaveHeight = h / mix(0.019, 0.038, uAudioActive);
-    vCrestEnv = clamp(evalWaterEnvelope(xz), 0.0, 1.3);
+    vAxisX = modelMatrix[0].xyz;
+    vAxisY = modelMatrix[1].xyz;
+    vAxisZ = modelMatrix[2].xyz;
     gl_Position = projectionMatrix * viewMatrix * worldPos;
   }
 `;
@@ -1211,13 +1212,110 @@ export const WATER3D_FRAGMENT_SHADER = /* glsl */ `
   uniform vec3 uColor;
   uniform int uColorTheme;
   uniform float uTime;
+  uniform vec4 uFreqs;
+  uniform vec4 uWeights;
+  uniform vec4 uChladniModeM;
+  uniform sampler2D uCircleModesTex;
+  uniform sampler2D uPlateWaveTex;
+  uniform float uPlateWaveActive;
   uniform float uAudioActive;
+  uniform float uSubEnergy;
+  uniform float uMidEnergy;
+  uniform float uBeatPulse;
+  uniform float uWaterQuality;
 
-  varying vec3 vNormalW;
   varying vec3 vWorldPos;
   varying vec3 vLocalPos;
-  varying float vWaveHeight;
-  varying float vCrestEnv;
+  varying vec3 vAxisX;
+  varying vec3 vAxisY;
+  varying vec3 vAxisZ;
+
+  float waterBessel(float mFloat, float xRaw) {
+    float x = clamp(abs(xRaw) / 30.0, 0.0, 1.0) * 127.0;
+    float x0 = floor(x);
+    float xm1 = max(0.0, x0 - 1.0);
+    float x1 = min(127.0, x0 + 1.0);
+    float x2 = min(127.0, x0 + 2.0);
+    float t = x - x0;
+    float m = floor(clamp(mFloat, 0.0, 8.0) + 0.5);
+    float v = (24.0 + m + 0.5) / 33.0;
+    float p0 = texture2D(uCircleModesTex, vec2((xm1 + 0.5) / 128.0, v)).r;
+    float p1 = texture2D(uCircleModesTex, vec2((x0 + 0.5) / 128.0, v)).r;
+    float p2 = texture2D(uCircleModesTex, vec2((x1 + 0.5) / 128.0, v)).r;
+    float p3 = texture2D(uCircleModesTex, vec2((x2 + 0.5) / 128.0, v)).r;
+    float t2 = t * t;
+    float t3 = t2 * t;
+    return 0.5 * (
+      (2.0 * p1) +
+      (-p0 + p2) * t +
+      (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3) * t2 +
+      (-p0 + 3.0 * p1 - 3.0 * p2 + p3) * t3
+    );
+  }
+
+  float waterRippleSample(vec2 uv) {
+    vec2 g = clamp(uv, 0.0, 1.0) * 255.0;
+    float x0 = floor(g.x);
+    float y0 = floor(g.y);
+    float x1 = min(255.0, x0 + 1.0);
+    float y1 = min(255.0, y0 + 1.0);
+    vec2 f = g - vec2(x0, y0);
+    vec2 sf = f * f * (3.0 - 2.0 * f);
+    float e00 = texture2D(uPlateWaveTex, (vec2(x0, y0) + 0.5) / 256.0).r;
+    float e10 = texture2D(uPlateWaveTex, (vec2(x1, y0) + 0.5) / 256.0).r;
+    float e01 = texture2D(uPlateWaveTex, (vec2(x0, y1) + 0.5) / 256.0).r;
+    float e11 = texture2D(uPlateWaveTex, (vec2(x1, y1) + 0.5) / 256.0).r;
+    return mix(mix(e00, e10, sf.x), mix(e01, e11, sf.x), sf.y);
+  }
+
+  float waterRipple2D(vec2 xz) {
+    vec2 uv = xz * 0.5 + 0.5;
+    float d = 1.6 / 256.0;
+    float c = waterRippleSample(uv) * 0.40;
+    float ax = (waterRippleSample(uv + vec2(d, 0.0)) + waterRippleSample(uv - vec2(d, 0.0))
+              + waterRippleSample(uv + vec2(0.0, d)) + waterRippleSample(uv - vec2(0.0, d))) * 0.15;
+    return c + ax;
+  }
+
+  float evalWaterHeight(vec2 xz) {
+    float r = length(xz);
+    float rn = clamp(r / 0.95, 0.0, 1.0);
+    float theta = atan(xz.y, xz.x);
+
+    float f0 = max(24.0, uFreqs.x);
+    float k0 = clamp(4.2 + pow(clamp(f0 / 60.0, 0.4, 32.0), 0.42) * 4.1, 4.2, 22.0);
+    float petals0 = 3.0 + floor(mod(floor(uChladniModeM.x + f0 * 0.015), 6.0));
+
+    float f1 = uFreqs.y > 20.0 ? uFreqs.y : f0 * 1.5;
+    float k1 = clamp(4.4 + pow(clamp(f1 / 60.0, 0.4, 32.0), 0.42) * 3.8, 4.4, 22.0);
+    float petals1 = petals0 + 2.0;
+
+    float omega = clamp(1.35 + log2(f0 / 24.0) * 0.45, 1.35, 3.4);
+    float osc = mix(
+      0.94 + 0.06 * cos(uTime * 1.1),
+      0.84 + 0.16 * cos(uTime * omega),
+      uAudioActive
+    );
+    float radialGain0 = mix(1.0, 1.75, smoothstep(0.12, 0.88, rn));
+    float w0 = (0.30 * waterBessel(0.0, k0 * rn) + 0.70 * waterBessel(petals0, k0 * rn) * cos(petals0 * theta)) * radialGain0;
+    float standing = w0;
+    if (uWaterQuality > 0.5 || uWeights.y > 0.05) {
+      float w1 = (0.30 * waterBessel(0.0, k1 * rn) + 0.70 * waterBessel(petals1, k1 * rn) * cos(petals1 * theta)) * radialGain0;
+      float w2 = 0.22 * sin(k0 * 1.45 * rn - uTime * 1.6 * uAudioActive) * smoothstep(0.15, 0.92, rn);
+      standing = mix(w0, w0 * 0.70 + w1 * 0.30, clamp(max(uWeights.y, uWaterQuality > 1.5 ? 0.28 : 0.14), 0.0, 0.65)) + (uWaterQuality > 1.5 ? w2 * 0.18 : 0.0);
+    }
+    standing *= osc;
+
+    if (uPlateWaveActive > 0.5) {
+      float pde = clamp(waterRipple2D(xz) * 0.24, -0.65, 0.65);
+      standing = standing * 0.68 + pde * (0.32 + 0.16 * uBeatPulse + 0.12 * uSubEnergy);
+    }
+    standing = clamp(standing, -1.0, 1.0);
+
+    float wallFade = 1.0 - smoothstep(0.90, 0.955, r);
+    float amp = mix(0.018, 0.028 + uBeatPulse * 0.008 + uSubEnergy * 0.006 + uMidEnergy * 0.005, uAudioActive);
+    return standing * amp * wallFade;
+  }
 
   vec3 waterHsv2rgb(vec3 c) {
     vec4 K = vec4(1.0, 2.0 / 3.0, 1.0 / 3.0, 3.0);
@@ -1225,63 +1323,80 @@ export const WATER3D_FRAGMENT_SHADER = /* glsl */ `
     return c.z * mix(K.xxx, clamp(p - K.xxx, 0.0, 1.0), c.y);
   }
 
-  vec3 waterPalette(vec3 baseCol, int theme, vec3 localPos, float k, float tVal) {
+  vec3 waterAccentTint(vec3 baseCol, int theme, vec2 xz, float tVal) {
     if (theme == 0) {
       float isDefaultWhite = step(2.85, baseCol.r + baseCol.g + baseCol.b);
-      vec3 tint = mix(baseCol, vec3(0.22, 0.88, 1.0), isDefaultWhite);
-      return mix(vec3(0.005, 0.012, 0.026), mix(tint, vec3(0.92, 0.99, 1.0), 0.38), k);
+      return mix(baseCol, vec3(0.28, 0.84, 1.0), isDefaultWhite);
     }
-    float normR = clamp(length(localPos.xz), 0.0, 1.0);
-    float ang = atan(localPos.z, localPos.x);
-    if (theme == 1) return mix(vec3(0.005, 0.015, 0.038), vec3(0.55, 0.98, 1.0), k);
-    if (theme == 2) {
-      float hue = fract(normR * 0.65 + (ang / 6.28318) + tVal * 0.03);
-      return waterHsv2rgb(vec3(hue, 0.85, 0.02 + 0.98 * k));
-    }
-    if (theme == 3) return mix(vec3(0.04, 0.008, 0.004), vec3(1.0, 0.84, 0.44), k);
-    if (theme == 4) return mix(vec3(0.01, 0.028, 0.015), vec3(0.88, 0.72, 0.46), k);
-    if (theme == 5) return mix(vec3(0.035, 0.020, 0.004), vec3(1.0, 0.92, 0.56), k);
-    if (theme == 6) {
-      float w = 0.5 + 0.5 * sin(normR * 22.0 - tVal * 2.4);
-      return mix(vec3(0.006, 0.02, 0.055), vec3(0.88, 0.98, 1.0), k * (0.45 + 0.55 * w));
-    }
-    if (theme == 7) {
-      vec3 c = mix(vec3(0.18, 0.82, 1.0), vec3(1.0, 0.44, 0.68), smoothstep(-0.22, 0.22, localPos.x));
-      return mix(c * 0.02, vec3(1.0), k);
-    }
-    float sweep = fract(ang / 6.28318 + tVal * 0.12 + normR * 0.35);
-    return mix(vec3(0.008, 0.02, 0.055), mix(vec3(0.32, 0.62, 1.0), vec3(0.45, 0.98, 0.90), sweep), k);
+    float normR = clamp(length(xz), 0.0, 1.0);
+    float ang = atan(xz.y, xz.x);
+    if (theme == 1) return vec3(0.32, 0.92, 1.0);
+    if (theme == 2) return waterHsv2rgb(vec3(fract(normR * 0.65 + ang / 6.28318 + tVal * 0.03), 0.82, 1.0));
+    if (theme == 3) return vec3(1.0, 0.62, 0.24);
+    if (theme == 4) return vec3(0.55, 0.78, 0.45);
+    if (theme == 5) return vec3(0.98, 0.84, 0.36);
+    if (theme == 6) return mix(vec3(0.20, 0.74, 1.0), vec3(0.88, 0.98, 1.0), 0.5 + 0.5 * sin(normR * 20.0 - tVal * 2.2));
+    if (theme == 7) return mix(vec3(0.22, 0.84, 1.0), vec3(1.0, 0.48, 0.70), smoothstep(-0.22, 0.22, xz.x));
+    return mix(vec3(0.28, 0.58, 1.0), vec3(0.45, 0.98, 0.90), fract(ang / 6.28318 + tVal * 0.12 + normR * 0.35));
   }
 
   void main() {
-    vec3 N = normalize(vNormalW);
+    vec2 xz = vLocalPos.xz;
+    float eps = 0.015;
+    float hC = evalWaterHeight(xz);
+    float hPx = evalWaterHeight(xz + vec2(eps, 0.0));
+    float hNx = evalWaterHeight(xz - vec2(eps, 0.0));
+    float hPz = evalWaterHeight(xz + vec2(0.0, eps));
+    float hNz = evalWaterHeight(xz - vec2(0.0, eps));
+
+    // Per-pixel C2 smooth normal & analytical curvature (caustic focusing without staircase rings)
+    vec3 nLocal = normalize(vec3(((hNx - hPx) / (2.0 * eps)) * 2.4, 1.0, ((hNz - hPz) / (2.0 * eps)) * 2.4));
+    vec3 N = normalize(nLocal.x * vAxisX + nLocal.y * vAxisY + nLocal.z * vAxisZ);
     vec3 V = normalize(cameraPosition - vWorldPos);
-    vec3 L1 = normalize(vec3(0.55, 1.75, 0.65));
-    vec3 L2 = normalize(vec3(-0.85, 1.05, -0.55));
-    vec3 H1 = normalize(L1 + V);
-    vec3 H2 = normalize(L2 + V);
 
-    // Real mirror reflection vector off liquid normals onto narrow overhead studio ring lamp (dark glassy troughs, crisp crest highlights)
+    // 1. Snell refraction onto glossy obsidian-sapphire CymaScope dish floor (never blackouts!)
+    vec3 refracted = refract(-V, N, 1.0 / 1.333);
+    float dishDepth = 0.22;
+    vec2 bedXZ = xz + refracted.xz * (dishDepth / max(0.28, abs(refracted.y)));
+    float bedR = length(bedXZ);
+
+    float floorRadialGlow = exp(-bedR * bedR * 1.45);
+    vec3 tint = waterAccentTint(uColor, uColorTheme, xz, uTime);
+    vec3 deepBed = vec3(0.008, 0.019, 0.042) + tint * (0.032 + 0.048 * floorRadialGlow);
+
+    // 2. Smooth analytical caustic convergence (light focused by wave crests)
+    float lap = (hPx + hNx + hPz + hNz - 4.0 * hC) / (eps * eps);
+    float causticConv = clamp(-lap * 0.095, -0.35, 2.2);
+    float slopeGrad = length(nLocal.xz);
+    float caustic = clamp(0.24 + max(causticConv, 0.0) * 0.78 + slopeGrad * 0.45, 0.14, 2.15);
+
+    vec3 refractedColor = deepBed * (0.72 + 0.88 * caustic) + tint * (0.22 * max(0.0, caustic - 0.30));
+
+    // 3. Overhead CymaScope studio dome + crisp circular ring LED reflection (Schlick Fresnel)
     vec3 R = reflect(-V, N);
-    float slope = length(N.xz);
-    float ringLight = exp(-pow((R.y - 0.74) * 16.0, 2.0)) * smoothstep(0.06, 0.34, slope);
-    float spec1 = pow(max(dot(N, H1), 0.0), 180.0) * 1.45 * smoothstep(0.03, 0.25, slope);
-    float spec2 = pow(max(dot(N, H2), 0.0), 80.0) * 0.45 * smoothstep(0.03, 0.25, slope);
-    float fresnel = pow(1.0 - max(dot(N, V), 0.0), 4.5);
+    float cosTheta = max(dot(N, V), 0.0);
+    float fresnel = 0.04 + 0.96 * pow(1.0 - cosTheta, 4.0);
 
-    // Narrow luminous caustic contour lines & crest highlights over deep dark dish water
-    float ridge = smoothstep(0.12, 0.62, slope * 2.4) * 0.78 + smoothstep(0.55, 1.05, vCrestEnv) * 0.24;
-    float mirrorReflect = clamp(ringLight * 0.75 + fresnel * 0.32, 0.0, 1.0);
-    float lightMask = clamp(ridge * 0.66 + mirrorReflect * 0.48 + smoothstep(0.35, 0.95, abs(vWaveHeight)) * 0.20, 0.0, 1.0);
+    float ringBand = exp(-pow((R.y - 0.71) * 7.8, 2.0));
+    float studioDome = smoothstep(-0.10, 0.95, R.y) * 0.18;
+    vec3 skyReflect = mix(vec3(0.02, 0.05, 0.11), mix(tint, vec3(0.95, 0.99, 1.0), 0.74), clamp(ringBand * 0.92 + studioDome, 0.0, 1.0));
 
-    vec3 waterCol = waterPalette(uColor, uColorTheme, vLocalPos, lightMask, uTime);
-    vec3 col = waterCol + vec3(0.84, 0.97, 1.0) * (spec1 + spec2 + ringLight * 0.48 + fresnel * 0.14);
+    // Crisp specular key light + soft fill
+    vec3 L1 = normalize(vec3(0.45, 1.65, 0.55));
+    vec3 H1 = normalize(L1 + V);
+    float specSoft = pow(max(dot(N, H1), 0.0), 48.0) * 0.46;
+    float specCrisp = pow(max(dot(N, H1), 0.0), 160.0) * 0.65;
 
-    float r = length(vLocalPos.xz);
-    float rimShade = smoothstep(0.955, 0.89, r);
-    float meniscus = smoothstep(0.015, 0.0, abs(r - 0.945)) * 0.32;
-    col = col * mix(0.24, 1.0, rimShade) + vec3(0.45, 0.76, 0.92) * meniscus;
+    // Combine refracted submerged bed + Fresnel reflection
+    vec3 col = mix(refractedColor, skyReflect, clamp(fresnel * 1.15 + 0.10, 0.0, 0.88));
+    col += mix(tint, vec3(0.96, 0.99, 1.0), 0.76) * (specSoft + specCrisp);
 
-    gl_FragColor = vec4(col, 0.98);
+    // Rim dish shadow & subtle meniscus glow at the vessel wall
+    float r = length(xz);
+    float rimShade = smoothstep(0.955, 0.86, r);
+    float meniscus = smoothstep(0.022, 0.0, abs(r - 0.942)) * 0.28;
+    col = col * mix(0.32, 1.0, rimShade) + mix(tint, vec3(0.75, 0.92, 1.0), 0.55) * meniscus;
+
+    gl_FragColor = vec4(clamp(col, 0.0, 1.35), 0.98);
   }
 `;

@@ -51,10 +51,11 @@ const VEL_FRAG = /* glsl */ `
 
     float eps = 0.020;
     float w0 = combinedWave(p);
+    float wA = isFlatPlate ? w0 : combinedWaveAnalytic(p);
     vec3 grad = vec3(
-      combinedWave(p + vec3(eps, 0.0, 0.0)) - w0,
-      isFlatPlate ? 0.0 : (combinedWave(p + vec3(0.0, eps, 0.0)) - w0),
-      combinedWave(p + vec3(0.0, 0.0, eps)) - w0
+      combinedWaveAnalytic(p + vec3(eps, 0.0, 0.0)) - wA,
+      isFlatPlate ? 0.0 : (combinedWaveAnalytic(p + vec3(0.0, eps, 0.0)) - wA),
+      combinedWaveAnalytic(p + vec3(0.0, 0.0, eps)) - wA
     ) / eps;
 
     if (inNarrowShaft) {
@@ -64,12 +65,16 @@ const VEL_FRAG = /* glsl */ `
     float gLen = length(grad) + 0.0001;
     vec3 stepDir = grad / gLen;
 
-    // Acoustic radiation force -W * grad(W) with finite nodal-ribbon bandwidth (prevents particles collapsing onto 1px overlaps)
+    // Acoustic radiation force -W * grad(W) with tight nodal-ribbon bandwidth on metal Chladni plates
     float absW = abs(w0);
-    float nodeErr = sign(w0) * max(0.0, absW - 0.028);
+    bool isMetalPlate = isFlatPlate && uPlateMedium < 0.5;
+    float deadBand = isMetalPlate ? 0.007 : 0.024;
+    float nodeErr = sign(w0) * max(0.0, absW - deadBand);
     float clampedW = clamp(nodeErr, -1.6, 1.6);
     float energyDrive = clamp(uSubEnergy * 2.2 + uMidEnergy * 2.0 + uBeatPulse * 1.6, 0.0, 4.5);
-    float driveScale = mix(2.8, 9.8 + energyDrive, uAudioActive);
+    float driveScale = isMetalPlate
+      ? mix(7.6, 12.2 + energyDrive, uAudioActive)
+      : mix(2.8, 9.8 + energyDrive, uAudioActive);
     vec3 fNodal = -clampedW * stepDir * driveScale;
 
     // Orthogonal surface tether for 3D volumes (!isFlatPlate):
@@ -99,9 +104,10 @@ const VEL_FRAG = /* glsl */ `
       float rimWave = smoothstep(0.52, 0.95, rr) * (0.35 + uSubEnergy * 0.95 + uBeatPulse * 1.25);
       radialRipple = (travelFront + rimWave * 0.45) * (uBeatPulse * 1.35 + uSubEnergy * 0.95 + uMidEnergy * 0.55) * uAudioActive;
     }
-    vec3 fScatter = rnd * kineticAmp * (isFlatPlate ? (0.03 + antinode * 0.48 + offRes * 0.26) : (0.04 + antinode * 0.34));
+    vec3 fScatter = rnd * kineticAmp * (isFlatPlate ? (0.025 + antinode * (isMetalPlate ? 0.30 : 0.48) + offRes * 0.24) : (0.04 + antinode * 0.34));
     if (isFlatPlate) {
-      fScatter.xz += radialDir * radialRipple * (0.35 + antinode * 0.85);
+      float rippleGain = isMetalPlate ? 0.16 : 0.35;
+      fScatter.xz += radialDir * radialRipple * (rippleGain + antinode * (isMetalPlate ? 0.35 : 0.85));
     }
 
     // Time-independent exponential damping so 120Hz/144Hz/240Hz GPUs converge just as fast as 60Hz
@@ -138,7 +144,7 @@ const POS_FRAG = /* glsl */ `
     bool isFlatPlate = (uShapeType == 7 || uShapeType == 8);
     float absW = abs(combinedWave(p));
     float sharpK = isFlatPlate
-      ? (uPlateWaveActive > 0.5 ? 4.4 : mix(2.4, 6.2, uChladniResonance))
+      ? (uPlateMedium > 0.5 ? 4.4 : mix(4.2, 8.6, uChladniResonance))
       : 4.1;
     float nodalSharpness = exp(-absW * sharpK);
     float speedGlow = clamp(length(velSample.xyz) * 0.24, 0.0, 0.22);
@@ -170,7 +176,14 @@ export class ParticleSimFbo {
   private seedMat: THREE.ShaderMaterial;
   private velMat: THREE.ShaderMaterial;
   private posMat: THREE.ShaderMaterial;
+  private velUniforms: Record<string, THREE.IUniform>;
+  private posUniforms: Record<string, THREE.IUniform>;
+  private shapeMaterials = new Map<
+    number,
+    { velMat: THREE.ShaderMaterial; posMat: THREE.ShaderMaterial }
+  >();
   private activeShapeIdx: number;
+  private disposed = false;
 
   constructor(
     renderer: THREE.WebGLRenderer,
@@ -252,40 +265,57 @@ export class ParticleSimFbo {
       uPlateMedium: sharedUniforms.uPlateMedium,
     });
 
-    this.velMat = new THREE.ShaderMaterial({
-      defines: { ACTIVE_SHAPE: this.activeShapeIdx },
-      uniforms: {
-        ...cloneShared(),
-        uPosTex: { value: this.posA.texture },
-        uVelTex: { value: this.velA.texture },
-        uSeedPosTex: { value: this.seedPosTex.texture },
-        uDt: { value: 0.016 },
-      },
-      vertexShader: QUAD_VERT,
-      fragmentShader: VEL_FRAG,
-      depthTest: false,
-      depthWrite: false,
-    });
+    this.velUniforms = {
+      ...cloneShared(),
+      uPosTex: { value: this.posA.texture },
+      uVelTex: { value: this.velA.texture },
+      uSeedPosTex: { value: this.seedPosTex.texture },
+      uDt: { value: 0.016 },
+    };
 
-    this.posMat = new THREE.ShaderMaterial({
-      defines: { ACTIVE_SHAPE: this.activeShapeIdx },
-      uniforms: {
-        ...cloneShared(),
-        uPosTex: { value: this.posA.texture },
-        uVelTex: { value: this.velB.texture },
-        uDt: { value: 0.016 },
-      },
-      vertexShader: QUAD_VERT,
-      fragmentShader: POS_FRAG,
-      depthTest: false,
-      depthWrite: false,
-    });
+    this.posUniforms = {
+      ...cloneShared(),
+      uPosTex: { value: this.posA.texture },
+      uVelTex: { value: this.velB.texture },
+      uDt: { value: 0.016 },
+    };
+
+    const initialMats = this.getOrCreateShapeMats(this.activeShapeIdx);
+    this.velMat = initialMats.velMat;
+    this.posMat = initialMats.posMat;
 
     this.orthoScene = new THREE.Scene();
     this.orthoCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
     this.quadMesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.velMat);
     this.orthoScene.add(this.quadMesh);
     dummySeed.dispose();
+  }
+
+  private getOrCreateShapeMats(shapeIdx: number): {
+    velMat: THREE.ShaderMaterial;
+    posMat: THREE.ShaderMaterial;
+  } {
+    const existing = this.shapeMaterials.get(shapeIdx);
+    if (existing) return existing;
+    const velMat = new THREE.ShaderMaterial({
+      defines: { ACTIVE_SHAPE: shapeIdx },
+      uniforms: this.velUniforms,
+      vertexShader: QUAD_VERT,
+      fragmentShader: VEL_FRAG,
+      depthTest: false,
+      depthWrite: false,
+    });
+    const posMat = new THREE.ShaderMaterial({
+      defines: { ACTIVE_SHAPE: shapeIdx },
+      uniforms: this.posUniforms,
+      vertexShader: QUAD_VERT,
+      fragmentShader: POS_FRAG,
+      depthTest: false,
+      depthWrite: false,
+    });
+    const pair = { velMat, posMat };
+    this.shapeMaterials.set(shapeIdx, pair);
+    return pair;
   }
 
   public getSide(): number {
@@ -295,10 +325,33 @@ export class ParticleSimFbo {
   public setActiveShape(shapeIdx: number): void {
     if (this.activeShapeIdx === shapeIdx) return;
     this.activeShapeIdx = shapeIdx;
-    this.velMat.defines = { ACTIVE_SHAPE: shapeIdx };
-    this.velMat.needsUpdate = true;
-    this.posMat.defines = { ACTIVE_SHAPE: shapeIdx };
-    this.posMat.needsUpdate = true;
+    const pair = this.getOrCreateShapeMats(shapeIdx);
+    this.velMat = pair.velMat;
+    this.posMat = pair.posMat;
+  }
+
+  public async prewarmShape(shapeIdx: number): Promise<void> {
+    if (!this.supported || this.disposed) return;
+    const pair = this.getOrCreateShapeMats(shapeIdx);
+    const compileFn = (
+      this.renderer as unknown as {
+        compileAsync?: (scene: THREE.Object3D, cam: THREE.Camera) => Promise<THREE.Object3D>;
+      }
+    ).compileAsync;
+    if (typeof compileFn !== 'function') return;
+    const velScene = new THREE.Scene();
+    velScene.add(new THREE.Mesh(this.quadMesh.geometry, pair.velMat));
+    const posScene = new THREE.Scene();
+    posScene.add(new THREE.Mesh(this.quadMesh.geometry, pair.posMat));
+    // Match the non-null Float/HalfFloat render target used by step() so Three.js
+    // caches programs with outputColorSpace = LinearSRGBColorSpace (zero recompile on first switch).
+    const prevTarget = this.renderer.getRenderTarget();
+    this.renderer.setRenderTarget(this.velB);
+    const velPromise = compileFn.call(this.renderer, velScene, this.orthoCam);
+    this.renderer.setRenderTarget(this.posB);
+    const posPromise = compileFn.call(this.renderer, posScene, this.orthoCam);
+    this.renderer.setRenderTarget(prevTarget);
+    await Promise.all([velPromise, posPromise]);
   }
 
   public getPositionTexture(): THREE.Texture {
@@ -395,6 +448,7 @@ export class ParticleSimFbo {
   }
 
   public dispose(): void {
+    this.disposed = true;
     this.posA.dispose();
     this.posB.dispose();
     this.velA.dispose();
@@ -402,7 +456,10 @@ export class ParticleSimFbo {
     this.seedPosTex.dispose();
     this.quadMesh.geometry.dispose();
     this.seedMat.dispose();
-    this.velMat.dispose();
-    this.posMat.dispose();
+    this.shapeMaterials.forEach(({ velMat, posMat }) => {
+      velMat.dispose();
+      posMat.dispose();
+    });
+    this.shapeMaterials.clear();
   }
 }

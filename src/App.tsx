@@ -85,6 +85,17 @@ export function App() {
     }
   }, [state.language]);
 
+  useEffect(() => {
+    const handleHashChange = () => {
+      const parsed = parseHashState();
+      if (Object.keys(parsed).length > 0) {
+        setState((prev) => ({ ...prev, ...parsed }));
+      }
+    };
+    window.addEventListener('hashchange', handleHashChange);
+    return () => window.removeEventListener('hashchange', handleHashChange);
+  }, []);
+
   const [customMysteries, setCustomMysteries] = useState<MysteryPreset[]>(() =>
     loadCustomMysteries()
   );

@@ -137,7 +137,8 @@ export function getCircleModesTexture(): THREE.DataTexture {
   if (cachedCircleTex) return cachedCircleTex;
   const W = 128;
   const H = 33;
-  const data = new Float32Array(W * H * 4);
+  const data = new Uint16Array(W * H * 4);
+  const oneHalf = THREE.DataUtils.toHalfFloat(1.0);
 
   for (let row = 0; row < CIRCLE_MODES.length; row++) {
     const { m, lam, ca } = CIRCLE_MODES[row];
@@ -151,11 +152,11 @@ export function getCircleModesTexture(): THREE.DataTexture {
     }
     for (let i = 0; i < W; i++) {
       const idx = (row * W + i) * 4;
-      const norm = raw[i] / maxAbs;
-      data[idx] = norm;
-      data[idx + 1] = norm;
-      data[idx + 2] = norm;
-      data[idx + 3] = 1.0;
+      const hNorm = THREE.DataUtils.toHalfFloat(raw[i] / maxAbs);
+      data[idx] = hNorm;
+      data[idx + 1] = hNorm;
+      data[idx + 2] = hNorm;
+      data[idx + 3] = oneHalf;
     }
   }
 
@@ -163,18 +164,18 @@ export function getCircleModesTexture(): THREE.DataTexture {
     const row = 24 + m;
     for (let i = 0; i < W; i++) {
       const x = (i / (W - 1)) * 30.0;
-      const val = besselJ(m, x);
+      const hVal = THREE.DataUtils.toHalfFloat(besselJ(m, x));
       const idx = (row * W + i) * 4;
-      data[idx] = val;
-      data[idx + 1] = val;
-      data[idx + 2] = val;
-      data[idx + 3] = 1.0;
+      data[idx] = hVal;
+      data[idx + 1] = hVal;
+      data[idx + 2] = hVal;
+      data[idx + 3] = oneHalf;
     }
   }
 
-  const tex = new THREE.DataTexture(data, W, H, THREE.RGBAFormat, THREE.FloatType);
-  tex.minFilter = THREE.NearestFilter;
-  tex.magFilter = THREE.NearestFilter;
+  const tex = new THREE.DataTexture(data, W, H, THREE.RGBAFormat, THREE.HalfFloatType);
+  tex.minFilter = THREE.LinearFilter;
+  tex.magFilter = THREE.LinearFilter;
   tex.wrapS = THREE.ClampToEdgeWrapping;
   tex.wrapT = THREE.ClampToEdgeWrapping;
   tex.needsUpdate = true;
@@ -183,7 +184,7 @@ export function getCircleModesTexture(): THREE.DataTexture {
 }
 
 /**
- * Generates a 384 x 192 (8 x 4 tiles of 48 x 48) Float RGBA DataTexture holding the
+ * Generates a 384 x 192 (8 x 4 tiles of 48 x 48) HalfFloat RGBA DataTexture holding the
  * normalized D4-symmetrized Rayleigh-Ritz eigenmodes W(x, z) for a free square aluminum plate.
  */
 export function getSquareModesTexture(): THREE.DataTexture {
@@ -193,7 +194,8 @@ export function getSquareModesTexture(): THREE.DataTexture {
   const TILES_Y = 4;
   const W = N * TILES_X;
   const H = N * TILES_Y;
-  const data = new Float32Array(W * H * 4);
+  const data = new Uint16Array(W * H * 4);
+  const oneHalf = THREE.DataUtils.toHalfFloat(1.0);
 
   // Precompute normalized 1D beam basis on N samples s in [0, 1]
   const sPhis: number[][] = Array.from({ length: N }, (_, idx) => evalFreeBeamPhis(idx / (N - 1)));
@@ -235,18 +237,18 @@ export function getSquareModesTexture(): THREE.DataTexture {
         const outX = tx * N + ix;
         const outY = ty * N + iy;
         const outIdx = (outY * W + outX) * 4;
-        const norm = grid[iy * N + ix] / maxAbs;
-        data[outIdx] = norm;
-        data[outIdx + 1] = norm;
-        data[outIdx + 2] = norm;
-        data[outIdx + 3] = 1.0;
+        const hNorm = THREE.DataUtils.toHalfFloat(grid[iy * N + ix] / maxAbs);
+        data[outIdx] = hNorm;
+        data[outIdx + 1] = hNorm;
+        data[outIdx + 2] = hNorm;
+        data[outIdx + 3] = oneHalf;
       }
     }
   }
 
-  const tex = new THREE.DataTexture(data, W, H, THREE.RGBAFormat, THREE.FloatType);
-  tex.minFilter = THREE.NearestFilter;
-  tex.magFilter = THREE.NearestFilter;
+  const tex = new THREE.DataTexture(data, W, H, THREE.RGBAFormat, THREE.HalfFloatType);
+  tex.minFilter = THREE.LinearFilter;
+  tex.magFilter = THREE.LinearFilter;
   tex.wrapS = THREE.ClampToEdgeWrapping;
   tex.wrapT = THREE.ClampToEdgeWrapping;
   tex.needsUpdate = true;
@@ -271,7 +273,7 @@ export function computeChladniModalState(
   shape: 'chladni_circle' | 'chladni_square',
   freqs: [number, number, number, number],
   weights: [number, number, number, number],
-  qFactor = 14.0
+  qFactor = 20.0
 ): ChladniModalState {
   const isCircle = shape === 'chladni_circle';
   const count = isCircle ? CIRCLE_MODES.length : SQUARE_MODES.length;
@@ -285,6 +287,9 @@ export function computeChladniModalState(
     totalWeight += w;
 
     for (let k = 0; k < count; k++) {
+      // On a center-driven circular plate, suppress m=1 asymmetric dipole tilt modes
+      // so transitional frequencies (e.g. 220-233 Hz) form centered symmetric stars, not side blobs.
+      if (isCircle && CIRCLE_MODES[k].m === 1) continue;
       const fMode = isCircle ? CIRCLE_MODES[k].freqHz : SQUARE_MODES[k].freqHz;
       const ratio = f / fMode;
       const detune = ratio * ratio - 1.0;
@@ -292,11 +297,11 @@ export function computeChladniModalState(
       const admittance = 1.0 / Math.sqrt(detune * detune + damp * damp);
 
       // Physical driver coupling: axisymmetric / EE+ center-driven modes couple strongest,
-      // non-axisymmetric modes still couple via finite off-center rod eccentricity (~0.62..0.82)
+      // while radial star modes (m >= 2) remain cleanly centered and crisp.
       let coupling = 1.0;
       if (isCircle) {
         const m = CIRCLE_MODES[k].m;
-        coupling = m === 0 ? 1.0 : Math.max(0.58, 0.92 - m * 0.045);
+        coupling = m === 0 ? 1.0 : Math.max(0.68, 0.96 - m * 0.032);
       } else {
         const lbl = SQUARE_MODES[k].label;
         coupling = lbl === 'EE+' ? 1.0 : lbl === 'EO+' ? 0.78 : 0.66;
@@ -321,9 +326,17 @@ export function computeChladniModalState(
   const top4 = ranked.slice(0, 4);
   const topScore = top4[0]?.score ?? 0.15;
   const resonance = Math.max(0.08, Math.min(1.0, topScore * 1.12));
+  const domM = isCircle ? CIRCLE_MODES[top4[0]?.idx ?? 0].m : 0;
 
-  // Normalize relative weights among the top 4 active eigenmodes (allow smooth modal overlap during continuous frequency sweep)
-  const rawW = top4.map((entry, idx) => (idx === 0 || entry.score > topScore * 0.08 ? entry.score : 0));
+  // Keep only symmetry-compatible co-oscillating modes on the circular plate:
+  // matching angular order m === domM preserves exact concentric circles for m=0
+  // and exact centered m-stars without elliptical cos(2*theta) or odd/even skew.
+  const rawW = top4.map((entry, idx) => {
+    if (idx === 0) return entry.score;
+    if (entry.score <= topScore * 0.12) return 0;
+    if (!isCircle) return entry.score;
+    return CIRCLE_MODES[entry.idx].m === domM ? entry.score : 0;
+  });
   const sumW = rawW.reduce((a, b) => a + b, 0) || 1;
 
   const modeIdx: [number, number, number, number] = [

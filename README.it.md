@@ -28,13 +28,13 @@
 **Cymatihz Orbs** è un playground open-source di cimatica 3D e 2D nel browser, costruito con **React**, **TypeScript**, **Three.js (shader GLSL + solver FDTD / FBO WebGL2)** e **Web Audio API**.
 
 - **Intro Magnetica a Particelle (`IntroParticles.tsx`)**: si apre istantaneamente a 60 FPS su nero puro con polvere spaziale e scritta **`CYMATIHZ ORBS`** disegnata interamente da particelle senza cornici; passando col cursore si disperdono per poi ricomporsi magneticamente prima di avviare il motore 3D.
-- **Onde Stazionarie, Solver FDTD & Protezione GPU (`fboGuard.ts`)**: ad audio spento i grani restano fermi sui nodi ($W(p) \approx 0$). Tutte le qualità (**`Bassa`**, **`Media 32³`**, **`Alta 48³`**) mantengono attivo il **simulatore WebGL2 Ping-Pong (`ParticleSimFbo`)** con ancoraggio anti-collasso per transizioni fluide e Sweep Auto continuo; **`Media`** e **`Alta`** accoppiano inoltre il **solver 3D FDTD (`32³` / `48³`)** e il **Signed Distance Field (`.glb` SDF)** per far propagare le onde dentro pareti, pilastri e pozzi. Ogni FBO è verificato con `FRAMEBUFFER_COMPLETE` (`fboGuard.ts`), partenza `Auto` sicura per GPU integrate e banner di recupero errori WebGL.
+- **Onde Stazionarie, Solver FDTD, Cache Shader & Protezione GPU (`fboGuard.ts`)**: ad audio spento i grani restano fermi sui nodi ($W(p) \approx 0$). **`Bassa`** usa proiezione analitica veloce (`USE_SIM_FBO = 0`), mentre **`Media 32³`** e **`Alta 48³`** attivano il **simulatore WebGL2 Ping-Pong (`ParticleSimFbo`, 2–3 substep)** con ancoraggio anti-collasso, **solver 3D FDTD (`32³` / `48³`)** e **Signed Distance Field (`.glb` SDF)** per far propagare le onde dentro pareti, pilastri e pozzi. LUT `HalfFloat + LinearFilter`, cache `ShaderMaterial` per forma e pre-compilazione asincrona (`compileAsync`) azzerano i freeze DX11 al cambio forma; ogni FBO è verificato con `FRAMEBUFFER_COMPLETE` (`fboGuard.ts`) e banner di recupero errori WebGL.
 - **Piastre Cimatiche a 3 Mezzi (`chladniPhysics.ts` + `plateWave2d.ts` + `water3d`)**: selezionabili nel cassetto **`Forme e Piastre`** in basso a destra:
-  - **Alluminio (Kirchhoff)**: automodi esatti a bordo libero $R_{mn}(r)\cos(m\theta)$ (`Q = 14` con sovrapposizione morbida durante lo Sweep) e modi D4 Rayleigh-Ritz per piastra quadrata, accoppiati in `Musica` con un **Wave PDE 2D radiale `256×256`**.
-  - **Fluido (CymaScope)**: onde capillari/Faraday con funzioni di **Bessel $J_0 / J_m(kr)\cos(m\theta)$** calcolate con quadratura integrale esatta.
-  - **Acqua 3D (Faraday)**: piatto d'acqua scura speculare racchiuso da un bordo metallico, con onde capillari e riflesso speculare della luce dall'alto.
+  - **Alluminio (Kirchhoff)**: automodi circolari esatti a bordo libero $R_{mn}(r)\cos(m\theta)$ (`Q = 20`, soppressione del dipolo asimmetrico $m=1$ e mix compatibile $m = m_0$ per anelli concentrici e stelle sempre centrati con distribuzione radiale uniforme $\sqrt{r}$) e modi D4 Rayleigh-Ritz per piastra quadrata.
+  - **Fluido (CymaScope)**: onde capillari/Faraday con funzioni di **Bessel $J_0 / J_m(kr)\cos(m\theta)$** accoppiate in `Musica`/`Chakra` con un **Wave PDE 2D radiale `256×256`**.
+  - **Acqua 3D (Faraday)**: piatto d'acqua scura speculare racchiuso da un bordo metallico, con normali C2 Catmull-Rom per-pixel, rifrazione di Snell, caustiche continue e riflessi da studio dall'alto.
 - **Modalità 7 Chakra (`chakras.ts` + `ChakraOverlay.tsx`)**: 4ª scheda in basso a sinistra con le 7 frequenze Solfeggio `396–963 Hz` (click per suonare, ri-click sullo stesso Chakra per silenziare), `Om 136 Hz` opzionale, loto yantra centrato su tutte le forme 3D (Sfera, Quadrata, Piramide inclusa), guida respiratoria `0.1 Hz (4s / 6s)`, timer `3m / 5m / 10m` e 7 sottofondi procedurali Web Audio (`Oceano`, `Ruscello`, `Fuoco`, `Prato`, `Campana`, `Spazio`, `Tambura`).
-- **Sand Table Cinetica (`Tools Studio` · `SandTableCanvas.tsx`)**: heightfield continuo `640×640` `Float32Array` con illuminazione direzionale a normale superficiale (zero scie a blocchi), modalità `Curva 2 Toni` (8 rapporti armonici e irrazionali `π`, `φ`, `e`, `√2`, `3:2`, `5:4`, `22:7`, `355:113`), `Onda Sonora` (`20–880 Hz`), `Rosa`, 24 LED perimetrali in 12 temi colore + color picker, velocità (`0.25×`–`16×`), `Spiana sabbia`, `Completa ora` ed export PNG.
+- **Sand Table Cinetica (`Tools Studio` · `SandTableCanvas.tsx`)**: heightfield continuo `960×960` `Float32Array` con illuminazione direzionale a normale superficiale (zero scie a blocchi), modalità `Curva 2 Toni` (8 rapporti armonici e irrazionali `π`, `φ`, `e`, `√2`, `3:2`, `5:4`, `22:7`, `355:113`), `Onda Sonora` (`20–880 Hz`), `Rosa`, 24 LED perimetrali in 12 temi colore + color picker, velocità (`0.25×`–`16×`), `Spiana sabbia`, `Completa ora` ed export PNG.
 - **Acustica Reale per Monumento & Mini-Player Persistente**: ogni monumento carica la propria risposta all'impulso (`ConvolverNode`) mentre il Mini-Player mantiene viva la musica caricata (**MP3 / WAV / OGG / FLAC**, Demo o Microfono) mentre esplori `Mysteries`.
 
 <p align="center"><img src="docs/images/divider-wave.png" width="100%" alt="" /></p>
@@ -105,7 +105,7 @@
   <tr>
     <td width="50%" align="center">
       <img src="docs/images/sand-table.png" alt="Sand Table Cinetica Heightfield" />
-      <br /><sub><b>Sand Table Cinetica</b> · Heightfield continuo <code>640×640</code> con ombre dei solchi</sub>
+      <br /><sub><b>Sand Table Cinetica</b> · Heightfield continuo <code>960×960</code> con ombre dei solchi</sub>
     </td>
     <td width="50%" align="center">
       <img src="docs/images/sand-table-led.png" alt="Sand Table Onda Sonora con LED perimetrali" />
@@ -183,7 +183,7 @@ src/
 │   ├── ChakraOverlay.tsx    # Alone Chakra centrato, loto yantra Canvas 2D e cerchio respiro 4s/6s
 │   ├── IntroParticles.tsx   # Intro Canvas 2D con scritta magnetica a particelle e sfondo spaziale
 │   ├── PlaygroundUI.tsx     # HUD 4-angoli, barra Chakra, Tools Studio, Temi Colore, Impara, Fonti & Info
-│   ├── SandTableCanvas.tsx  # Disco cinetico 640×640 Float32 heightfield, ombre solchi e 24 LED perimetrali
+│   ├── SandTableCanvas.tsx  # Disco cinetico 960×960 Float32 heightfield, ombre solchi e 24 LED perimetrali
 │   └── SandTableUI.tsx      # Pannello autonomo Sand Table per pattern, Rim lighting e controlli play/reset
 ├── engine/
 │   ├── CymaticsCanvas.tsx   # Renderer Three.js, tier FPS auto, griglia 2x2, Record WebM 16 Mbps e PNG
