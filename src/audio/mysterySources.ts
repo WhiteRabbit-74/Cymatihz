@@ -1,6 +1,13 @@
+export interface SourceReferenceLink {
+  labelIt: string;
+  labelEn: string;
+  url: string;
+}
+
 export interface MysterySourceEntry {
   citation: string;
   url?: string;
+  links?: SourceReferenceLink[];
   titleIt: string;
   titleEn: string;
   findingIt: string;
@@ -13,6 +20,18 @@ export const MYSTERY_SOURCES: Record<string, MysterySourceEntry> = {
   'kings-chamber': {
     citation: 'Tom Danley (1996); John Stuart Reid — Giza Acoustics Surveys',
     url: 'https://scholar.google.com/scholar?q=Tom+Danley+King+Chamber+Giza+acoustics+117+Hz',
+    links: [
+      {
+        labelIt: 'Tom Danley (1996) — Sweep acustici & risonanza ~117 Hz / ~16 Hz nella Camera del Re',
+        labelEn: "Tom Danley (1996) — Acoustic sweeps & ~117 Hz / ~16 Hz King's Chamber resonance",
+        url: 'https://scholar.google.com/scholar?q=Tom+Danley+King+Chamber+Giza+acoustics+117+Hz',
+      },
+      {
+        labelIt: 'John Stuart Reid (1997) — Esperimenti cimatici sul sarcofago in granito di Cheope',
+        labelEn: 'John Stuart Reid (1997) — Giza granite sarcophagus cymatic resonance tests',
+        url: 'https://scholar.google.com/scholar?q=John+Stuart+Reid+Great+Pyramid+King+Chamber+acoustics',
+      },
+    ],
     titleIt: 'Risonanza acustica nella Camera del Re (Cheope)',
     titleEn: "King's Chamber Granite Acoustic Resonance (Khufu)",
     findingIt:
@@ -27,12 +46,24 @@ export const MYSTERY_SOURCES: Record<string, MysterySourceEntry> = {
   'studio-malanga-khafre': {
     citation: 'Filippo Biondi & Corrado Malanga — SAR Doppler Tomography (2022–2025)',
     url: 'https://arxiv.org/abs/2208.00811',
+    links: [
+      {
+        labelIt: 'Biondi & Malanga (arXiv 2208.00811) — Preprint Tomografia Doppler SAR su Giza',
+        labelEn: 'Biondi & Malanga (arXiv 2208.00811) — Giza SAR Doppler Tomography Preprint',
+        url: 'https://arxiv.org/abs/2208.00811',
+      },
+      {
+        labelIt: 'MDPI Remote Sensing (DOI: 10.3390/rs14205231 — nota editoriale / ritrattazione)',
+        labelEn: 'MDPI Remote Sensing (DOI: 10.3390/rs14205231 — journal article & retraction notice)',
+        url: 'https://doi.org/10.3390/rs14205231',
+      },
+    ],
     titleIt: 'Tomografia Doppler SAR sotto la Piramide di Chefren',
     titleEn: 'Synthetic Aperture Radar Doppler Tomography beneath Khafre',
     findingIt:
-      'Lo studio utilizza micro-vibrazioni sismiche ambientali rilevate via satellite SAR (banda X), non registrazioni microfoniche acustiche dentro le camere sotterranee.',
+      'Lo studio utilizza micro-vibrazioni sismiche ambientali rilevate via satellite SAR (banda X), non registrazioni microfoniche acustiche dentro le camere sotterranee (l’articolo su Remote Sensing 2022 è stato successivamente contestato e ritrattato).',
     findingEn:
-      'Relies on satellite X-band SAR Doppler micro-motion tomography rather than in-situ microphone acoustic recordings inside the subterranean structures.',
+      'Relies on satellite X-band SAR Doppler micro-motion tomography rather than in-situ microphone acoustic recordings inside the subterranean structures (the 2022 Remote Sensing article was later disputed and retracted).',
     appNoteIt:
       'Etichettato come Mappatura Simbolica: 117 Hz richiama il riferimento egizio di Giza mentre le particelle seguono i 5 pozzi a spirale e le camere sotterranee descritte dal modello.',
     appNoteEn:
@@ -41,6 +72,18 @@ export const MYSTERY_SOURCES: Record<string, MysterySourceEntry> = {
   'malanga-spirals': {
     citation: 'Filippo Biondi & Corrado Malanga — SAR Subterranean Micro-vibrations',
     url: 'https://arxiv.org/abs/2208.00811',
+    links: [
+      {
+        labelIt: 'Biondi & Malanga (arXiv 2208.00811) — Tomografia SAR e micro-vibrazioni',
+        labelEn: 'Biondi & Malanga (arXiv 2208.00811) — SAR Tomography & micro-vibrations',
+        url: 'https://arxiv.org/abs/2208.00811',
+      },
+      {
+        labelIt: 'MDPI Remote Sensing (DOI: 10.3390/rs14205231 — pubblicazione e revisione critica)',
+        labelEn: 'MDPI Remote Sensing (DOI: 10.3390/rs14205231 — published paper & retraction notice)',
+        url: 'https://doi.org/10.3390/rs14205231',
+      },
+    ],
     titleIt: 'Micro-vibrazioni sismiche a bassa frequenza nei pozzi sotto Chefren',
     titleEn: 'Low-Frequency Micro-Vibrations in Khafre Subterranean Shafts',
     findingIt:
@@ -55,6 +98,18 @@ export const MYSTERY_SOURCES: Record<string, MysterySourceEntry> = {
   'laser-vibrometry-sphere': {
     citation: 'Chladni (1787); Scanning Laser Doppler Vibrometry (SLDV) Literature',
     url: 'https://en.wikipedia.org/wiki/Chladni_figures',
+    links: [
+      {
+        labelIt: 'E. F. F. Chladni (1787) — Teoria delle figure nodali acustiche',
+        labelEn: 'E. F. F. Chladni (1787) — Theory of acoustic nodal figures',
+        url: 'https://en.wikipedia.org/wiki/Chladni_figures',
+      },
+      {
+        labelIt: 'Scanning Laser Doppler Vibrometry (SLDV) — Studi sperimentali su membrane',
+        labelEn: 'Scanning Laser Doppler Vibrometry (SLDV) — Membrane experimental literature',
+        url: 'https://scholar.google.com/scholar?q=Scanning+Laser+Doppler+Vibrometry+circular+membrane+nodal',
+      },
+    ],
     titleIt: 'Vibrometria Laser su Membrane e Gusci Oscillanti',
     titleEn: 'Laser Doppler Vibrometry on Oscillating Membranes & Shells',
     findingIt:
@@ -69,6 +124,18 @@ export const MYSTERY_SOURCES: Record<string, MysterySourceEntry> = {
   'giza-complex': {
     citation: 'Petrie (1883); Lehner — Giza Plateau Architectural Survey',
     url: 'https://scholar.google.com/scholar?q=Giza+pyramid+granite+chamber+acoustics',
+    links: [
+      {
+        labelIt: 'W. M. Flinders Petrie (1883) — Rilievi geometrici delle Piramidi di Giza',
+        labelEn: 'W. M. Flinders Petrie (1883) — Pyramids and Temples of Gizeh Survey',
+        url: 'https://en.wikipedia.org/wiki/The_Pyramids_and_Temples_of_Gizeh',
+      },
+      {
+        labelIt: 'Studi acustici sulle camere interne della Piana di Giza (Scholar)',
+        labelEn: 'Giza Plateau chamber acoustics literature (Scholar)',
+        url: 'https://scholar.google.com/scholar?q=Giza+pyramid+granite+chamber+acoustics',
+      },
+    ],
     titleIt: 'Geometria comparata dell’Altopiano di Giza (3 Piramidi)',
     titleEn: 'Giza Plateau Architectural Layout (Khufu, Khafre, Menkaure)',
     findingIt:
@@ -83,6 +150,18 @@ export const MYSTERY_SOURCES: Record<string, MysterySourceEntry> = {
   'bent-pyramid': {
     citation: 'Perring & Vyse; Ahmed Fakhry (1959) — Dahshur Architectural Surveys',
     url: 'https://scholar.google.com/scholar?q=Bent+Pyramid+Dahshur+internal+acoustics',
+    links: [
+      {
+        labelIt: 'Ahmed Fakhry (1959) — Monumenti di Snefru a Dahshur (rilievi interni)',
+        labelEn: 'Ahmed Fakhry (1959) — The Monuments of Sneferu at Dahshur',
+        url: 'https://scholar.google.com/scholar?q=Ahmed+Fakhry+Monuments+of+Sneferu+Dahshur+Bent+Pyramid',
+      },
+      {
+        labelIt: 'Architettura a doppia pendenza (54° → 43°) — Piramide Romboidale',
+        labelEn: 'Double-slope architecture (54° → 43°) — Bent Pyramid overview',
+        url: 'https://en.wikipedia.org/wiki/Bent_Pyramid',
+      },
+    ],
     titleIt: 'Architettura a doppia pendenza della Piramide Romboidale (Snefru)',
     titleEn: 'Double-Slope Architecture of Sneferu’s Bent Pyramid',
     findingIt:
@@ -97,6 +176,18 @@ export const MYSTERY_SOURCES: Record<string, MysterySourceEntry> = {
   'red-pyramid': {
     citation: 'Field Acoustic Recordings, Dahshur; Maragioglio & Rinaldi (1964)',
     url: 'https://scholar.google.com/scholar?q=Red+Pyramid+Dahshur+corbelled+chambers+acoustics',
+    links: [
+      {
+        labelIt: 'Maragioglio & Rinaldi (1964) — Rilievi delle camere a mensola (Piramide Rossa)',
+        labelEn: 'Maragioglio & Rinaldi (1964) — Corbelled chambers survey (Red Pyramid)',
+        url: 'https://en.wikipedia.org/wiki/Red_Pyramid',
+      },
+      {
+        labelIt: 'Test acustici sul campo nelle camere di Dahshur (Scholar)',
+        labelEn: 'Dahshur Red Pyramid field acoustic recordings (Scholar)',
+        url: 'https://scholar.google.com/scholar?q=Red+Pyramid+Dahshur+corbelled+chambers+acoustics',
+      },
+    ],
     titleIt: 'Riverbero e risonanze gravi nella Piramide Rossa di Dahshur',
     titleEn: 'Reverberation & Low-Frequency Behavior in the Red Pyramid',
     findingIt:
@@ -125,6 +216,18 @@ export const MYSTERY_SOURCES: Record<string, MysterySourceEntry> = {
   'gobekli-tepe': {
     citation: 'Paolo Debertolis, Heikki Savolainen & SB Research Group (2013–2017)',
     url: 'https://scholar.google.com/scholar?q=Archaeoacoustic+Analysis+Enclosure+D+Gobekli+Tepe+Debertolis',
+    links: [
+      {
+        labelIt: 'Debertolis, Savolainen & SB Research Group — Analisi archeoacustica Recinto D (Göbekli Tepe)',
+        labelEn: 'Debertolis, Savolainen & SB Research Group — Göbekli Tepe Enclosure D Archaeoacoustics',
+        url: 'https://scholar.google.com/scholar?q=Archaeoacoustic+Analysis+Enclosure+D+Gobekli+Tepe+Debertolis',
+      },
+      {
+        labelIt: 'DAI / Klaus Schmidt — Architettura e Pilastri a T di Göbekli Tepe',
+        labelEn: 'DAI / Klaus Schmidt — Göbekli Tepe Enclosure D T-pillar architecture overview',
+        url: 'https://en.wikipedia.org/wiki/G%C3%B6bekli_Tepe',
+      },
+    ],
     titleIt: 'Indagini archeoacustiche nel Recinto D di Göbekli Tepe',
     titleEn: 'Archaeoacoustic Surveys inside Göbekli Tepe Enclosure D',
     findingIt:
@@ -139,6 +242,18 @@ export const MYSTERY_SOURCES: Record<string, MysterySourceEntry> = {
   newgrange: {
     citation: 'R. G. Jahn, P. Devereux & M. Ibison (1994/1996) — JASA / PEAR Princeton',
     url: 'https://doi.org/10.1121/1.414642',
+    links: [
+      {
+        labelIt: 'Jahn, Devereux & Ibison (JASA 1996 · DOI: 10.1121/1.414642) — Risonanze acustiche in camere megalitiche',
+        labelEn: 'Jahn, Devereux & Ibison (JASA 1996 · DOI: 10.1121/1.414642) — Acoustical resonances of ancient structures',
+        url: 'https://doi.org/10.1121/1.414642',
+      },
+      {
+        labelIt: 'Misure archeoacustiche nella camera cruciforme di Newgrange (Scholar)',
+        labelEn: 'Newgrange passage tomb archaeoacoustic surveys (Scholar)',
+        url: 'https://scholar.google.com/scholar?q=Newgrange+110+Hz+acoustic+resonance+Jahn+Devereux',
+      },
+    ],
     titleIt: 'Onda stazionaria a ~110 Hz nella camera di Newgrange',
     titleEn: 'Acoustic Standing-Wave Resonance (~110 Hz) at Newgrange',
     findingIt:
@@ -153,6 +268,18 @@ export const MYSTERY_SOURCES: Record<string, MysterySourceEntry> = {
   hypogeum: {
     citation: 'P. Devereux, R. Jahn, I. Watson — Ħal Saflieni Oracle Chamber Tests',
     url: 'https://doi.org/10.15640/jaa.v3n1a4',
+    links: [
+      {
+        labelIt: 'Debertolis et al. (DOI: 10.15640/jaa.v3n1a4) — Analisi archeoacustica Ħal Saflieni (70 Hz & 110–114 Hz)',
+        labelEn: 'Debertolis et al. (DOI: 10.15640/jaa.v3n1a4) — Archaeoacoustic analysis of Ħal Saflieni Hypogeum',
+        url: 'https://doi.org/10.15640/jaa.v3n1a4',
+      },
+      {
+        labelIt: 'Devereux, Jahn & Watson — Test originali Camera dell’Oracolo (Ħal Saflieni)',
+        labelEn: 'Devereux, Jahn & Watson — Original Ħal Saflieni Oracle Chamber acoustic tests',
+        url: 'https://scholar.google.com/scholar?q=Hal+Saflieni+Hypogeum+Oracle+Room+acoustics+110+Hz+70+Hz',
+      },
+    ],
     titleIt: 'Doppia risonanza (70 Hz e 110–114 Hz) nell’Ipogeo di Malta',
     titleEn: 'Double Acoustic Resonance (70 Hz & 110–114 Hz) at Ħal Saflieni',
     findingIt:
@@ -195,6 +322,18 @@ export const MYSTERY_SOURCES: Record<string, MysterySourceEntry> = {
   'chichen-itza': {
     citation: 'David Lubman (JASA 1998); Nico F. Declercq et al. (JASA 2004)',
     url: 'https://doi.org/10.1121/1.1764833',
+    links: [
+      {
+        labelIt: 'David Lubman (JASA 1998 · DOI: 10.1121/1.424061) — Studio eco chirp a Chichén Itzá',
+        labelEn: 'David Lubman (JASA 1998 · DOI: 10.1121/1.424061) — Chichén Itzá chirped echo study',
+        url: 'https://doi.org/10.1121/1.424061',
+      },
+      {
+        labelIt: 'Nico F. Declercq et al. (JASA 2004 · DOI: 10.1121/1.1764833) — Diffrazione di Bragg sui 91 gradini',
+        labelEn: 'Nico F. Declercq et al. (JASA 2004 · DOI: 10.1121/1.1764833) — 91-step Bragg diffraction model',
+        url: 'https://doi.org/10.1121/1.1764833',
+      },
+    ],
     titleIt: 'Diffrazione di Bragg e chirp acustico sui gradini di Kukulcán',
     titleEn: 'Bragg Diffraction Chirp Echo on El Castillo Staircase',
     findingIt:
@@ -390,7 +529,19 @@ export const MYSTERY_SOURCES: Record<string, MysterySourceEntry> = {
   },
   schumann: {
     citation: 'W. O. Schumann (1952); Balser & Wagner (1960, Nature)',
-    url: 'https://en.wikipedia.org/wiki/Schumann_resonances',
+    url: 'https://doi.org/10.1038/188638a0',
+    links: [
+      {
+        labelIt: 'Balser & Wagner (Nature 1960 · DOI: 10.1038/188638a0) — Misure cavità Terra–Ionosfera',
+        labelEn: 'Balser & Wagner (Nature 1960 · DOI: 10.1038/188638a0) — Earth–Ionosphere cavity measurements',
+        url: 'https://doi.org/10.1038/188638a0',
+      },
+      {
+        labelIt: 'W. O. Schumann (1952) — Origine teorica risonanza 7.83 Hz',
+        labelEn: 'W. O. Schumann (1952) — Cavity resonance theory & overview',
+        url: 'https://en.wikipedia.org/wiki/Schumann_resonances',
+      },
+    ],
     titleIt: 'Risonanza elettromagnetica della cavità Terra–Ionosfera (~7.83 Hz)',
     titleEn: 'Earth–Ionosphere Electromagnetic Cavity Resonance (~7.83 Hz)',
     findingIt:
@@ -475,6 +626,18 @@ export const MYSTERY_SOURCES: Record<string, MysterySourceEntry> = {
   'verdi-a': {
     citation: 'Decreto Ministeriale Italiano (1884) & ISO 16 (1955 / 1975)',
     url: 'https://en.wikipedia.org/wiki/Concert_pitch',
+    links: [
+      {
+        labelIt: 'Storia dello standard Concert Pitch (432 Hz Verdi vs ISO 16 440 Hz)',
+        labelEn: 'Concert Pitch Standard History (1884 Verdi 432 Hz vs ISO 16 440 Hz)',
+        url: 'https://en.wikipedia.org/wiki/Concert_pitch',
+      },
+      {
+        labelIt: 'ISO 16:1975 — Standard internazionale di accordatura 440 Hz (Acoustics)',
+        labelEn: 'ISO 16:1975 — International Standard tuning frequency (A = 440 Hz)',
+        url: 'https://www.iso.org/standard/3601.html',
+      },
+    ],
     titleIt: 'Diapason storico di Giuseppe Verdi (La4 = 432 Hz) vs ISO 440 Hz',
     titleEn: 'Verdi Tuning Standard (A4 = 432 Hz) vs ISO 16 (440 Hz)',
     findingIt:
@@ -557,8 +720,20 @@ export const MYSTERY_SOURCES: Record<string, MysterySourceEntry> = {
       'Real EEG rhythm frequency (18.0 Hz).',
   },
   'gamma-wave': {
-    citation: 'Llinás, Singer & Fries; MIT 40 Hz GENUS Research',
-    url: 'https://en.wikipedia.org/wiki/Neural_oscillation',
+    citation: 'Iaccarino, Tsai et al. (Nature 2016); MIT GENUS 40 Hz Research',
+    url: 'https://doi.org/10.1038/nature20587',
+    links: [
+      {
+        labelIt: 'Iaccarino, Tsai et al. (Nature 2016 · DOI: 10.1038/nature20587) — Stimolazione 40 Hz & microglia',
+        labelEn: 'Iaccarino, Tsai et al. (Nature 2016 · DOI: 10.1038/nature20587) — 40 Hz gamma entrainment & microglia',
+        url: 'https://doi.org/10.1038/nature20587',
+      },
+      {
+        labelIt: 'Oscillazioni neurali EEG (bande Delta–Gamma)',
+        labelEn: 'Human EEG neural oscillation bands (Delta–Gamma overview)',
+        url: 'https://en.wikipedia.org/wiki/Neural_oscillation',
+      },
+    ],
     titleIt: 'Sincronia neurale Gamma (40 Hz)',
     titleEn: '40 Hz Gamma Neural Oscillations',
     findingIt:
@@ -573,6 +748,18 @@ export const MYSTERY_SOURCES: Record<string, MysterySourceEntry> = {
   'chavin-huantar': {
     citation: 'Dr. Miriam Kolar & John Rick — Stanford CCRMA Chavín Acoustic Project (2010–2017)',
     url: 'https://ccrma.stanford.edu/groups/chavin/',
+    links: [
+      {
+        labelIt: 'Stanford CCRMA — Progetto acustico sotterraneo Chavín de Huántar',
+        labelEn: 'Stanford CCRMA — Chavín de Huántar Subterranean Acoustics Project',
+        url: 'https://ccrma.stanford.edu/groups/chavin/',
+      },
+      {
+        labelIt: 'Miriam A. Kolar (Stanford PURL) — Psicoacustica archeologica e pututu',
+        labelEn: 'Miriam A. Kolar (Stanford PURL) — Archaeological Psychoacoustics & Pututu Shells',
+        url: 'https://purl.stanford.edu/yn767xd4431',
+      },
+    ],
     titleIt: 'Risonanza di labirinto (272–340 Hz, +10–20 dB) a Chavín de Huántar',
     titleEn: 'Pututu Shell Resonance (272–340 Hz, +10–20 dB) inside Chavín Labyrinth',
     findingIt:
@@ -601,6 +788,18 @@ export const MYSTERY_SOURCES: Record<string, MysterySourceEntry> = {
   'hagia-sophia': {
     citation: 'Prof. B. V. Pentcheva & J. S. Abel — Stanford "Icons of Sound" Project',
     url: 'https://hagiasophia.stanford.edu',
+    links: [
+      {
+        labelIt: 'Stanford "Icons of Sound" — Modello acustico e IR dentro Santa Sofia',
+        labelEn: 'Stanford "Icons of Sound" — Acoustic impulse measurements inside Hagia Sophia',
+        url: 'https://hagiasophia.stanford.edu',
+      },
+      {
+        labelIt: 'Pentcheva & Abel — Pubblicazioni su riverbero bizantino e cupola (Scholar)',
+        labelEn: 'Pentcheva & Abel — Byzantine dome acoustics & reverberation papers (Scholar)',
+        url: 'https://scholar.google.com/scholar?q=Pentcheva+Abel+Hagia+Sophia+Icons+of+Sound+acoustics',
+      },
+    ],
     titleIt: 'Grande Cupola e riverbero ~10–11 s a Santa Sofia (Istanbul)',
     titleEn: 'Icons of Sound: 10–11 s Reverberation under Hagia Sophia Dome',
     findingIt:
@@ -641,17 +840,44 @@ export const MYSTERY_SOURCES: Record<string, MysterySourceEntry> = {
       'Simulates the monumental cube chamber, intersecting arches, upper whispering drum, and dome with discrete 130 ms echo trains in Web Audio.',
   },
   'chakras-solfeggio': {
-    citation: 'Scala Solfeggio moderna (396–963 Hz) / Tradizione 7 Chakra (Muladhara–Sahasrara)',
-    url: 'https://cymavis.com/chakra-meditation',
-    titleIt: '7 Chakra Solfeggio (396 · 417 · 528 · 639 · 741 · 852 · 963 Hz)',
-    titleEn: '7 Chakras Solfeggio Mapping (396 · 417 · 528 · 639 · 741 · 852 · 963 Hz)',
+    citation: 'Sistema Tantrico 7 Chakra · Solfeggio (Puleo/Horowitz 1999) · Fisiologia 0.1 Hz & Sound Meditation (PubMed)',
+    url: 'https://en.wikipedia.org/wiki/Chakra',
+    links: [
+      {
+        labelIt: 'Tradizione dei 7 Chakra (Muladhara–Sahasrara) — Contesto storico-filosofico',
+        labelEn: '7 Chakras Tradition (Muladhara–Sahasrara) — Historical & textual overview',
+        url: 'https://en.wikipedia.org/wiki/Chakra',
+      },
+      {
+        labelIt: 'Scala Solfeggio moderna (396–963 Hz) — Origine Guido d’Arezzo vs numerologia 1999',
+        labelEn: 'Modern Solfeggio frequencies (396–963 Hz) — Solmization roots vs 1999 numerology',
+        url: 'https://en.wikipedia.org/wiki/Solfeggio_frequencies',
+      },
+      {
+        labelIt: 'Kromenacker et al. (2018 · DOI: 10.1097/PSY.0000000000000603) — Respiro lento 0.1 Hz (4s+6s) & tono vagale',
+        labelEn: 'Kromenacker et al. (2018 · DOI: 10.1097/PSY.0000000000000603) — 0.1 Hz slow breathing (4s+6s) & vagal HRV',
+        url: 'https://doi.org/10.1097/PSY.0000000000000603',
+      },
+      {
+        labelIt: 'Revisione sistematica NIH PMC (PMC12398246) — Campane tibetane, ansia e bilancio autonomico',
+        labelEn: 'NIH PMC Systematic Review (PMC12398246) — Singing bowl sound meditation & stress reduction',
+        url: 'https://www.ncbi.nlm.nih.gov/pmc/articles/PMC12398246/',
+      },
+      {
+        labelIt: 'Trial controllato PubMed (PMID: 38187834) — Canto a 528 Hz, HRV parasimpatica & stress',
+        labelEn: 'PubMed Controlled Trial (PMID: 38187834) — 528 Hz chanting, parasympathetic HRV & autonomic balance',
+        url: 'https://pubmed.ncbi.nlm.nih.gov/38187834/',
+      },
+    ],
+    titleIt: '7 Chakra, Solfeggio (396–963 Hz) & Fisiologia della Respirazione 0.1 Hz',
+    titleEn: '7 Chakras, Solfeggio (396–963 Hz) & 0.1 Hz Breathing Physiology',
     findingIt:
-      'Le associazioni tra i 7 Chakra (Radice–Corona) e le frequenze Solfeggio moderne (396–963 Hz) appartengono alla tradizione meditativa contemporanea e sonora, non a misurazioni biofisiche peer-reviewed.',
+      'Le associazioni tra i 7 Chakra e i 396–963 Hz derivano dalla tradizione meditativa contemporanea (non da risonanze anatomiche fisse). Esistono però studi peer-reviewed (PubMed) sulla respirazione lenta a 0.1 Hz (ciclo 10 s = 4s+6s) per attivazione vagale/HRV e sulle meditazioni con campane sonore e 528 Hz per riduzione dello stress.',
     findingEn:
-      'The pairing of the 7 Chakras (Root–Crown) with modern Solfeggio frequencies (396–963 Hz) comes from contemporary sound-meditation tradition rather than peer-reviewed biophysical measurements.',
+      'Pairing the 7 Chakras with 396–963 Hz comes from modern meditation & numerological tradition rather than fixed anatomical resonances. However, peer-reviewed PubMed studies document vagal/HRV entrainment at 0.1 Hz slow breathing (10 s cycle = 4s+6s) alongside stress reduction from singing bowls and 528 Hz chanting.',
     appNoteIt:
-      'Usa le 7 frequenze e i colori tradizionali per guidare onde stazionarie circolari/sferiche, timbro armonico e guida respiratoria 4s/6s.',
+      'Le 7 frequenze e colori pilotano loto yantra, piastra/orb stazionari e guida respiratoria 4s/6s (0.1 Hz).',
     appNoteEn:
-      'Uses the 7 traditional frequencies and colors to drive standing-wave geometry, harmonic synthesis, and a 4s/6s breath pacing cue.',
+      'Uses the 7 tones and colors to drive centered lotus yantra, standing-wave patterns, and a 0.1 Hz (4s/6s) breath pacing ring.',
   },
 };

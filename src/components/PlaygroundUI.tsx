@@ -109,7 +109,7 @@ interface PlaygroundUIProps {
   onSeekTrack: (timeSec: number) => void;
   onStopMusic: () => void;
   onListenMysteryPreset: (preset?: MysteryPreset) => void;
-  onSelectChakra: (chakra: ChakraPreset) => void;
+  onSelectChakra: (chakra: ChakraPreset, forcePlay?: boolean) => void;
   onExportPng: () => void;
   onUploadGlb: (file: File) => void;
   onUnloadGlb: () => void;
@@ -305,10 +305,10 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
     CHAKRA_PRESETS.find((c) => c.id === state.chakraId) ?? CHAKRA_PRESETS[3];
 
   useEffect(() => {
-    if (state.mode !== 'chakras' && chakraSessionActive) {
+    if ((state.mode !== 'chakras' || !state.soundOn) && chakraSessionActive) {
       setChakraSessionActive(false);
     }
-  }, [state.mode, chakraSessionActive]);
+  }, [state.mode, state.soundOn, chakraSessionActive]);
 
   useEffect(() => {
     if (!chakraSessionActive || state.mode !== 'chakras') return;
@@ -1145,23 +1145,56 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
                     ? MYSTERY_SOURCES['chakras-solfeggio'].appNoteEn
                     : MYSTERY_SOURCES['chakras-solfeggio'].appNoteIt}
                 </div>
-                <div>
-                  <a
-                    href={MYSTERY_SOURCES['chakras-solfeggio'].url}
-                    target="_blank"
-                    rel="noreferrer"
-                    style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: 4,
-                      color: '#7cb8ff',
-                      textDecoration: 'none',
-                      fontSize: 11,
-                    }}
-                  >
-                    {t.sourcesOpenLink} <ArrowUpRight size={12} />
-                  </a>
-                </div>
+                {(() => {
+                  const chakraSrc = MYSTERY_SOURCES['chakras-solfeggio'];
+                  const chakraLinks = chakraSrc.links?.length
+                    ? chakraSrc.links
+                    : chakraSrc.url
+                    ? [{ labelIt: chakraSrc.citation, labelEn: chakraSrc.citation, url: chakraSrc.url }]
+                    : [];
+                  return chakraLinks.length > 0 ? (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 5, marginTop: 4 }}>
+                      {chakraLinks.map((lnk, idx) => (
+                        <div
+                          key={idx}
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            gap: 10,
+                            padding: '5px 8px',
+                            borderRadius: 7,
+                            background: 'rgba(255,255,255,0.04)',
+                            border: '1px solid rgba(255,255,255,0.1)',
+                          }}
+                        >
+                          <span style={{ fontSize: 11, color: 'rgba(255,255,255,0.84)', lineHeight: 1.35 }}>
+                            {lang === 'en' ? lnk.labelEn : lnk.labelIt}
+                          </span>
+                          <a
+                            href={lnk.url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: 3,
+                              color: '#7cb8ff',
+                              textDecoration: 'underline',
+                              textUnderlineOffset: '3px',
+                              fontSize: 11,
+                              whiteSpace: 'nowrap',
+                              flexShrink: 0,
+                            }}
+                          >
+                            <span>{t.sourcesOpenLink}</span>
+                            <ArrowUpRight size={12} />
+                          </a>
+                        </div>
+                      ))}
+                    </div>
+                  ) : null;
+                })()}
               </div>
             )}
 
@@ -1286,27 +1319,55 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
                             <span style={{ color: 'rgba(255,255,255,0.5)' }}>{t.sourcesAppBehavior} </span>
                             {src ? (lang === 'en' ? src.appNoteEn : src.appNoteIt) : shapeLabels[m.recommendedShape]}
                           </div>
-                          {src?.url && (
-                            <div style={{ marginTop: 2 }}>
-                              <a
-                                href={src.url}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                style={{
-                                  display: 'inline-flex',
-                                  alignItems: 'center',
-                                  gap: 4,
-                                  fontSize: 11,
-                                  color: '#dbe8ff',
-                                  textDecoration: 'underline',
-                                  textUnderlineOffset: '3px',
-                                }}
-                              >
-                                <span>{t.sourcesOpenLink}</span>
-                                <ArrowUpRight size={13} />
-                              </a>
-                            </div>
-                          )}
+                          {(() => {
+                            const entryLinks = src?.links?.length
+                              ? src.links
+                              : src?.url
+                              ? [{ labelIt: src.citation, labelEn: src.citation, url: src.url }]
+                              : [];
+                            return entryLinks.length > 0 ? (
+                              <div style={{ display: 'flex', flexDirection: 'column', gap: 5, marginTop: 4 }}>
+                                {entryLinks.map((lnk, idx) => (
+                                  <div
+                                    key={idx}
+                                    style={{
+                                      display: 'flex',
+                                      alignItems: 'center',
+                                      justifyContent: 'space-between',
+                                      gap: 10,
+                                      padding: '5px 8px',
+                                      borderRadius: 7,
+                                      background: 'rgba(255,255,255,0.04)',
+                                      border: '1px solid rgba(255,255,255,0.1)',
+                                    }}
+                                  >
+                                    <span style={{ fontSize: 11, color: 'rgba(255,255,255,0.82)', lineHeight: 1.35 }}>
+                                      {lang === 'en' ? lnk.labelEn : lnk.labelIt}
+                                    </span>
+                                    <a
+                                      href={lnk.url}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      style={{
+                                        display: 'inline-flex',
+                                        alignItems: 'center',
+                                        gap: 3,
+                                        fontSize: 11,
+                                        color: '#7cb8ff',
+                                        textDecoration: 'underline',
+                                        textUnderlineOffset: '3px',
+                                        whiteSpace: 'nowrap',
+                                        flexShrink: 0,
+                                      }}
+                                    >
+                                      <span>{t.sourcesOpenLink}</span>
+                                      <ArrowUpRight size={13} />
+                                    </a>
+                                  </div>
+                                ))}
+                              </div>
+                            ) : null;
+                          })()}
                         </div>
                       )}
                     </div>
@@ -2364,14 +2425,21 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, minmax(0, 1fr))', gap: 6 }}>
                 {CHAKRA_PRESETS.map((c) => {
                   const sel = state.chakraId === c.id;
+                  const activePlaying = sel && state.soundOn;
                   return (
                     <button
                       key={c.id}
                       type="button"
                       onClick={() => onSelectChakra(c)}
                       style={{
-                        background: sel ? `${c.color}28` : 'rgba(255,255,255,0.04)',
-                        border: `1px solid ${sel ? c.color : 'rgba(255,255,255,0.12)'}`,
+                        background: activePlaying
+                          ? `${c.color}28`
+                          : sel
+                          ? `${c.color}12`
+                          : 'rgba(255,255,255,0.04)',
+                        border: `1px solid ${
+                          activePlaying ? c.color : sel ? `${c.color}70` : 'rgba(255,255,255,0.12)'
+                        }`,
                         borderRadius: 8,
                         padding: '8px 4px',
                         cursor: 'pointer',
@@ -2387,7 +2455,7 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
                           width: 8,
                           height: 8,
                           borderRadius: '50%',
-                          background: c.color,
+                          background: sel && !state.soundOn ? `${c.color}66` : c.color,
                         }}
                       />
                       <span style={{ fontSize: 10, fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '100%' }}>
@@ -3250,7 +3318,7 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
                   } else {
                     setChakraSecondsLeft(chakraMinutes * 60);
                     setChakraSessionActive(true);
-                    onSelectChakra(activeChakra);
+                    onSelectChakra(activeChakra, true);
                   }
                 }}
                 style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 11 }}
@@ -3373,15 +3441,22 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, minmax(0, 1fr))', gap: 6 }}>
             {CHAKRA_PRESETS.map((c) => {
               const selected = state.chakraId === c.id;
+              const activePlaying = selected && state.soundOn;
               return (
                 <button
                   key={c.id}
                   type="button"
                   onClick={() => onSelectChakra(c)}
                   style={{
-                    background: selected ? `${c.color}2a` : 'rgba(255,255,255,0.035)',
-                    border: `1px solid ${selected ? c.color : 'rgba(255,255,255,0.12)'}`,
-                    boxShadow: selected ? `0 0 12px ${c.color}33` : 'none',
+                    background: activePlaying
+                      ? `${c.color}2a`
+                      : selected
+                      ? `${c.color}12`
+                      : 'rgba(255,255,255,0.035)',
+                    border: `1px solid ${
+                      activePlaying ? c.color : selected ? `${c.color}70` : 'rgba(255,255,255,0.12)'
+                    }`,
+                    boxShadow: activePlaying ? `0 0 12px ${c.color}33` : 'none',
                     borderRadius: 9,
                     padding: '8px 6px',
                     cursor: 'pointer',
@@ -3398,8 +3473,8 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
                       width: 9,
                       height: 9,
                       borderRadius: '50%',
-                      background: c.color,
-                      boxShadow: `0 0 6px ${c.color}`,
+                      background: selected && !state.soundOn ? `${c.color}66` : c.color,
+                      boxShadow: activePlaying ? `0 0 6px ${c.color}` : 'none',
                     }}
                   />
                   <span

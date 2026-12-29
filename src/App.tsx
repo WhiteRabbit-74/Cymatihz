@@ -461,7 +461,7 @@ export function App() {
   );
 
   const handleSelectChakra = useCallback(
-    (chakra: ChakraPreset) => {
+    (chakra: ChakraPreset, forcePlay = false) => {
       if (musicSource === 'file') {
         const el = audioEngine.getAudioElement();
         if (el && !el.paused) {
@@ -479,17 +479,21 @@ export function App() {
       }
       audioEngine.ensureContext();
       setLastImpulseAt(performance.now());
-      setState((prev) => ({
-        ...prev,
-        mode: 'chakras',
-        chakraId: chakra.id,
-        freqHz: chakra.freqHz,
-        chord: 'Single',
-        chordLayout: 'layers',
-        colorTheme: 'custom',
-        particleColor: chakra.color,
-        soundOn: true,
-      }));
+      setState((prev) => {
+        const isSameChakra = prev.mode === 'chakras' && prev.chakraId === chakra.id;
+        const nextSoundOn = forcePlay ? true : isSameChakra ? !prev.soundOn : true;
+        return {
+          ...prev,
+          mode: 'chakras',
+          chakraId: chakra.id,
+          freqHz: chakra.freqHz,
+          chord: 'Single',
+          chordLayout: 'layers',
+          colorTheme: 'custom',
+          particleColor: chakra.color,
+          soundOn: nextSoundOn,
+        };
+      });
     },
     [audioEngine, musicSource]
   );

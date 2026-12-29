@@ -74,7 +74,7 @@ export const ChakraOverlay: React.FC<ChakraOverlayProps> = ({
       ctx.clearRect(0, 0, w, h);
 
       const cx = w * 0.5;
-      const cy = h * 0.46;
+      const cy = h * 0.5;
       const baseR = Math.min(w, h) * 0.31 * (0.94 + phase * 0.06);
 
       ctx.save();
@@ -149,7 +149,7 @@ export const ChakraOverlay: React.FC<ChakraOverlayProps> = ({
           style={{
             position: 'absolute',
             inset: 0,
-            background: `radial-gradient(circle at 50% 46%, ${chakra.color}24 0%, ${chakra.color}0d 34%, rgba(0,0,0,0) 68%)`,
+            background: `radial-gradient(circle at 50% 50%, ${chakra.color}24 0%, ${chakra.color}0d 34%, rgba(0,0,0,0) 68%)`,
             transition: 'background 500ms ease',
           }}
         />
@@ -166,7 +166,6 @@ export const ChakraOverlay: React.FC<ChakraOverlayProps> = ({
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
-            paddingBottom: '6vh',
           }}
         >
           <div
