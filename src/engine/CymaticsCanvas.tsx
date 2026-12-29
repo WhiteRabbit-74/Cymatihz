@@ -136,16 +136,27 @@ const COLOR_THEME_TO_INDEX: Record<ColorTheme, number> = {
 
 function getCameraAngleSpherical(
   angle: CameraAngle,
-  shape: ContainerShape
+  shape: ContainerShape,
+  mode: CymaticsState['mode']
 ): { theta: number; phi: number; dist: number } {
-  const defaultDist = shape === 'giza_plateau' ? 3.85 : 2.95;
+  let defaultDist = shape === 'giza_plateau' ? 3.85 : 2.95;
+  if (mode === 'chakras') {
+    const tallOrWide =
+      shape === 'pyramid' ||
+      shape === 'cube' ||
+      shape === 'cylinder' ||
+      shape === 'merkaba';
+    defaultDist = tallOrWide ? 4.05 : shape === 'giza_plateau' ? 4.2 : 3.25;
+  } else if (shape === 'pyramid') {
+    defaultDist = 3.25;
+  }
   switch (angle) {
     case 'symmetrical':
       return { theta: 0, phi: Math.PI * 0.5, dist: defaultDist };
     case 'front':
       return { theta: Math.PI * 0.25, phi: Math.PI * 0.48, dist: defaultDist };
     case 'above':
-      return { theta: 0.0001, phi: 0.012, dist: defaultDist + 0.15 };
+      return { theta: 0.0001, phi: 0.0005, dist: defaultDist + 0.15 };
     case 'edge':
       return { theta: Math.PI * 0.5, phi: Math.PI * 0.5, dist: defaultDist };
     case 'high':
@@ -708,10 +719,14 @@ export const CymaticsCanvas: React.FC<CymaticsCanvasProps> = ({
 
     const animate = () => {
       rafId = requestAnimationFrame(animate);
+      const s = stateRef.current;
+      if (s.mode === 'tools') {
+        clock.getDelta();
+        return;
+      }
       const rawDelta = clock.getDelta();
       const dt = Math.min(rawDelta, 0.05);
       const t = clock.elapsedTime;
-      const s = stateRef.current;
 
       // Resolve requested quality or auto-step smoothly from fast Low boot to Medium on capable GPUs
       if (s.quality !== 'auto') {
@@ -788,7 +803,7 @@ export const CymaticsCanvas: React.FC<CymaticsCanvasProps> = ({
         engineRefs.current.innerOrbPoints.visible = level2 && s.innerOrbInsideShapes;
       }
 
-      const baseCam = getCameraAngleSpherical(s.angle, s.shape);
+      const baseCam = getCameraAngleSpherical(s.angle, s.shape, s.mode);
       let theta = baseCam.theta + dragOffsetTheta;
       let phi = baseCam.phi + dragOffsetPhi;
       let dist = Math.max(1.15, baseCam.dist + zoomOffset);
@@ -1217,6 +1232,8 @@ export const CymaticsCanvas: React.FC<CymaticsCanvasProps> = ({
         position: 'fixed',
         inset: 0,
         background: '#000000',
+        visibility: state.mode === 'tools' ? 'hidden' : 'visible',
+        pointerEvents: state.mode === 'tools' ? 'none' : 'auto',
         cursor: state.locked ? 'default' : draggingCursor ? 'grabbing' : 'grab',
       }}
     >

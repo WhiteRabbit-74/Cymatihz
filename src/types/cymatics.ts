@@ -1,6 +1,8 @@
 import type { ChakraId } from '../audio/chakras';
 
-export type PlayMode = 'freqs' | 'mysteries' | 'music' | 'chakras';
+export type PlayMode = 'freqs' | 'mysteries' | 'music' | 'chakras' | 'tools';
+
+export type ToolId = 'sand_table';
 
 export type ContainerShape =
   | 'sphere'
@@ -166,6 +168,7 @@ export interface CymaticsState {
   particleColor: string;
   colorTheme: ColorTheme;
   plateMedium: PlateMedium;
+  activeTool: ToolId;
 }
 
 export interface MusicFeatures {
@@ -262,4 +265,5 @@ export const DEFAULT_STATE: CymaticsState = {
   particleColor: '#ffffff',
   colorTheme: 'custom',
   plateMedium: 'metal',
+  activeTool: 'sand_table',
 };

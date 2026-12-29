@@ -1,8 +1,10 @@
 <div align="center">
 
+![Cymatihz Orbs Banner](docs/images/banner-hero.svg)
+
 # CYMATIHZ ORBS
 
-### Real-Time GPU 3D Wave Cymatics, Monument Acoustics & Music-Reactive Geometries
+### Real-Time GPU 3D Wave Cymatics, Monument Acoustics, Kinetic Sand Table & Music-Reactive Geometries
 
 **English** · [Italiano](README.it.md)
 
@@ -15,11 +17,11 @@
 
 ![Cymatihz Orbs Live Morph Preview](docs/images/preview-morph.gif)
 
-*Zero-freeze interactive Canvas 2D magnetic particle intro & WebGL2 GPU cymatics playground (18k to 110k grains, FDTD 32³ / 48³ 3D wave solver, Kirchhoff-Love aluminum plates, Bessel CymaScope fluid waves, 3D Faraday water ripples, and 7-Chakra meditation) driven by pure tones, instruments, uploaded songs, and 45 preset geometries.*
+*Interactive Canvas 2D magnetic particle intro, WebGL2 GPU cymatics playground (`18k` to `110k` grains, FDTD `32³ / 48³` 3D wave solver, Kirchhoff-Love aluminum plates, Bessel CymaScope fluid, 3D Faraday water ripples, 7-Chakra meditation) and continuous `960×960` heightfield Kinetic Sand Table with perimeter Rim LEDs.*
 
 </div>
 
----
+<p align="center"><img src="docs/images/divider-wave.svg" width="100%" alt="" /></p>
 
 ## What it does
 
@@ -31,11 +33,11 @@
   - **Aluminum (Kirchhoff)**: Precomputed free-edge Kirchhoff-Love circular eigenmodes $R_{mn}(r)\cos(m\theta)$ (`Q = 38` modal separation) and D4 Rayleigh-Ritz square modes, coupled in Music mode with a **256×256 2D radial Wave PDE ripple solver**.
   - **Fluid (CymaScope)**: Continuous polar Bessel $J_0 / J_m(kr)\cos(m\theta)$ capillary-gravity standing waves.
   - **3D Water (Faraday)**: Specular three-dimensional fluid surface mesh deforming live under Faraday standing-wave interference.
-- **7 Chakras Mode (`chakras.ts` + `ChakraOverlay.tsx`)**: Dedicated 4th bottom-left tab featuring traditional `396–963 Hz` Solfeggio cards (click to play, re-click active card to mute), optional `Om 136 Hz`, viewport-centered lotus yantra & radial glow, `0.1 Hz (4s / 6s)` breathing guide ring, `3m / 5m / 10m` session timer, and 7 procedural Web Audio ambient textures (`Ocean`, `Brook`, `Campfire`, `Meadow`, `Singing Bowl`, `Space`, `Tambura`).
-- **Monument Room Acoustics (`ConvolverNode`)**: Switching structures dynamically loads a procedural acoustic Impulse Response tailored to each monument (Cheops `~1.9 s`, Pantheon `4.2 s`, Red Pyramid `2.72 s`, Stonehenge `~0.68 s`, Kukulcán `91`-step Bragg chirp, Hagia Sophia `6.5 s` / `~10.5 s` tail, Pisa Baptistery `7.2 s`, Gol Gumbaz `11` gallery echoes, Chavín cross-ducts, Epidaurus `500 Hz` diffraction filter).
-- **Persistent Music Player across Modes**: Load an **MP3 / WAV / OGG / FLAC**, Demo track, or live Microphone in `Music`, then freely browse `Mysteries` — a compact bottom **Mini-Player** keeps your song running and driving the 3D orbs inside any chosen monument.
+- **7 Chakras Mode (`chakras.ts` + `ChakraOverlay.tsx`)**: Dedicated 4th bottom-left tab featuring traditional `396–963 Hz` Solfeggio cards (click to play, re-click active card to mute), optional `Om 136 Hz`, camera-aligned centered lotus yantra & radial glow across all 3D shapes (including Sphere, Square & Pyramid), `0.1 Hz (4s / 6s)` breathing guide ring, `3m / 5m / 10m` session timer, and 7 procedural Web Audio ambient textures (`Ocean`, `Brook`, `Campfire`, `Meadow`, `Singing Bowl`, `Space`, `Tambura`).
+- **Kinetic Sand Table (`Tools Studio` · `SandTableCanvas.tsx`)**: Continuous `640×640` `Float32Array` heightfield with directional ridge/groove slope shading (zero stroke-chunk artifacts), `Two-tone curve` (8 harmonic & irrational ratios `π`, `φ`, `e`, `√2`, `3:2`, `5:4`, `22:7`, `355:113`), `Sound ripple` (`20–880 Hz`), `Rose`, and 24 perimeter LEDs across 12 `Rim lighting` themes, custom hex color swatches, playback speed (`0.25×`–`16×`), `Smooth sand`, `Finish now`, and PNG export.
+- **Monument Room Acoustics (`ConvolverNode`) & Persistent Mini-Player**: Switching structures loads a procedural Impulse Response (`Cheops`, `Pantheon`, `Red Pyramid`, `Kukulcán` Bragg chirp, `Hagia Sophia`, `Pisa Baptistery`, `Gol Gumbaz`, `Chavín`, `Epidaurus`), while loading **MP3 / WAV / OGG / FLAC**, Demo, or Microphone keeps playing across `Mysteries` via the compact bottom Mini-Player.
 
----
+<p align="center"><img src="docs/images/divider-wave.svg" width="100%" alt="" /></p>
 
 ## Gallery
 
@@ -100,9 +102,19 @@
       <br /><sub><b>Multi-Link Sources Modal</b> · Labeled study citations &amp; direct links</sub>
     </td>
   </tr>
+  <tr>
+    <td width="50%" align="center">
+      <img src="docs/images/sand-table.png" alt="Kinetic Sand Table Heightfield" />
+      <br /><sub><b>Kinetic Sand Table</b> · Seamless <code>640×640</code> heightfield + ridge lighting</sub>
+    </td>
+    <td width="50%" align="center">
+      <img src="docs/images/sand-table-led.png" alt="Sand Table Sound Ripple and Rim LED" />
+      <br /><sub><b>Sand Table Rim LEDs</b> · Sound Ripple waves &amp; 12 Rainbow/Theme rim modes</sub>
+    </td>
+  </tr>
 </table>
 
-> Full `.mp4` preview clip: [`docs/images/preview-morph.mp4`](docs/images/preview-morph.mp4).
+> Smooth 30 FPS `.mp4` 9-scene promo (`20.4 s`): [`docs/images/preview-morph.mp4`](docs/images/preview-morph.mp4) (`preview-morph.gif` at `14 FPS`, 9 scenes).
 
 ---
 
@@ -122,13 +134,13 @@ Switch between **1 Unified Orb**, **4 Split Orbs** (`2x2 Grid` with top-right pe
 - **7 Chakra Presets (`chakras.ts`)**: `396–963 Hz` Solfeggio cards with click-to-play / re-click-to-mute toggle, optional `Om 136 Hz`, `0.1 Hz (4s/6s)` breathing cue, centered lotus overlay, timer (`3m / 5m / 10m`), and 7 ambient generators.
 - **IT / EN Switch**, **A4 = 440 Hz / 432 Hz**, 10 scales (`Hirajoshi`, `Raga Bhairav`, `Raga Yaman`, `Pentatonic`, `Solfeggio`, etc.), continuous `20–1200 Hz` slider, `Auto Sweep` (starting cleanly from `20 Hz`), and playable keyboard keys (`A`–`K`).
 
-### 3. Unified Visuals, Shapes, Learn & Mysteries (`45 Presets`)
-- **Dedicated `Visuals & 3D Physics` Panel (`bottom-right`)**: Unified across all 4 modes (`Freqs`, `Mysteries`, `Music`, `Chakras`) for adjusting **Grains** (`18k / 48k / 76k / 110k`), **3D Physics Quality** (`Auto / Low / Med 32³ / High 48³`), **Mirror**, **Orbit**, **Inner Orb**, and **Wireframe**.
-- **Bottom-Right `Shapes`**: Base containers (`Sphere`, `Cube`, `Cylinder`, `Pyramid`, `Torus`, `Merkaba`, `Circular / Square Chladni Plate` with **Aluminum / Fluid / 3D Water** selector) + **custom `.glb / .gltf` 3D upload** with automatic SDF/voxelization.
+### 3. Unified Visuals, Shapes, Tools Studio, Learn & Mysteries (`45 Presets`)
+- **Dedicated `Visuals & 3D Physics` Panel (`bottom-right`)**: Unified across all 4 Orbs modes (`Freqs`, `Mysteries`, `Music`, `Chakras`) for adjusting **Grains** (`18k / 48k / 76k / 110k`), **3D Physics Quality** (`Auto / Low / Med 32³ / High 48³`), **Mirror**, **Orbit**, **Inner Orb**, and **Wireframe**.
+- **Bottom-Right `Shapes` & `Tools Studio`**: Base 3D/2D containers (`Sphere`, `Cube`, `Cylinder`, `Pyramid`, `Torus`, `Merkaba`, `Circular / Square Chladni Plate` with **Aluminum / Fluid / 3D Water**), **custom `.glb / .gltf` 3D upload** with automatic SDF/voxelization, plus the dedicated **`Tools Studio →`** catalog housing standalone workspaces (`Kinetic Sand Table`).
 - **`Mysteries` (45 Presets)**: Ancient archaeoacoustic structures (`Cheops`, `Khafre · Malanga SAR`, `Giza Plateau`, `Bent & Red Pyramids`, `Djoser`, `Göbekli Tepe`, `Newgrange`, `Ħal Saflieni Hypogeum`, `Chavín de Huántar`, `Epidaurus`, `Hagia Sophia`, `Pisa Baptistery`, `Gol Gumbaz`, `Kukulcán`, `Pantheon`, `Stonehenge`), **12 Molecules octave-folded from measured IR/Raman spectra ($\text{cm}^{-1}$)**, Earth/Physics references, and Brainwaves.
-- **`Sources`, `Learn` & Update Shield**: **`Sources`** (`Fonti` in IT) displays labeled multi-study citations and direct external `Source ↗` links; **`Learn`** (`Impara`) includes 6 bilingual physics & workflow guides (`learnGuides.ts`); an amber **Shield** notifies users in the top-right bar when a newer release exists on GitHub.
+- **Context-Aware `Sources` / `Info`, `Learn` & Update Shield**: **`Sources`** (`Fonti` in IT) displays only inside `Mysteries` and `Chakras` with labeled multi-study citations; inside `Tools Studio` it turns into **`Info`** explaining the tool's math and parameters. **`Learn`** (`Impara`) includes 6 bilingual guides (`learnGuides.ts`), and an amber **Shield** alerts users when a newer GitHub release is available.
 
----
+<p align="center"><img src="docs/images/divider-wave.svg" width="100%" alt="" /></p>
 
 ## Quick Start
 
@@ -149,12 +161,13 @@ Open `http://localhost:5173/` in a modern WebGL2 browser.
 | Shift-bend frequency | `Shift` + horizontal drag (in `Freqs` mode) |
 | Load song or 3D model | Drag & drop `.mp3 / .wav / .glb` onto the window |
 | Switch Aluminum / Fluid / 3D Water | Bottom-right `Shapes` drawer |
+| Open Kinetic Sand Table | Click `Tools Studio →` in the bottom-left bar |
 | Toggle Chakra sound on/off | Click any Chakra card · Re-click active card to mute |
-| Adjust Grains / FDTD Quality / Mirror | Bottom-right `Visuals & 3D Physics` icon (all modes) |
+| Adjust Grains / FDTD Quality / Mirror | Bottom-right `Visuals & 3D Physics` icon (Orbs modes) |
 | Export PNG or record WebM | Top-right `PNG` · `Record` buttons |
 | Play scale notes | Open `Keys & Morph` and press `A`–`K` |
 
----
+<p align="center"><img src="docs/images/divider-wave.svg" width="100%" alt="" /></p>
 
 ## Project Structure
 
@@ -169,13 +182,16 @@ src/
 ├── components/
 │   ├── ChakraOverlay.tsx    # Centered Chakra radial aura, lotus yantra Canvas 2D & 4s/6s breath ring
 │   ├── IntroParticles.tsx   # Canvas 2D magnetic particle wordmark intro & space dust backdrop
-│   └── PlaygroundUI.tsx     # 4-corner HUD, Chakra dock, Color Themes, Learn, Sources & Update modals
+│   ├── PlaygroundUI.tsx     # 4-corner HUD, Chakra dock, Tools Studio modal, Color Themes, Learn, Sources & Info
+│   ├── SandTableCanvas.tsx  # 640×640 Float32 heightfield kinetic dish, slope shading & 24 perimeter Rim LEDs
+│   └── SandTableUI.tsx      # Dedicated Sand Table pattern, Rim lighting & playback controls
 ├── engine/
 │   ├── CymaticsCanvas.tsx   # Three.js renderer, auto-FPS quality tiering, 2x2 grid, 16 Mbps WebM & PNG capture
 │   ├── chladniPhysics.ts    # Exact Kirchhoff circular R_{mn}(r) & D4 Rayleigh-Ritz square eigenmodes
 │   ├── fboGuard.ts          # WebGL2 float-RT probing & FRAMEBUFFER_COMPLETE safety checks
 │   ├── plateWave2d.ts       # WebGL2 256x256 2D radial Wave PDE ping-pong tank for Music plates
 │   ├── particleSimFbo.ts    # WebGL2 Ping-Pong position/velocity FBO particle physics simulator
+│   ├── sandTableMath.ts     # Two-tone 8 ratios, Sound ripple, Rose curves & 12 Rim LED palettes
 │   ├── waveFieldFdtd.ts     # WebGL2 3D FDTD wave equation ping-pong GPU solver (32³ / 48³)
 │   ├── cymaticsShaders.ts   # GLSL standing waves, Bessel CymaScope fluid, 3D Water Faraday & SDF clamping
 │   └── meshSampler.ts       # Parametric volumes, ancient archaeoacoustic structures & GLB voxel/SDF loader
@@ -183,7 +199,7 @@ src/
 └── types/cymatics.ts        # App state, ColorTheme, QualityPreset, PlateMedium & preset types
 ```
 
----
+<p align="center"><img src="docs/images/divider-wave.svg" width="100%" alt="" /></p>
 
 ## License
 

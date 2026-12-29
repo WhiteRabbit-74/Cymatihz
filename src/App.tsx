@@ -14,7 +14,16 @@ import { CHAKRA_PRESETS, ChakraPreset } from './audio/chakras';
 import { ChakraOverlay } from './components/ChakraOverlay';
 import { IntroParticles } from './components/IntroParticles';
 import { PlaygroundUI } from './components/PlaygroundUI';
+import { SandTableCanvas } from './components/SandTableCanvas';
 import { CymaticsCanvas } from './engine/CymaticsCanvas';
+import {
+  DEFAULT_SAND_TABLE_CONFIG,
+  SAND_RATIO_PRESETS,
+  SAND_RIM_THEMES,
+  SandPatternMode,
+  SandRimMode,
+  SandTableConfig,
+} from './engine/sandTableMath';
 import {
   ParsedGlbMesh,
   SampledGeometryData,
@@ -86,7 +95,14 @@ export function App() {
 
   const audioEngine = useMemo(() => new CymaticsAudioEngine(), []);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const sandCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const recorderRef = useRef<MediaRecorder | null>(null);
+
+  const [sandTableConfig, setSandTableConfig] = useState<SandTableConfig>(DEFAULT_SAND_TABLE_CONFIG);
+  const [sandIsDrawing, setSandIsDrawing] = useState(false);
+  const [sandSmoothSignal, setSandSmoothSignal] = useState(0);
+  const [sandFinishSignal, setSandFinishSignal] = useState(0);
+  const [sandProgressPct, setSandProgressPct] = useState(0);
 
   const [musicFeatures, setMusicFeatures] = useState<MusicFeatures>(INITIAL_MUSIC_FEATURES);
   const [musicSource, setMusicSource] = useState<MusicSourceType>('none');
@@ -174,7 +190,11 @@ export function App() {
       musicSource === 'mic' ||
       (musicSource === 'file' && isTrackPlaying);
     const shouldPlaySynth =
-      state.soundOn && state.mode !== 'music' && state.mode !== 'chakras' && !isMusicPlaybackRunning;
+      state.soundOn &&
+      state.mode !== 'music' &&
+      state.mode !== 'chakras' &&
+      state.mode !== 'tools' &&
+      !isMusicPlaybackRunning;
     const freqs =
       state.mode === 'mysteries'
         ? [state.freqHz]
@@ -499,19 +519,22 @@ export function App() {
   );
 
   const handleExportPng = useCallback(() => {
-    const canvas = canvasRef.current;
+    const isSandTool = state.mode === 'tools' && state.activeTool === 'sand_table';
+    const canvas = isSandTool ? sandCanvasRef.current : canvasRef.current;
     if (!canvas) return;
     try {
       const url = canvas.toDataURL('image/png');
       const a = document.createElement('a');
       a.href = url;
-      a.download = `cymatihz-${state.shape}-${Math.round(state.freqHz)}hz.png`;
+      a.download = isSandTool
+        ? `cymatihz-sand-table-${sandTableConfig.patternMode}.png`
+        : `cymatihz-${state.shape}-${Math.round(state.freqHz)}hz.png`;
       a.click();
       showToast(state.language === 'en' ? 'PNG snapshot saved' : 'Immagine PNG salvata');
     } catch {
       showToast(state.language === 'en' ? 'PNG export failed' : 'Esportazione PNG non riuscita');
     }
-  }, [showToast, state.freqHz, state.language, state.shape]);
+  }, [sandTableConfig.patternMode, showToast, state.activeTool, state.freqHz, state.language, state.mode, state.shape]);
 
   const handleSeekTrack = useCallback(
     (timeSec: number) => {
@@ -605,6 +628,26 @@ export function App() {
   }, [audioEngine, isRecording, showToast]);
 
   const handleRandomize = useCallback(() => {
+    if (state.mode === 'tools' && state.activeTool === 'sand_table') {
+      const pick = <T,>(arr: T[]) => arr[Math.floor(Math.random() * arr.length)];
+      const patterns: SandPatternMode[] = ['two_tone', 'sound_ripple', 'rose'];
+      const rims: SandRimMode[] = ['plain', 'your_color', 'follow_ball', 'two_colors', 'theme'];
+      setSandTableConfig((prev) => ({
+        ...prev,
+        patternMode: pick(patterns),
+        ratioId: pick(SAND_RATIO_PRESETS).id,
+        turns: 24 + Math.floor(Math.random() * 55),
+        toneHz: 220 + Math.floor(Math.random() * 880),
+        rings: 12 + Math.floor(Math.random() * 20),
+        waveDepth: Number((0.15 + Math.random() * 0.45).toFixed(2)),
+        petals: 3 + Math.floor(Math.random() * 14),
+        drift: Number((0.02 + Math.random() * 0.1).toFixed(2)),
+        rimMode: pick(rims),
+        rimTheme: pick(SAND_RIM_THEMES).id,
+      }));
+      setSandIsDrawing(true);
+      return;
+    }
     const shapes: ContainerShape[] = [
       'sphere',
       'cube',
@@ -670,7 +713,7 @@ export function App() {
         freqHz: randomFreq,
       };
     });
-  }, [allMysteries]);
+  }, [allMysteries, state.activeTool, state.mode]);
 
   const handleShare = useCallback(() => {
     const url = window.location.href;
@@ -717,6 +760,16 @@ export function App() {
         onEffectiveQualityChange={setEffectiveQuality}
         canvasRefOut={canvasRef}
       />
+      {state.mode === 'tools' && state.activeTool === 'sand_table' && !showIntro && (
+        <SandTableCanvas
+          config={sandTableConfig}
+          isDrawing={sandIsDrawing}
+          smoothSignal={sandSmoothSignal}
+          finishSignal={sandFinishSignal}
+          onProgressChange={setSandProgressPct}
+          canvasRefOut={sandCanvasRef}
+        />
+      )}
       <ChakraOverlay
         visible={state.mode === 'chakras' && !showIntro}
         chakra={CHAKRA_PRESETS.find((c) => c.id === state.chakraId) ?? CHAKRA_PRESETS[3]}
@@ -771,6 +824,16 @@ export function App() {
         onToggleRecord={handleToggleRecord}
         onRandomize={handleRandomize}
         onShare={handleShare}
+        sandTableConfig={sandTableConfig}
+        setSandTableConfig={setSandTableConfig}
+        sandIsDrawing={sandIsDrawing}
+        onToggleSandDrawing={() => setSandIsDrawing((v) => !v)}
+        onSmoothSand={() => {
+          setSandSmoothSignal((s) => s + 1);
+          setSandIsDrawing(true);
+        }}
+        onFinishSand={() => setSandFinishSignal((s) => s + 1)}
+        sandProgressPct={sandProgressPct}
       />
       {showIntro && <IntroParticles onDismiss={() => setShowIntro(false)} />}
     </div>

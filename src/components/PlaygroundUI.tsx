@@ -15,6 +15,7 @@ import {
   Eye,
   GraduationCap,
   Grid2x2,
+  Info,
   Languages,
   Layers,
   Lock,
@@ -79,6 +80,8 @@ import {
   ScaleName,
 } from '../types/cymatics';
 import { computeChladniModalState } from '../engine/chladniPhysics';
+import { SAND_RATIO_PRESETS, SandTableConfig } from '../engine/sandTableMath';
+import { SandTableUI } from './SandTableUI';
 
 interface PlaygroundUIProps {
   state: CymaticsState;
@@ -116,6 +119,13 @@ interface PlaygroundUIProps {
   onToggleRecord: () => void;
   onRandomize: () => void;
   onShare: () => void;
+  sandTableConfig: SandTableConfig;
+  setSandTableConfig: React.Dispatch<React.SetStateAction<SandTableConfig>>;
+  sandIsDrawing: boolean;
+  onToggleSandDrawing: () => void;
+  onSmoothSand: () => void;
+  onFinishSand: () => void;
+  sandProgressPct: number;
 }
 
 const LEVEL1_SHAPES: ContainerShape[] = [
@@ -221,6 +231,13 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
   onToggleRecord,
   onRandomize,
   onShare,
+  sandTableConfig,
+  setSandTableConfig,
+  sandIsDrawing,
+  onToggleSandDrawing,
+  onSmoothSand,
+  onFinishSand,
+  sandProgressPct,
 }) => {
   const lang = state.language;
   const t = UI_STRINGS[lang];
@@ -238,10 +255,12 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
 
   const [idleHidden, setIdleHidden] = useState(false);
   const [showKeyboardDock, setShowKeyboardDock] = useState(false);
+  const [sandMobilePanelOpen, setSandMobilePanelOpen] = useState(false);
   const [openDrawer, setOpenDrawer] = useState<
     | 'none'
     | 'options'
     | 'mode'
+    | 'toolsCatalog'
     | 'shapes'
     | 'visuals'
     | 'color'
@@ -249,6 +268,7 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
     | 'admin'
     | 'sources'
     | 'learn'
+    | 'toolInfo'
     | 'update'
   >('none');
   const [learnSection, setLearnSection] = useState<'all' | LearnGuide['section']>('all');
@@ -640,7 +660,9 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
       >
         <button
           onClick={() => {
-            if (musicSource !== 'none' || musicFeatures.active) {
+            if (state.mode === 'tools') {
+              setOpenDrawer((d) => (d === 'toolsCatalog' ? 'none' : 'toolsCatalog'));
+            } else if (musicSource !== 'none' || musicFeatures.active) {
               setState((p) => ({ ...p, mode: 'music' }));
               setOpenDrawer((d) => (d === 'options' ? 'none' : 'options'));
             } else if (state.mode === 'freqs') {
@@ -665,7 +687,9 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
           title={state.mode === 'freqs' ? t.clickExactFreq : undefined}
         >
           <span className="font-serif-display" style={{ fontSize: 15 }}>
-            {state.mode === 'mysteries'
+            {state.mode === 'tools'
+              ? t.toolSandTableTitle
+              : state.mode === 'mysteries'
               ? activeMysteryCopy.name
               : state.mode === 'chakras'
               ? `${lang === 'en' ? activeChakra.nameEn : activeChakra.nameIt} · ${activeChakra.freqHz} Hz`
@@ -686,7 +710,20 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
               whiteSpace: 'nowrap',
             }}
           >
-            {musicFeatures.active ? (
+            {state.mode === 'tools' ? (
+              sandTableConfig.patternMode === 'two_tone' ? (
+                `${t.sandTabTwoTone} · ${
+                  (
+                    SAND_RATIO_PRESETS.find((r) => r.id === sandTableConfig.ratioId) ??
+                    SAND_RATIO_PRESETS[0]
+                  ).label
+                } · ${sandTableConfig.turns} ${t.sandTurnsLabel.toLowerCase()}`
+              ) : sandTableConfig.patternMode === 'sound_ripple' ? (
+                `${t.sandTabRipple} · ${sandTableConfig.toneHz} Hz · ${sandTableConfig.rings} ${t.sandRingsLabel.toLowerCase()}`
+              ) : (
+                `${t.sandTabRose} · ${sandTableConfig.petals} ${t.sandPetalsLabel.toLowerCase()}`
+              )
+            ) : musicFeatures.active ? (
               <>
                 <span style={{ display: 'inline-block', minWidth: 96 }}>♪ {activeNotePart}</span>
                 <span>· </span>
@@ -769,40 +806,58 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
           gap: 8,
         }}
       >
-        <button
-          onClick={() => {
-            if (openDrawer === 'sources') {
-              setOpenDrawer('none');
-            } else {
-              const isFocusedMode = state.mode === 'mysteries' || state.mode === 'chakras';
-              setShowAllSources(!isFocusedMode);
-              setExpandedSourceId(
-                state.mode === 'mysteries'
-                  ? state.mysteryId
-                  : state.mode === 'chakras'
-                  ? 'chakras-solfeggio'
-                  : null
-              );
-              setSourcesSearch('');
-              setOpenDrawer('sources');
-            }
-          }}
-          className="pill-btn"
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: 5,
-            border: '1px solid rgba(255,255,255,0.16)',
-            borderRadius: 999,
-            padding: '4px 10px',
-            fontSize: 12,
-            color: openDrawer === 'sources' ? '#ffffff' : 'rgba(255,255,255,0.85)',
-          }}
-          title={t.sourcesTooltip}
-        >
-          <BookOpen size={13} />
-          <span>{t.sourcesBtn}</span>
-        </button>
+        {(state.mode === 'mysteries' || state.mode === 'chakras') && (
+          <button
+            onClick={() => {
+              if (openDrawer === 'sources') {
+                setOpenDrawer('none');
+              } else {
+                setShowAllSources(false);
+                setExpandedSourceId(
+                  state.mode === 'mysteries' ? state.mysteryId : 'chakras-solfeggio'
+                );
+                setSourcesSearch('');
+                setOpenDrawer('sources');
+              }
+            }}
+            className="pill-btn"
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 5,
+              border: '1px solid rgba(255,255,255,0.16)',
+              borderRadius: 999,
+              padding: '4px 10px',
+              fontSize: 12,
+              color: openDrawer === 'sources' ? '#ffffff' : 'rgba(255,255,255,0.85)',
+            }}
+            title={t.sourcesTooltip}
+          >
+            <BookOpen size={13} />
+            <span>{t.sourcesBtn}</span>
+          </button>
+        )}
+
+        {state.mode === 'tools' && (
+          <button
+            onClick={() => setOpenDrawer((d) => (d === 'toolInfo' ? 'none' : 'toolInfo'))}
+            className="pill-btn"
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 5,
+              border: '1px solid rgba(255,255,255,0.16)',
+              borderRadius: 999,
+              padding: '4px 10px',
+              fontSize: 12,
+              color: openDrawer === 'toolInfo' ? '#ffffff' : 'rgba(255,255,255,0.85)',
+            }}
+            title={t.toolInfoTooltip}
+          >
+            <Info size={13} />
+            <span>{t.toolInfoBtn}</span>
+          </button>
+        )}
 
         <button
           onClick={() => setOpenDrawer((d) => (d === 'learn' ? 'none' : 'learn'))}
@@ -844,64 +899,70 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
           <span>{lang.toUpperCase()}</span>
         </button>
 
-        <button
-          onClick={() => setOpenDrawer((d) => (d === 'admin' ? 'none' : 'admin'))}
-          className="pill-btn"
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: 5,
-            border: '1px solid rgba(255,255,255,0.16)',
-            borderRadius: 999,
-            padding: '4px 10px',
-            fontSize: 12,
-            color: openDrawer === 'admin' ? '#ffffff' : 'rgba(255,255,255,0.8)',
-          }}
-          title={t.adminTooltip}
-        >
-          <Settings2 size={13} />
-          <span>{t.adminBtn}</span>
-        </button>
-
-        <button
-          onClick={() =>
-            setState((prev) => ({ ...prev, tuningHz: prev.tuningHz === 440 ? 432 : 440 }))
-          }
-          className="pill-btn"
-          style={{
-            border: '1px solid rgba(255,255,255,0.16)',
-            borderRadius: 999,
-            padding: '4px 10px',
-            fontSize: 12,
-            color: 'rgba(255,255,255,0.85)',
-          }}
-          title={t.tuningTooltip}
-        >
-          A4 = {state.tuningHz} Hz
-        </button>
-
-        <button
-          onClick={onToggleRecord}
-          className="pill-btn"
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: 6,
-            color: isRecording ? '#ff5b5b' : 'rgba(255,255,255,0.82)',
-          }}
-          title={t.recordTooltip}
-        >
-          <span
+        {state.mode !== 'tools' && (
+          <button
+            onClick={() => setOpenDrawer((d) => (d === 'admin' ? 'none' : 'admin'))}
+            className="pill-btn"
             style={{
-              width: 8,
-              height: 8,
-              borderRadius: '50%',
-              background: isRecording ? '#ff5b5b' : 'transparent',
-              border: `1.5px solid ${isRecording ? '#ff5b5b' : 'rgba(255,255,255,0.8)'}`,
+              display: 'flex',
+              alignItems: 'center',
+              gap: 5,
+              border: '1px solid rgba(255,255,255,0.16)',
+              borderRadius: 999,
+              padding: '4px 10px',
+              fontSize: 12,
+              color: openDrawer === 'admin' ? '#ffffff' : 'rgba(255,255,255,0.8)',
             }}
-          />
-          {isRecording ? t.recordStop : t.recordStart}
-        </button>
+            title={t.adminTooltip}
+          >
+            <Settings2 size={13} />
+            <span>{t.adminBtn}</span>
+          </button>
+        )}
+
+        {state.mode !== 'tools' && (
+          <button
+            onClick={() =>
+              setState((prev) => ({ ...prev, tuningHz: prev.tuningHz === 440 ? 432 : 440 }))
+            }
+            className="pill-btn"
+            style={{
+              border: '1px solid rgba(255,255,255,0.16)',
+              borderRadius: 999,
+              padding: '4px 10px',
+              fontSize: 12,
+              color: 'rgba(255,255,255,0.85)',
+            }}
+            title={t.tuningTooltip}
+          >
+            A4 = {state.tuningHz} Hz
+          </button>
+        )}
+
+        {state.mode !== 'tools' && (
+          <button
+            onClick={onToggleRecord}
+            className="pill-btn"
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 6,
+              color: isRecording ? '#ff5b5b' : 'rgba(255,255,255,0.82)',
+            }}
+            title={t.recordTooltip}
+          >
+            <span
+              style={{
+                width: 8,
+                height: 8,
+                borderRadius: '50%',
+                background: isRecording ? '#ff5b5b' : 'transparent',
+                border: `1.5px solid ${isRecording ? '#ff5b5b' : 'rgba(255,255,255,0.8)'}`,
+              }}
+            />
+            {isRecording ? t.recordStop : t.recordStart}
+          </button>
+        )}
 
         <button
           onClick={onExportPng}
@@ -922,7 +983,7 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
           <span>{t.exportPngBtn}</span>
         </button>
 
-        {state.mode !== 'music' && !isMusicPlayingNow && (
+        {state.mode !== 'music' && state.mode !== 'tools' && !isMusicPlayingNow && (
           <button
             onClick={() => setState((prev) => ({ ...prev, soundOn: !prev.soundOn }))}
             className="pill-btn"
@@ -964,7 +1025,7 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
       </div>
 
       {/* TOP-RIGHT CONTEXT STACK: 4-Orb Isolation (Plate Medium lives inside Shapes drawer) */}
-      {state.chordLayout === 'grid' && (
+      {state.mode !== 'tools' && state.chordLayout === 'grid' && (
         <div
           className={uiVisibleClass}
           style={{
@@ -1063,26 +1124,24 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
                 </div>
               </div>
               <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                {(state.mode === 'mysteries' || state.mode === 'chakras') && !showAllSources && (
+                {state.mode === 'mysteries' && !showAllSources && (
                   <button
                     className="option-chip"
                     onClick={() => {
                       setShowAllSources(true);
-                      setExpandedSourceId(state.mode === 'mysteries' ? state.mysteryId : null);
+                      setExpandedSourceId(state.mysteryId);
                     }}
                     style={{ fontSize: 11 }}
                   >
                     {t.viewAllSources} ({allMysteries.length})
                   </button>
                 )}
-                {(state.mode === 'mysteries' || state.mode === 'chakras') && showAllSources && (
+                {state.mode === 'mysteries' && showAllSources && (
                   <button
                     className="option-chip"
                     onClick={() => {
                       setShowAllSources(false);
-                      setExpandedSourceId(
-                        state.mode === 'mysteries' ? state.mysteryId : 'chakras-solfeggio'
-                      );
+                      setExpandedSourceId(state.mysteryId);
                       setSourcesSearch('');
                     }}
                     style={{ fontSize: 11 }}
@@ -1917,6 +1976,111 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
               </div>
             </button>
           ))}
+          <div style={{ borderTop: '1px solid rgba(255,255,255,0.1)', marginTop: 2, paddingTop: 6 }}>
+            <button
+              type="button"
+              onClick={() => setOpenDrawer('toolsCatalog')}
+              style={{
+                width: '100%',
+                textAlign: 'left',
+                background: state.mode === 'tools' ? 'rgba(255,255,255,0.14)' : 'rgba(255,255,255,0.03)',
+                border: '1px solid rgba(255,255,255,0.16)',
+                borderRadius: 8,
+                padding: '9px 12px',
+                cursor: 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 8,
+              }}
+            >
+              <div>
+                <div style={{ fontSize: 14, fontWeight: 500, color: '#ffffff' }}>{t.modeToolsTitle}</div>
+                <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.58)', marginTop: 2 }}>
+                  {t.modeToolsDesc}
+                </div>
+              </div>
+              <ChevronRight size={15} color="rgba(255,255,255,0.65)" />
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* TOOLS STUDIO CATALOG DRAWER (Mysteries-style list for standalone tools) */}
+      {openDrawer === 'toolsCatalog' && (
+        <div
+          className="glass-panel"
+          style={{
+            position: 'fixed',
+            bottom: 68,
+            left: 24,
+            zIndex: 42,
+            padding: 16,
+            width: 'min(480px, calc(100vw - 48px))',
+            maxHeight: '72vh',
+            overflowY: 'auto',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 10,
+          }}
+        >
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <div>
+              <div className="font-serif-display" style={{ fontSize: 18 }}>
+                {t.toolsCatalogTitle}
+              </div>
+              <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.55)' }}>
+                {t.toolsCatalogSubtitle}
+              </div>
+            </div>
+            <button type="button" className="pill-btn" onClick={() => setOpenDrawer('none')}>
+              <X size={15} />
+            </button>
+          </div>
+
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
+            <button
+              type="button"
+              onClick={() => {
+                setCameFromMusic(false);
+                setState((prev) => ({
+                  ...prev,
+                  mode: 'tools',
+                  activeTool: 'sand_table',
+                  soundOn: false,
+                }));
+                setOpenDrawer('none');
+              }}
+              style={{
+                textAlign: 'left',
+                background:
+                  state.mode === 'tools' && state.activeTool === 'sand_table'
+                    ? 'rgba(226, 199, 153, 0.16)'
+                    : 'rgba(255,255,255,0.04)',
+                border:
+                  state.mode === 'tools' && state.activeTool === 'sand_table'
+                    ? '1px solid rgba(226, 199, 153, 0.65)'
+                    : '1px solid rgba(255,255,255,0.12)',
+                borderRadius: 10,
+                padding: '11px 13px',
+                cursor: 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 10,
+              }}
+            >
+              <div>
+                <div style={{ fontSize: 14, fontWeight: 500, color: '#ffffff' }}>
+                  {t.toolSandTableTitle}
+                </div>
+                <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.62)', marginTop: 3 }}>
+                  {t.toolSandTableDesc}
+                </div>
+              </div>
+              <Disc size={18} color="#e2c799" style={{ flexShrink: 0 }} />
+            </button>
+          </div>
         </div>
       )}
 
@@ -2807,16 +2971,32 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
             ? 'Mysteries'
             : state.mode === 'music'
             ? 'Music'
-            : 'Chakras'}
+            : state.mode === 'chakras'
+            ? 'Chakras'
+            : 'Tools · Sand Table'}
         </button>
 
-        <button
-          className={`pill-btn ${openDrawer === 'options' ? 'active' : ''}`}
-          onClick={() => setOpenDrawer((d) => (d === 'options' ? 'none' : 'options'))}
-          title="Options"
-        >
-          <MoreHorizontal size={18} />
-        </button>
+        {state.mode !== 'tools' && (
+          <button
+            className={`pill-btn ${openDrawer === 'options' ? 'active' : ''}`}
+            onClick={() => setOpenDrawer((d) => (d === 'options' ? 'none' : 'options'))}
+            title="Options"
+          >
+            <MoreHorizontal size={18} />
+          </button>
+        )}
+
+        {state.mode === 'tools' && (
+          <button
+            className={`pill-btn ${openDrawer === 'toolsCatalog' ? 'active' : ''}`}
+            onClick={() =>
+              setOpenDrawer((d) => (d === 'toolsCatalog' ? 'none' : 'toolsCatalog'))
+            }
+            title={t.toolsCatalogTitle}
+          >
+            <MoreHorizontal size={18} />
+          </button>
+        )}
 
         {state.mode === 'music' && (
           <button
@@ -2955,7 +3135,8 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
         </div>
       )}
 
-      {/* BOTTOM-RIGHT BAR */}
+      {/* BOTTOM-RIGHT BAR (Orbs / Chladni only — cleanly hidden inside standalone Tools Studio) */}
+      {state.mode !== 'tools' && (
       <div
         className={uiVisibleClass}
         style={{
@@ -3065,6 +3246,7 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
           <Share2 size={16} />
         </button>
       </div>
+      )}
 
       {/* BOTTOM-RIGHT COLOR PICKER & CYMATICS COLOR THEMES POPOVER */}
       {openDrawer === 'color' && (
@@ -3205,6 +3387,7 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
       {/* FLOATING MINI MUSIC PLAYER (persists across Mysteries & Freqs whenever music is loaded & drawers closed) */}
       {musicSource !== 'none' &&
         state.mode !== 'chakras' &&
+        state.mode !== 'tools' &&
         !showKeyboardDock &&
         openDrawer === 'none' && (
           <div
@@ -3679,6 +3862,123 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
                 );
               })}
             </div>
+          </div>
+        </div>
+      )}
+
+      {!introVisible &&
+        state.mode === 'tools' &&
+        state.activeTool === 'sand_table' &&
+        openDrawer !== 'mode' &&
+        openDrawer !== 'toolsCatalog' &&
+        openDrawer !== 'learn' &&
+        openDrawer !== 'toolInfo' &&
+        openDrawer !== 'update' && (
+          <SandTableUI
+            lang={lang}
+            config={sandTableConfig}
+            setConfig={setSandTableConfig}
+            isDrawing={sandIsDrawing}
+            onToggleDrawing={onToggleSandDrawing}
+            onSmoothSand={onSmoothSand}
+            onFinishNow={onFinishSand}
+            progressPct={sandProgressPct}
+            mobilePanelOpen={sandMobilePanelOpen}
+            setMobilePanelOpen={setSandMobilePanelOpen}
+          />
+        )}
+
+      {/* TOOL INFO MODAL ("Come funziona / What this tool does", shown in Top-Right for Tools Studio) */}
+      {openDrawer === 'toolInfo' && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(0,0,0,0.74)',
+            backdropFilter: 'blur(8px)',
+            zIndex: 55,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: 16,
+          }}
+          onClick={() => setOpenDrawer('none')}
+        >
+          <div
+            className="glass-panel"
+            style={{
+              padding: 22,
+              width: 'min(640px, 100%)',
+              maxHeight: '86vh',
+              overflowY: 'auto',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 12,
+            }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div>
+                <div className="font-serif-display" style={{ fontSize: 20 }}>
+                  {t.sandInfoTitle}
+                </div>
+                <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.58)' }}>
+                  {t.sandInfoSubtitle}
+                </div>
+              </div>
+              <button className="pill-btn" onClick={() => setOpenDrawer('none')}>
+                {t.close}
+              </button>
+            </div>
+
+            {(lang === 'en'
+              ? [
+                  {
+                    heading: 'Two Ways to Draw in Sand (Chladni vs Kinetic Table)',
+                    body: 'On a Chladni metal plate, real acoustic vibration pushes grains onto quiet nodal lines. On a kinetic sand table (Sisyphus style), a magnet guides a steel ball along polar math curves (θ, ρ) and its path carves concentric grooves and ridges in the sand.',
+                  },
+                  {
+                    heading: 'The 3 Pattern Generators',
+                    body: '• Two-tone curve: blends two rotating angles at ratio k. Closed ratios (3:2, 5:4) repeat cleanly after a few turns, while irrational ratios (π, φ, e, √2) never close and keep weaving dense symmetry.\n• Sound ripple: spirals from center to rim adding lobes proportional to Hz (440 Hz = 10 lobes per turn — an artistic mapping, not physical vibration).\n• Rose: a polar petal curve where Drift slowly rotates each petal round after round.',
+                  },
+                  {
+                    heading: 'LED Rim Lighting',
+                    body: 'Simulates colored perimeter LED strips lighting the sand dish from the rim — plain warm sand, fixed color, follow ball spotlight, opposing two-color gradient, or 12 preset lighting themes.',
+                  },
+                ]
+              : [
+                  {
+                    heading: 'Due modi di disegnare nella sabbia (Chladni vs Tavolo Cinetico)',
+                    body: 'Su una piastra di Chladni la vibrazione acustica reale sposta la sabbia lungo i nodi fermi. Su un tavolo cinetico (stile Sisyphus), una calamita trascina una sfera d’acciaio lungo formule polari matematiche (θ, ρ), scavando solchi nella sabbia.',
+                  },
+                  {
+                    heading: 'I 3 Generatori di Tracciato',
+                    body: '• Curva a 2 Toni: combina due rotazioni al rapporto k. I rapporti razionali (3:2, 5:4) si chiudono dopo pochi giri; quelli irrazionali (π, φ, e, √2) non si chiudono mai e continuano a intessere geometrie dense.\n• Onda Sonora: spirale dal centro al bordo modulata da una frequenza (440 Hz = 10 lobi per giro — mappatura artistica visiva, non onda fisica nella sabbia).\n• Rosa: curva a petali in cui il cursore Deriva ruota progressivamente ogni giro.',
+                  },
+                  {
+                    heading: 'Luce LED sul Bordo (Rim Lighting)',
+                    body: 'Simula la striscia LED intorno al piatto reale: sabbia naturale, colore fisso, fascio che segue la biglia, sfumatura bicolore o 12 temi luminosi regolabili.',
+                  },
+                ]
+            ).map((sec, idx) => (
+              <div
+                key={idx}
+                style={{
+                  background: 'rgba(255,255,255,0.04)',
+                  border: '1px solid rgba(255,255,255,0.1)',
+                  borderRadius: 9,
+                  padding: '10px 12px',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 5,
+                }}
+              >
+                <div style={{ fontSize: 13, fontWeight: 600, color: '#e2c799' }}>{sec.heading}</div>
+                <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.82)', lineHeight: 1.5, whiteSpace: 'pre-line' }}>
+                  {sec.body}
+                </div>
+              </div>
+            ))}
           </div>
         </div>
       )}

@@ -771,8 +771,13 @@ export function parseHashState(): Partial<CymaticsState> {
   }
 
   const mode = params.get('mode');
-  if (mode === 'freqs' || mode === 'mysteries' || mode === 'music' || mode === 'chakras') {
+  if (mode === 'freqs' || mode === 'mysteries' || mode === 'music' || mode === 'chakras' || mode === 'tools') {
     out.mode = mode;
+  }
+
+  const tool = params.get('tool');
+  if (tool === 'sand_table') {
+    out.activeTool = tool;
   }
 
   const angle = params.get('angle');
@@ -937,6 +942,9 @@ export function serializeStateToHash(state: CymaticsState): string {
   }
   if (state.plateMedium !== DEFAULT_STATE.plateMedium) {
     params.set('plate', state.plateMedium);
+  }
+  if (state.mode === 'tools') {
+    params.set('tool', state.activeTool);
   }
   return `#${params.toString()}`;
 }

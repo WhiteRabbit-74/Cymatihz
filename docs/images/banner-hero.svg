@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 220" width="1200" height="220" role="img" aria-label="Cymatihz Orbs — Real-Time GPU 3D Cymatics & Kinetic Sand Table">
+  <defs>
+    <radialGradient id="aura" cx="50%" cy="50%" r="52%">
+      <stop offset="0%" stop-color="#e2c799" stop-opacity="0.16" />
+      <stop offset="45%" stop-color="#93c5fd" stop-opacity="0.06" />
+      <stop offset="100%" stop-color="#000000" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="edgeFade" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#000000" stop-opacity="1" />
+      <stop offset="14%" stop-color="#000000" stop-opacity="0" />
+      <stop offset="86%" stop-color="#000000" stop-opacity="0" />
+      <stop offset="100%" stop-color="#000000" stop-opacity="1" />
+    </linearGradient>
+    <linearGradient id="goldLine" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0" />
+      <stop offset="25%" stop-color="#e2c799" stop-opacity="0.45" />
+      <stop offset="50%" stop-color="#ffffff" stop-opacity="0.75" />
+      <stop offset="75%" stop-color="#e2c799" stop-opacity="0.45" />
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0" />
+    </linearGradient>
+  </defs>
+
+  <rect width="1200" height="220" rx="14" fill="#000000" />
+  <rect width="1200" height="220" rx="14" fill="url(#aura)" />
+
+  <!-- Subtle Bessel / Chladni concentric nodal geometry -->
+  <g stroke="#ffffff" fill="none" opacity="0.12">
+    <circle cx="600" cy="110" r="46" stroke-width="1" />
+    <circle cx="600" cy="110" r="82" stroke-width="1" />
+    <circle cx="600" cy="110" r="126" stroke-width="0.9" />
+    <circle cx="600" cy="110" r="176" stroke-width="0.7" />
+    <ellipse cx="600" cy="110" rx="340" ry="64" stroke-width="0.8" />
+    <ellipse cx="600" cy="110" rx="460" ry="88" stroke-width="0.6" />
+  </g>
+
+  <!-- Subtle harmonic sine standing-wave lines -->
+  <path d="M 80 110 Q 210 56, 340 110 T 600 110 T 860 110 T 1120 110" fill="none" stroke="url(#goldLine)" stroke-width="1.2" opacity="0.55" />
+  <path d="M 80 110 Q 210 164, 340 110 T 600 110 T 860 110 T 1120 110" fill="none" stroke="url(#goldLine)" stroke-width="1.2" opacity="0.35" />
+
+  <!-- Center Title -->
+  <text x="600" y="102" text-anchor="middle" fill="#ffffff" font-family="Georgia, 'Times New Roman', serif" font-size="44" letter-spacing="10" font-weight="400">
+    CYMATIHZ ORBS
+  </text>
+  <text x="600" y="138" text-anchor="middle" fill="#e2c799" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="13" letter-spacing="4" opacity="0.86">
+    WEBGL2 3D WAVE CYMATICS &#183; ARCHAEOCOUSTICS &#183; KINETIC SAND TABLE
+  </text>
+
+  <!-- Edge vignette mask -->
+  <rect width="1200" height="220" rx="14" fill="url(#edgeFade)" />
+  <rect x="0.5" y="0.5" width="1199" height="219" rx="14" fill="none" stroke="#ffffff" stroke-opacity="0.12" />
+</svg>

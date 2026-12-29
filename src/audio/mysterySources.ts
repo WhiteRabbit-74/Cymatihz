@@ -126,9 +126,9 @@ export const MYSTERY_SOURCES: Record<string, MysterySourceEntry> = {
     url: 'https://scholar.google.com/scholar?q=Giza+pyramid+granite+chamber+acoustics',
     links: [
       {
-        labelIt: 'W. M. Flinders Petrie (1883) — Rilievi geometrici delle Piramidi di Giza',
-        labelEn: 'W. M. Flinders Petrie (1883) — Pyramids and Temples of Gizeh Survey',
-        url: 'https://en.wikipedia.org/wiki/The_Pyramids_and_Temples_of_Gizeh',
+        labelIt: 'W. M. Flinders Petrie (1883) — The Pyramids and Temples of Gizeh (Archive.org)',
+        labelEn: 'W. M. Flinders Petrie (1883) — Pyramids and Temples of Gizeh (Archive.org)',
+        url: 'https://archive.org/details/pyramidsandtemp00petrgoog',
       },
       {
         labelIt: 'Studi acustici sulle camere interne della Piana di Giza (Scholar)',
@@ -596,32 +596,56 @@ export const MYSTERY_SOURCES: Record<string, MysterySourceEntry> = {
       'Real measured bioacoustic frequency (25 Hz).',
   },
   'solfeggio-396': {
-    citation: 'J. Puleo & L. Horowitz (1999) — Numerologia & Scala Solfeggio',
-    url: 'https://en.wikipedia.org/wiki/Solfeggio_frequencies',
+    citation: 'Guido d’Arezzo (Ut queant laxis) & Scala Solfeggio moderna',
+    url: 'https://en.wikipedia.org/wiki/Ut_queant_laxis',
+    links: [
+      {
+        labelIt: 'Inno gregoriano Ut queant laxis — Origine storica delle sillabe di solmisazione',
+        labelEn: 'Ut queant laxis (Guido of Arezzo) — Historical origin of solmization syllables',
+        url: 'https://en.wikipedia.org/wiki/Ut_queant_laxis',
+      },
+      {
+        labelIt: 'Solfège / Solmisazione — Sistema musicale storico (Wikipedia)',
+        labelEn: 'Solfège — Musical solmization reference (Wikipedia)',
+        url: 'https://en.wikipedia.org/wiki/Solf%C3%A8ge',
+      },
+    ],
     titleIt: 'Tradizione moderna della Scala Solfeggio (396 Hz)',
     titleEn: 'Modern Solfeggio Scale Tradition (396 Hz)',
     findingIt:
-      'Frequenza derivata da riduzioni numerologiche storiche moderne, senza studi clinici o acustici che attribuiscano proprietà biologiche specifiche a esattamente 396 Hz.',
+      'Frequenza derivata da riduzioni numerologiche moderne sulle sillabe dell’inno Ut queant laxis di Guido d’Arezzo, senza studi clinici che attribuiscano proprietà biologiche uniche a esattamente 396 Hz.',
     findingEn:
-      'Modern numerological pitch framework; no peer-reviewed acoustic or clinical study demonstrates unique biological efficacy tied to exact 396 Hz.',
+      'Modern numerological frequency mapping inspired by Guido of Arezzo’s Ut queant laxis syllables; no clinical study demonstrates unique biological efficacy tied strictly to 396 Hz.',
     appNoteIt:
       'Classificata apertamente come Mappatura Simbolica, resa sulla Piastra di Chladni circolare.',
     appNoteEn:
       'Openly labeled Symbolic Mapping and displayed on the circular Bessel plate.',
   },
   'solfeggio-528': {
-    citation: 'Solfeggio Tradition / Geometria Nodale a 528 Hz',
-    url: 'https://en.wikipedia.org/wiki/Solfeggio_frequencies',
-    titleIt: 'Tradizione Solfeggio (528 Hz) su Piastra di Chladni',
-    titleEn: 'Solfeggio Tradition (528 Hz) on Chladni Plate',
+    citation: 'Akimoto et al. (2018) & Tradizione Solfeggio a 528 Hz',
+    url: 'https://www.scirp.org/journal/paperinformation?paperid=87146',
+    links: [
+      {
+        labelIt: 'Akimoto et al. (2018 · Health) — Studio pilota su musica a 528 Hz, cortisolo e SN autonomo',
+        labelEn: 'Akimoto et al. (2018 · Health) — Pilot study on 528 Hz music, cortisol & autonomic response',
+        url: 'https://www.scirp.org/journal/paperinformation?paperid=87146',
+      },
+      {
+        labelIt: 'PubMed Controlled Trial (PMID: 38187834) — Canto a 528 Hz & HRV parasimpatica',
+        labelEn: 'PubMed Controlled Trial (PMID: 38187834) — 528 Hz chanting & parasympathetic HRV',
+        url: 'https://pubmed.ncbi.nlm.nih.gov/38187834/',
+      },
+    ],
+    titleIt: 'Musica & Canto a 528 Hz su Stress, Cortisolo & Piastra di Chladni',
+    titleEn: '528 Hz Tuning Studies & Standing Nodal Geometry',
     findingIt:
-      'Come 396 Hz, appartiene alla tradizione simbolica moderna senza prove scientifiche di effetti curativi specifici; fisicamente a 528 Hz forma però belle figure di Chladni simmetriche.',
+      'Studi esplorativi piccoli (Akimoto 2018, n=9; PMID: 38187834) riportano riduzione soggettiva di tensione/cortisolo dopo ascolto a 528 Hz rispetto al controllo 440 Hz, pur restando ricerche preliminari con campioni ridotti.',
     findingEn:
-      'Symbolically linked in modern sound traditions without clinical proof of biological healing; acoustically still yields dense symmetric Chladni modes.',
+      'Small exploratory trials (Akimoto 2018, n=9; PMID: 38187834) report lower tension/cortisol and higher HRV comfort after 528 Hz exposure compared to 440 Hz controls, though sample sizes remain preliminary.',
     appNoteIt:
-      'Classificata Mappatura Simbolica.',
+      'Classificata Mappatura Simbolica / esplorativa con resa nodale reale a 528 Hz.',
     appNoteEn:
-      'Classified as Symbolic Mapping.',
+      'Classified as exploratory/symbolic mapping rendered at exact 528 Hz.',
   },
   'verdi-a': {
     citation: 'Decreto Ministeriale Italiano (1884) & ISO 16 (1955 / 1975)',
@@ -773,7 +797,7 @@ export const MYSTERY_SOURCES: Record<string, MysterySourceEntry> = {
   },
   epidaurus: {
     citation: 'N. F. Declercq & C. S. A. Dekeyser — J. Acoust. Soc. Am. 121 (2007)',
-    url: 'https://doi.org/10.1121/1.2709872',
+    url: 'https://doi.org/10.1121/1.2709842',
     titleIt: 'Filtro acustico dei 55 gradoni in calcare (~500 Hz) al Teatro di Epidauro',
     titleEn: '500 Hz Acoustic Diffraction Filter at Ancient Epidaurus Theatre',
     findingIt:
@@ -844,29 +868,39 @@ export const MYSTERY_SOURCES: Record<string, MysterySourceEntry> = {
     url: 'https://en.wikipedia.org/wiki/Chakra',
     links: [
       {
-        labelIt: 'Tradizione dei 7 Chakra (Muladhara–Sahasrara) — Contesto storico-filosofico',
-        labelEn: '7 Chakras Tradition (Muladhara–Sahasrara) — Historical & textual overview',
+        labelIt: 'Tradizione dei 7 Chakra (Muladhara–Sahasrara) — Contesto storico-filosofico (Wikipedia)',
+        labelEn: '7 Chakras Tradition (Muladhara–Sahasrara) — Historical & textual overview (Wikipedia)',
         url: 'https://en.wikipedia.org/wiki/Chakra',
       },
       {
-        labelIt: 'Scala Solfeggio moderna (396–963 Hz) — Origine Guido d’Arezzo vs numerologia 1999',
-        labelEn: 'Modern Solfeggio frequencies (396–963 Hz) — Solmization roots vs 1999 numerology',
-        url: 'https://en.wikipedia.org/wiki/Solfeggio_frequencies',
+        labelIt: 'Origine della solmisazione: Inno Ut queant laxis & Guido d’Arezzo (Wikipedia)',
+        labelEn: 'Origins of Solfège: Ut queant laxis & Guido of Arezzo (Wikipedia)',
+        url: 'https://en.wikipedia.org/wiki/Ut_queant_laxis',
       },
       {
-        labelIt: 'Kromenacker et al. (2018 · DOI: 10.1097/PSY.0000000000000603) — Respiro lento 0.1 Hz (4s+6s) & tono vagale',
-        labelEn: 'Kromenacker et al. (2018 · DOI: 10.1097/PSY.0000000000000603) — 0.1 Hz slow breathing (4s+6s) & vagal HRV',
-        url: 'https://doi.org/10.1097/PSY.0000000000000603',
+        labelIt: 'Bernardi et al. (2001 · BMJ · PMID: 11751348) — Mantra yoga & ritmo respiratorio 0.1 Hz / HRV',
+        labelEn: 'Bernardi et al. (2001 · BMJ · PMID: 11751348) — Yoga mantras, 0.1 Hz breathing & cardiovascular HRV',
+        url: 'https://pubmed.ncbi.nlm.nih.gov/11751348/',
       },
       {
-        labelIt: 'Revisione sistematica NIH PMC (PMC12398246) — Campane tibetane, ansia e bilancio autonomico',
+        labelIt: 'Kromenacker et al. (2018 · PMID: 29771730) — Respiro lento 0.1 Hz (4s+6s) & tono vagale',
+        labelEn: 'Kromenacker et al. (2018 · PMID: 29771730) — 0.1 Hz slow breathing (4s+6s) & vagal HRV',
+        url: 'https://pubmed.ncbi.nlm.nih.gov/29771730/',
+      },
+      {
+        labelIt: 'Goldsby et al. (2017 · NIH PMC5871151) — Meditazione con campane tibetane su ansia & umore',
+        labelEn: 'Goldsby et al. (2017 · NIH PMC5871151) — Singing bowl meditation effects on tension & mood',
+        url: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC5871151/',
+      },
+      {
+        labelIt: 'Revisione sistematica NIH PMC (PMC12398246) — Campane tibetane e bilancio autonomico',
         labelEn: 'NIH PMC Systematic Review (PMC12398246) — Singing bowl sound meditation & stress reduction',
         url: 'https://www.ncbi.nlm.nih.gov/pmc/articles/PMC12398246/',
       },
       {
-        labelIt: 'Trial controllato PubMed (PMID: 38187834) — Canto a 528 Hz, HRV parasimpatica & stress',
-        labelEn: 'PubMed Controlled Trial (PMID: 38187834) — 528 Hz chanting, parasympathetic HRV & autonomic balance',
-        url: 'https://pubmed.ncbi.nlm.nih.gov/38187834/',
+        labelIt: 'Akimoto et al. (2018) & PMID: 38187834 — Effetti endocrini e HRV del canto/musica a 528 Hz',
+        labelEn: 'Akimoto et al. (2018) & PMID: 38187834 — Endocrine & parasympathetic HRV response to 528 Hz',
+        url: 'https://www.scirp.org/journal/paperinformation?paperid=87146',
       },
     ],
     titleIt: '7 Chakra, Solfeggio (396–963 Hz) & Fisiologia della Respirazione 0.1 Hz',
