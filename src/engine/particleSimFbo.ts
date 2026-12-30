@@ -69,7 +69,7 @@ const VEL_FRAG = /* glsl */ `
     // and luminous capillary wave dispersion + circulation on Fluid (CymaScope) so sweeping never collapses to 1px
     float absW = abs(w0);
     bool isMetalPlate = isFlatPlate && uPlateMedium < 0.5;
-    float deadBand = isMetalPlate ? 0.005 : (isFlatPlate ? 0.056 : 0.024);
+    float deadBand = isMetalPlate ? 0.005 : (isFlatPlate ? 0.056 : 0.014);
     float nodeErr = sign(w0) * max(0.0, absW - deadBand);
     float clampedW = clamp(nodeErr, -1.6, 1.6);
     float energyDrive = clamp(uSubEnergy * 2.2 + uMidEnergy * 2.0 + uBeatPulse * 1.6, 0.0, 4.5);
@@ -77,7 +77,7 @@ const VEL_FRAG = /* glsl */ `
       ? mix(9.2, 13.4 + energyDrive, uAudioActive)
       : isFlatPlate
       ? mix(1.8, 4.4 + energyDrive, uAudioActive)
-      : mix(2.8, 9.8 + energyDrive, uAudioActive);
+      : mix(4.2, 10.6 + energyDrive, uAudioActive);
     vec3 fNodal = -clampedW * stepDir * driveScale;
 
     // Orthogonal surface tether for 3D volumes (!isFlatPlate):
@@ -86,7 +86,7 @@ const VEL_FRAG = /* glsl */ `
     if (!isFlatPlate) {
       vec3 toSeed = seedPos - p;
       vec3 tangentOffset = toSeed - dot(toSeed, stepDir) * stepDir;
-      fTangentRestore = tangentOffset * 1.15;
+      fTangentRestore = tangentOffset * 0.65;
     }
 
     // Physical antinode vibration & beat impulse agitation so drums/808 & Sensitivity scatter sand clearly
@@ -273,6 +273,8 @@ export class ParticleSimFbo {
       uPlateWaveTex: sharedUniforms.uPlateWaveTex,
       uPlateWaveActive: sharedUniforms.uPlateWaveActive,
       uPlateMedium: sharedUniforms.uPlateMedium,
+      uSphereModeA: sharedUniforms.uSphereModeA,
+      uSphereModeB: sharedUniforms.uSphereModeB,
     });
 
     this.velUniforms = {

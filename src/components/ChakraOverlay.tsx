@@ -82,8 +82,8 @@ export const ChakraOverlay: React.FC<ChakraOverlayProps> = ({
       ctx.rotate(elapsedSec * 0.045);
 
       // Subtle concentric sacred rings
-      ctx.strokeStyle = `${chakra.color}28`;
-      ctx.lineWidth = 1.2;
+      ctx.strokeStyle = `${chakra.color}3e`;
+      ctx.lineWidth = 1.35;
       for (const frac of [0.34, 0.58, 0.86, 1.04]) {
         ctx.beginPath();
         ctx.arc(0, 0, baseR * frac, 0, Math.PI * 2);
@@ -96,9 +96,9 @@ export const ChakraOverlay: React.FC<ChakraOverlayProps> = ({
         const count = layer === 0 ? petals : Math.max(4, Math.min(24, petals * 2));
         const len = baseR * (layer === 0 ? 0.96 : 0.62);
         const widthRatio = petals <= 4 ? 0.42 : petals <= 8 ? 0.30 : petals <= 14 ? 0.22 : 0.14;
-        ctx.strokeStyle = layer === 0 ? `${chakra.color}42` : `${chakra.color}2c`;
-        ctx.fillStyle = layer === 0 ? `${chakra.color}0e` : `${chakra.color}09`;
-        ctx.lineWidth = layer === 0 ? 1.35 : 1.0;
+        ctx.strokeStyle = layer === 0 ? `${chakra.color}64` : `${chakra.color}44`;
+        ctx.fillStyle = layer === 0 ? `${chakra.color}1c` : `${chakra.color}14`;
+        ctx.lineWidth = layer === 0 ? 1.5 : 1.1;
 
         for (let i = 0; i < count; i++) {
           const ang = (i / count) * Math.PI * 2 + (layer === 1 ? Math.PI / count : 0);

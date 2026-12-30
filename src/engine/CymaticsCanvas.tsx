@@ -21,6 +21,7 @@ import {
 } from './cymaticsShaders';
 import {
   computeChladniModalState,
+  computeSphereModalState,
   getCircleModesTexture,
   getSquareModesTexture,
 } from './chladniPhysics';
@@ -324,6 +325,8 @@ export const CymaticsCanvas: React.FC<CymaticsCanvasProps> = ({
       uWaterQuality: { value: activeTier === 'low' ? 0.0 : activeTier === 'high' ? 2.0 : 1.0 },
       uColor: { value: new THREE.Color(stateRef.current.particleColor || '#ffffff') },
       uColorTheme: { value: COLOR_THEME_TO_INDEX[stateRef.current.colorTheme] ?? 0 },
+      uSphereModeA: { value: new THREE.Vector4(3.342094, 2, 2, 1) },
+      uSphereModeB: { value: new THREE.Vector4(2.081576, 1, 1, 0) },
     };
 
     const innerOrbUniforms = {
@@ -361,6 +364,8 @@ export const CymaticsCanvas: React.FC<CymaticsCanvasProps> = ({
       uWaterQuality: { value: activeTier === 'low' ? 0.0 : activeTier === 'high' ? 2.0 : 1.0 },
       uColor: { value: new THREE.Color(stateRef.current.particleColor || '#ffffff') },
       uColorTheme: { value: COLOR_THEME_TO_INDEX[stateRef.current.colorTheme] ?? 0 },
+      uSphereModeA: { value: new THREE.Vector4(3.342094, 2, 2, 1) },
+      uSphereModeB: { value: new THREE.Vector4(2.081576, 1, 1, 0) },
     };
 
     let latestSampledPositions: ArrayLike<number> = [];
@@ -368,6 +373,7 @@ export const CymaticsCanvas: React.FC<CymaticsCanvasProps> = ({
     let prevUseSim = false;
     let prevFocusBand: number | null = null;
     let prevPlateMedium = stateRef.current.plateMedium;
+    let prevChakraId = stateRef.current.chakraId;
     let forcePlateReseed = false;
     let lastPlateReseedFreq = stateRef.current.freqHz;
     let simHasSeeded = false;
@@ -767,6 +773,8 @@ export const CymaticsCanvas: React.FC<CymaticsCanvasProps> = ({
       innerOrbUniforms.uAudioActive.value = uniforms.uAudioActive.value;
       innerOrbUniforms.uColor.value.copy(uniforms.uColor.value);
       innerOrbUniforms.uColorTheme.value = uniforms.uColorTheme.value;
+      innerOrbUniforms.uSphereModeA.value.copy(uniforms.uSphereModeA.value);
+      innerOrbUniforms.uSphereModeB.value.copy(uniforms.uSphereModeB.value);
     };
 
     const animate = () => {
@@ -982,6 +990,10 @@ export const CymaticsCanvas: React.FC<CymaticsCanvasProps> = ({
             uniforms.uChladniModeWeight.value.set(...modal.modeWeight);
             uniforms.uChladniModeM.value.set(...modal.modeM);
             uniforms.uChladniResonance.value = modal.resonance;
+          } else {
+            const spModal = computeSphereModalState(uniforms.uFreqs.value.x);
+            uniforms.uSphereModeA.value.set(...spModal.modeA);
+            uniforms.uSphereModeB.value.set(...spModal.modeB);
           }
 
           syncInnerUniforms();
@@ -1037,12 +1049,12 @@ export const CymaticsCanvas: React.FC<CymaticsCanvasProps> = ({
           const ampDrive = s.soundOn ? 0.34 + 0.42 * breathWave : 0.16 + 0.18 * breathWave;
           uniforms.uFreqs.value.set(
             s.freqHz,
-            s.chakraOm ? 136.1 : s.freqHz * 1.5,
-            s.freqHz * 2.0,
+            s.chakraOm && s.soundOn ? 136.1 : 0,
+            0,
             0
           );
-          uniforms.uWeights.value.set(1.0, 0.38, 0.20, 0);
-          uniforms.uBeatPulse.value = (s.soundOn ? 0.18 : 0.07) + 0.24 * breathWave;
+          uniforms.uWeights.value.set(1.0, s.chakraOm && s.soundOn ? 0.14 : 0.0, 0, 0);
+          uniforms.uBeatPulse.value = s.soundOn ? 0.16 + 0.22 * breathWave : 0.04;
           uniforms.uSubEnergy.value = ampDrive;
           uniforms.uMidEnergy.value = ampDrive * (0.72 + 0.28 * shimmerWave);
           uniforms.uHighEnergy.value = (s.soundOn ? 0.24 : 0.09) * shimmerWave;
@@ -1200,6 +1212,13 @@ export const CymaticsCanvas: React.FC<CymaticsCanvasProps> = ({
           prevPlateMedium = s.plateMedium;
         } else {
           lastPlateReseedFreq = liveFreqHz;
+          const spModal = computeSphereModalState(uniforms.uFreqs.value.x);
+          uniforms.uSphereModeA.value.set(...spModal.modeA);
+          uniforms.uSphereModeB.value.set(...spModal.modeB);
+        }
+        if (s.mode === 'chakras' && s.chakraId !== prevChakraId) {
+          forcePlateReseed = true;
+          prevChakraId = s.chakraId;
         }
 
         const fdtdSolver = activeTier !== 'low' && focusBand === null && !plate ? ensureFdtd(s.shape) : null;

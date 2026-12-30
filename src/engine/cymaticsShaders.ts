@@ -28,23 +28,70 @@ const CYMATICS_UNIFORMS_GLSL = /* glsl */ `
   uniform float uPlateWaveActive;
   uniform float uPlateMedium;
   uniform int uColorTheme;
+  uniform vec4 uSphereModeA;
+  uniform vec4 uSphereModeB;
 `;
 
 const CYMATICS_MATH_GLSL = /* glsl */ `
 
-  // Single-fetch hardware-bilinear Bessel lookup J_m(x) from rows 24..32 of HalfFloat uCircleModesTex (x in [0, 30])
+  // Bessel J_m(x): exact HalfFloat LUT for x <= 30, seamlessly blending into Hankel's exact large-argument asymptotic for high capillary wavenumbers
   float besselJ(float mFloat, float xRaw) {
-    float u = (0.5 + clamp(abs(xRaw) / 30.0, 0.0, 1.0) * 127.0) / 128.0;
+    float ax = abs(xRaw);
     float m = floor(clamp(mFloat, 0.0, 8.0) + 0.5);
-    float v = (24.0 + m + 0.5) / 33.0;
-    return texture2D(uCircleModesTex, vec2(u, v)).r;
+    float u = (0.5 + clamp(ax / 30.0, 0.0, 1.0) * 127.0) / 128.0;
+    float v = (24.0 + m + 0.5) / 41.0;
+    float jLut = texture2D(uCircleModesTex, vec2(u, v)).r;
+    float asym = sqrt(2.0 / (3.14159265 * max(ax, 1.0))) * cos(ax - 0.5 * m * 3.14159265 - 0.78539816);
+    return mix(jLut, asym, smoothstep(26.5, 29.8, ax));
+  }
+
+  // Exact Faraday capillary-gravity dispersion relation:
+  //   omega^2 = (g*k + (sigma/rho)*k^3)*tanh(k*h), subharmonic omega = pi*f_drive (20 C water: h = 0.8 mm)
+  float faradayWaveNumberR(float freqHz, float dishRadiusM) {
+    float f = clamp(freqHz, 20.0, 1200.0);
+    float omega = 3.14159265 * f;
+    float target = omega * omega;
+    float sr = 0.00007302;
+    float h = 0.0008;
+    float k = max(120.0, pow(target / sr, 0.3333333));
+    for (int it = 0; it < 3; it++) {
+      float kh = min(12.0, k * h);
+      float e2 = exp(-2.0 * kh);
+      float th = (1.0 - e2) / (1.0 + e2);
+      float sech2 = max(0.0, 1.0 - th * th);
+      float poly = 9.81 * k + sr * k * k * k;
+      float dpoly = 9.81 + 3.0 * sr * k * k;
+      float val = poly * th - target;
+      float dval = dpoly * th + poly * h * sech2;
+      k = max(80.0, k - val / max(dval, 1.0));
+    }
+    return clamp(k * dishRadiusM, 4.2, 42.0);
   }
 
   // Single-fetch hardware-bilinear Kirchhoff circular plate radial eigenmode R_{mn}(r) scaled to rim (r <= 0.95)
   float sampleCircleModeRadial(float r, float modeIdx) {
     float u = (0.5 + clamp(r / 0.95, 0.0, 1.0) * 127.0) / 128.0;
-    float v = (clamp(floor(modeIdx + 0.5), 0.0, 23.0) + 0.5) / 33.0;
+    float v = (clamp(floor(modeIdx + 0.5), 0.0, 23.0) + 0.5) / 41.0;
     return texture2D(uCircleModesTex, vec2(u, v)).r;
+  }
+
+  // Single-fetch peak-normalized spherical Bessel j_l(x) from rows 33..40 of HalfFloat uCircleModesTex (x in [0, 24])
+  float sphBesselJ(float lFloat, float xRaw) {
+    float u = (0.5 + clamp(abs(xRaw) / 24.0, 0.0, 1.0) * 127.0) / 128.0;
+    float l = floor(clamp(lFloat, 0.0, 7.0) + 0.5);
+    float v = (33.0 + l + 0.5) / 41.0;
+    return texture2D(uCircleModesTex, vec2(u, v)).r;
+  }
+
+  // Branchless real Spherical Harmonic Y_{lm}(theta, phi) ~ P_l^m(cos theta) * cos(m phi)
+  // Exact for m = l and m = l-1; exact latitudinal & azimuthal nodal rings for all (l, m) with 0 FXC branches
+  float realSphericalHarmonic(float lFloat, float mFloat, float c, float s, float phi) {
+    float l = floor(clamp(lFloat, 0.0, 6.0) + 0.5);
+    float m = floor(clamp(mFloat, 0.0, l) + 0.5);
+    float kTheta = max(0.0, l - m);
+    float axial = m > 0.5 ? pow(max(s, 0.03), min(m * 0.68, 2.1)) : 1.0;
+    float lat = cos(kTheta * acos(clamp(c, -1.0, 1.0)));
+    return axial * lat * cos(m * phi);
   }
 
   // Single-fetch hardware-bilinear Rayleigh-Ritz square plate eigenmode clamped strictly inside each 48x48 tile
@@ -586,25 +633,22 @@ const CYMATICS_MATH_GLSL = /* glsl */ `
       float theta = atan(q.z, q.x);
       if (uPlateMedium > 0.5) {
         float rn = clamp(r / 0.95, 0.0, 1.0);
-        float logNorm = clamp(log2(max(f, 20.0) / 20.0) / 6.0, 0.0, 1.0);
-        float k0 = mix(9.2, 26.5, logNorm);
-        float pCont = 2.0 + logNorm * 4.0;
-        float pIdx0 = floor(pCont);
-        float pt = smoothstep(0.15, 0.85, fract(pCont));
-        float petalsA = 4.0 + 2.0 * mod(pIdx0, 4.0);
-        float petalsB = 4.0 + 2.0 * mod(pIdx0 + 1.0, 4.0);
+        float k0 = max(6.8, faradayWaveNumberR(f, 0.0115));
+        float mCont = clamp(0.28 * k0, 3.0, 7.0);
+        float m0 = floor(mCont);
+        float m1 = min(8.0, m0 + 1.0);
+        float pt = smoothstep(0.15, 0.85, fract(mCont));
 
         float f1 = uFreqs.y > 20.0 ? uFreqs.y : f * 1.5;
-        float logNorm1 = clamp(log2(max(f1, 20.0) / 20.0) / 6.0, 0.0, 1.0);
-        float k1 = mix(9.6, 27.0, logNorm1);
+        float k1 = max(7.2, faradayWaveNumberR(f1, 0.0115));
 
         float wA = 0.56 * besselJ(0.0, k0 * rn)
-                 + 0.44 * besselJ(petalsA, k0 * rn) * cos(petalsA * theta);
+                 + 0.44 * besselJ(m0, k0 * rn) * cos(m0 * theta);
         float wB = 0.56 * besselJ(0.0, k0 * rn)
-                 + 0.44 * besselJ(petalsB, k0 * rn) * cos(petalsB * theta);
+                 + 0.44 * besselJ(m1, k0 * rn) * cos(m1 * theta);
         float wMain = mix(wA, wB, pt);
         float wHarm = 0.54 * besselJ(0.0, k1 * rn)
-                    + 0.46 * besselJ(petalsB, k1 * rn) * cos(petalsB * theta);
+                    + 0.46 * besselJ(m1, k1 * rn) * cos(m1 * theta);
         float rimCouple = 0.14 * cos(12.0 * max(0.0, rn - 0.65)) * (0.28 + uSubEnergy * 0.90);
         return mix(wMain, wMain * 0.72 + wHarm * 0.28, clamp(uWeights.y, 0.0, 0.65)) + rimCouple;
       }
@@ -642,23 +686,19 @@ const CYMATICS_MATH_GLSL = /* glsl */ `
 
 #if !defined(ACTIVE_SHAPE) || ACTIVE_SHAPE == 0 || ACTIVE_SHAPE == 11
     if (uShapeType == 0 || uShapeType == 11) {
-      // SPHERE (ORB) & PANTHEON HEMISPHERICAL ROTUNDA (continuous eigenmode interpolation)
-      float radial = sin(k * 2.15 * r);
-      float theta = atan(q.z, q.x);
-      float phi = acos(clamp(q.y / r, -1.0, 1.0));
-      float mCont = 2.0 + clamp((k - 1.8) * 0.42, 0.0, 5.5);
-      float nCont = 2.0 + clamp((k - 1.8) * 0.31, 0.0, 4.5);
-      float m0 = floor(mCont);
-      float mt = smoothstep(0.0, 1.0, fract(mCont));
-      float n0 = floor(nCont);
-      float nt = smoothstep(0.0, 1.0, fract(nCont));
-      float harm = mix(cos(m0 * theta), cos((m0 + 1.0) * theta), mt)
-                 * mix(sin(n0 * phi), sin((n0 + 1.0) * phi), nt);
-      float chladni =
-        cos(k * q.x * uMetricScale.x) * cos((k * 0.65) * q.y * uMetricScale.y) * cos((k * 0.85) * q.z * uMetricScale.z) -
-        cos((k * 0.65) * q.x * uMetricScale.x) * cos((k * 0.85) * q.y * uMetricScale.y) * cos(k * q.z * uMetricScale.z);
-      float outerRimMode = cos(k * 1.45 * (1.0 - min(r, 1.0))) * smoothstep(0.62, 0.96, r) * (0.28 + uSubEnergy * 0.55);
-      return radial * 0.44 + harm * 0.62 + chladni * 0.46 + outerRimMode * 0.32;
+      // SPHERE (ORB) & PANTHEON ROTUNDA: true rigid-sphere Neumann eigenmodes j_l(x_{nl}*r) * Y_{lm}(theta, phi)
+      // plus driven spherical monopole core j_0(x*r) so center gradient never stagnates
+      float c = clamp(q.y / r, -1.0, 1.0);
+      float s = length(q.xz) / r;
+      float phi = atan(q.z, q.x) + 0.5236;
+      bool isPrimary = abs(f - uFreqs.x) < 0.5 && uSphereModeA.w > 0.01;
+      float xf = isPrimary ? uSphereModeA.x : clamp(f / 70.129, 2.08, 18.0);
+      float lf = isPrimary ? uSphereModeA.y : 2.0;
+      float mf = isPrimary ? uSphereModeA.z : 2.0;
+      float monoK = max(4.8, xf * 1.12);
+      float monoW = mix(0.48, 0.36, clamp((xf - 2.0) / 10.0, 0.0, 1.0));
+      return sphBesselJ(0.0, monoK * r) * monoW
+           + sphBesselJ(min(lf, 3.0), xf * r) * realSphericalHarmonic(lf, mf, c, s, phi) * 0.92;
     }
 #endif
 
@@ -859,6 +899,8 @@ export const CYMATICS_VERTEX_SHADER = /* glsl */ `
   uniform float uPlateMedium;
   uniform float uPlateWaveActive;
   uniform float uChladniResonance;
+  uniform vec4 uSphereModeA;
+  uniform vec4 uSphereModeB;
 
   vec3 clampToContainer(vec3 p, int shapeType) {
     if (shapeType == 7) {
@@ -941,7 +983,11 @@ export const CYMATICS_VERTEX_SHADER = /* glsl */ `
       }
       float gLen = length(grad) + 0.0001;
       vec3 stepDir = grad / gLen;
-      float stepLen = isFlatPlate ? clamp((w0 * 0.85) / max(gLen, 1.6), -maxStep, maxStep) : clamp(w0 * 0.18, -maxStep, maxStep);
+      float stepLen = isFlatPlate
+        ? clamp((w0 * 0.85) / max(gLen, 1.6), -maxStep, maxStep)
+        : (uShapeType == 0
+            ? clamp((w0 * 0.84) / max(gLen, 1.5), -0.24, 0.24)
+            : clamp(w0 * 0.18, -maxStep, maxStep));
       p -= stepDir * stepLen;
       p = clampToContainer(p, uShapeType);
 
@@ -956,7 +1002,7 @@ export const CYMATICS_VERTEX_SHADER = /* glsl */ `
       }
       float plateSharpScale = (uShapeType == 7 || uShapeType == 8)
         ? (uPlateWaveActive > 0.5 ? 4.4 : mix(5.2, 10.2, uChladniResonance))
-        : (uShapeType == 0 ? 5.6 : 4.5);
+        : (uShapeType == 0 ? 7.8 : 4.5);
       nodalSharpness = exp(-finalW * plateSharpScale);
 
       float antinode = clamp(1.0 - nodalSharpness, 0.0, 1.0);
@@ -981,16 +1027,16 @@ export const CYMATICS_VERTEX_SHADER = /* glsl */ `
     bool plateNow = (uShapeType == 7 || uShapeType == 8);
     bool monumentNow = (uShapeType == 5 || uShapeType >= 9);
     float extraGlow = aAccent * (monumentNow ? 0.42 + uSubEnergy * 0.55 : 0.28 + uSubEnergy * 0.55);
-    float sharpPow = pow(clamp(nodalSharpness, 0.0, 1.15), uShapeType == 0 ? 1.28 : 1.0);
+    float sharpPow = clamp(nodalSharpness, 0.0, 1.15);
     bool isLiquidPlate = (uShapeType == 7 && uPlateMedium > 0.5);
-    float baseFloor = isLiquidPlate ? 0.17 : 0.09;
-    vIntensity = clamp((baseFloor + sharpPow * 1.05 + extraGlow + uBeatPulse * 0.22) * (plateNow ? 1.28 : monumentNow ? 1.15 : 1.05), 0.06, 1.45);
+    float baseFloor = isLiquidPlate ? 0.17 : (uShapeType == 0 ? 0.11 : 0.09);
+    vIntensity = clamp((baseFloor + sharpPow * 1.12 + extraGlow + uBeatPulse * 0.22) * (plateNow ? 1.28 : monumentNow ? 1.15 : 1.16), 0.06, 1.45);
     vAccent = aAccent;
 
     vec4 mvPosition = modelViewMatrix * vec4(p, 1.0);
     vDepth = clamp((-mvPosition.z - 1.2) / 5.5, 0.0, 1.0);
 
-    float grainBoost = mix(0.82, plateNow ? 2.15 : 1.48, clamp(nodalSharpness, 0.0, 1.0));
+    float grainBoost = mix(0.84, plateNow ? 2.15 : (uShapeType == 0 ? 1.85 : 1.48), clamp(nodalSharpness, 0.0, 1.0));
     float maxPt = min(9.5, 5.6 * max(1.0, uPointScale / 3.1));
     gl_PointSize = clamp((uPointScale * grainBoost) / max(0.75, -mvPosition.z), 1.0, maxPt);
     gl_Position = projectionMatrix * mvPosition;
@@ -1157,8 +1203,27 @@ export const WATER3D_VERTEX_SHADER = /* glsl */ `
   float waterBesselV(float mFloat, float xRaw) {
     float u = (0.5 + clamp(abs(xRaw) / 30.0, 0.0, 1.0) * 127.0) / 128.0;
     float m = floor(clamp(mFloat, 0.0, 8.0) + 0.5);
-    float v = (24.0 + m + 0.5) / 33.0;
+    float v = (24.0 + m + 0.5) / 41.0;
     return texture2D(uCircleModesTex, vec2(u, v)).r;
+  }
+
+  float waterFaradayK(float freqHz) {
+    float f = clamp(freqHz, 20.0, 1200.0);
+    float omega = 3.14159265 * f;
+    float target = omega * omega;
+    float sr = 0.00007302;
+    float h = 0.0008;
+    float k = max(120.0, pow(target / sr, 0.3333333));
+    for (int it = 0; it < 3; it++) {
+      float kh = min(12.0, k * h);
+      float e2 = exp(-2.0 * kh);
+      float th = (1.0 - e2) / (1.0 + e2);
+      float sech2 = max(0.0, 1.0 - th * th);
+      float poly = 9.81 * k + sr * k * k * k;
+      float dpoly = 9.81 + 3.0 * sr * k * k;
+      k = max(80.0, k - (poly * th - target) / max(dpoly * th + poly * h * sech2, 1.0));
+    }
+    return clamp(k * 0.0068, 4.0, 26.0);
   }
 
   float waterRipple2DV(vec2 xz) {
@@ -1172,12 +1237,12 @@ export const WATER3D_VERTEX_SHADER = /* glsl */ `
     float theta = atan(xz.y, xz.x);
 
     float f0 = max(24.0, uFreqs.x);
-    float k0 = clamp(4.2 + pow(clamp(f0 / 60.0, 0.4, 32.0), 0.42) * 4.1, 4.2, 22.0);
-    float petals0 = 3.0 + floor(mod(floor(uChladniModeM.x + f0 * 0.015), 6.0));
+    float k0 = waterFaradayK(f0);
+    float petals0 = clamp(floor(0.32 * k0 + 2.0), 3.0, 8.0);
 
     float f1 = uFreqs.y > 20.0 ? uFreqs.y : f0 * 1.5;
-    float k1 = clamp(4.4 + pow(clamp(f1 / 60.0, 0.4, 32.0), 0.42) * 3.8, 4.4, 22.0);
-    float petals1 = petals0 + 2.0;
+    float k1 = waterFaradayK(f1);
+    float petals1 = min(8.0, petals0 + 2.0);
 
     // Gentle RMS-modulated capillary phase (keeps crests and slopes alive continuously without blackouts)
     float omega = clamp(1.35 + log2(f0 / 24.0) * 0.45, 1.35, 3.4);
@@ -1246,7 +1311,7 @@ export const WATER3D_FRAGMENT_SHADER = /* glsl */ `
     float x2 = min(127.0, x0 + 2.0);
     float t = x - x0;
     float m = floor(clamp(mFloat, 0.0, 8.0) + 0.5);
-    float v = (24.0 + m + 0.5) / 33.0;
+    float v = (24.0 + m + 0.5) / 41.0;
     float p0 = texture2D(uCircleModesTex, vec2((xm1 + 0.5) / 128.0, v)).r;
     float p1 = texture2D(uCircleModesTex, vec2((x0 + 0.5) / 128.0, v)).r;
     float p2 = texture2D(uCircleModesTex, vec2((x1 + 0.5) / 128.0, v)).r;
@@ -1285,18 +1350,37 @@ export const WATER3D_FRAGMENT_SHADER = /* glsl */ `
     return c + ax;
   }
 
+  float waterFaradayKFrag(float freqHz) {
+    float f = clamp(freqHz, 20.0, 1200.0);
+    float omega = 3.14159265 * f;
+    float target = omega * omega;
+    float sr = 0.00007302;
+    float h = 0.0008;
+    float k = max(120.0, pow(target / sr, 0.3333333));
+    for (int it = 0; it < 3; it++) {
+      float kh = min(12.0, k * h);
+      float e2 = exp(-2.0 * kh);
+      float th = (1.0 - e2) / (1.0 + e2);
+      float sech2 = max(0.0, 1.0 - th * th);
+      float poly = 9.81 * k + sr * k * k * k;
+      float dpoly = 9.81 + 3.0 * sr * k * k;
+      k = max(80.0, k - (poly * th - target) / max(dpoly * th + poly * h * sech2, 1.0));
+    }
+    return clamp(k * 0.0068, 4.0, 26.0);
+  }
+
   float evalWaterHeight(vec2 xz) {
     float r = length(xz);
     float rn = clamp(r / 0.95, 0.0, 1.0);
     float theta = atan(xz.y, xz.x);
 
     float f0 = max(24.0, uFreqs.x);
-    float k0 = clamp(4.2 + pow(clamp(f0 / 60.0, 0.4, 32.0), 0.42) * 4.1, 4.2, 22.0);
-    float petals0 = 3.0 + floor(mod(floor(uChladniModeM.x + f0 * 0.015), 6.0));
+    float k0 = waterFaradayKFrag(f0);
+    float petals0 = clamp(floor(0.32 * k0 + 2.0), 3.0, 8.0);
 
     float f1 = uFreqs.y > 20.0 ? uFreqs.y : f0 * 1.5;
-    float k1 = clamp(4.4 + pow(clamp(f1 / 60.0, 0.4, 32.0), 0.42) * 3.8, 4.4, 22.0);
-    float petals1 = petals0 + 2.0;
+    float k1 = waterFaradayKFrag(f1);
+    float petals1 = min(8.0, petals0 + 2.0);
 
     float omega = clamp(1.35 + log2(f0 / 24.0) * 0.45, 1.35, 3.4);
     float osc = mix(

@@ -46,7 +46,7 @@ export const SAND_RIM_THEMES: Array<{
   { id: 'earth', label: 'Earth', labelIt: 'Terra', preview: 'linear-gradient(90deg,#a16207,#65a30d)' },
   { id: 'white', label: 'White', labelIt: 'Bianco', preview: '#f8fafc' },
   { id: 'gold', label: 'Gold', labelIt: 'Oro', preview: 'linear-gradient(90deg,#ca8a04,#fde047)' },
-  { id: 'rho_fade', label: 'Rho Fade', labelIt: 'Sfumato ρ', preview: 'linear-gradient(90deg,#8b5cf6,#ec4899)' },
+  { id: 'rho_fade', label: 'Rho Fade', labelIt: 'Sfumato', preview: 'linear-gradient(90deg,#8b5cf6,#ec4899)' },
   { id: 'spread', label: 'Spread', labelIt: 'Spettro', preview: 'linear-gradient(90deg,#06b6d4,#a855f7)' },
   { id: 'split', label: 'Split', labelIt: 'Bicolore', preview: 'linear-gradient(90deg,#3b82f6 50%,#f97316 50%)' },
   { id: 'fan', label: 'Fan', labelIt: 'Ventaglio', preview: 'linear-gradient(90deg,#14b8a6,#f43f5e)' },

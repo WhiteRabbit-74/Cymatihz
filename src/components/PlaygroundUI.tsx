@@ -769,9 +769,10 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
             ) : musicFeatures.active ? (
               <>
                 <span style={{ display: 'inline-block', minWidth: 96 }}>♪ {activeNotePart}</span>
-                <span>· </span>
+                <span style={{ margin: '0 6px' }}>·</span>
                 <span style={{ display: 'inline-block', minWidth: 78 }}>{activeHarmPart}</span>
-                <span>· {shapeLabels[state.shape]}</span>
+                <span style={{ margin: '0 6px' }}>·</span>
+                <span>{shapeLabels[state.shape]}</span>
               </>
             ) : state.mode === 'chakras' ? (
               `${lang === 'en' ? activeChakra.focusEn : activeChakra.focusIt} · ${

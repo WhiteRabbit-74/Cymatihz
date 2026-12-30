@@ -20,6 +20,36 @@ export interface SquareModeDef {
   sign: 1 | -1;
 }
 
+export interface SphereModeDef {
+  freqHz: number; // Exact Neumann eigenfrequency f = (c * x_{nl}) / (2*pi*a) for rigid sphere a = 0.7785 m
+  x: number;      // Root of j'_l(x) = 0
+  l: number;      // Spherical harmonic degree
+  m: number;      // Canonical azimuthal order (selected in (2l+1)-degenerate eigenspace)
+  n: number;      // Radial shell index
+}
+
+export const SPHERE_MODES: SphereModeDef[] = [
+  { freqHz: 145.98, x: 2.081576, l: 1, m: 1, n: 1 },
+  { freqHz: 234.38, x: 3.342094, l: 2, m: 2, n: 1 },
+  { freqHz: 316.57, x: 4.514100, l: 3, m: 2, n: 1 },
+  { freqHz: 396.00, x: 5.646704, l: 4, m: 4, n: 1 },
+  { freqHz: 416.59, x: 5.940370, l: 1, m: 1, n: 2 },
+  { freqHz: 473.82, x: 6.756456, l: 5, m: 3, n: 1 },
+  { freqHz: 511.24, x: 7.289932, l: 2, m: 2, n: 2 },
+  { freqHz: 550.59, x: 7.851078, l: 6, m: 4, n: 1 },
+  { freqHz: 601.97, x: 8.583755, l: 3, m: 3, n: 2 },
+  { freqHz: 645.60, x: 9.205840, l: 1, m: 1, n: 3 },
+  { freqHz: 690.10, x: 9.840446, l: 4, m: 2, n: 2 },
+  { freqHz: 744.34, x: 10.613855, l: 2, m: 2, n: 3 },
+  { freqHz: 776.34, x: 11.070207, l: 5, m: 4, n: 2 },
+  { freqHz: 839.64, x: 11.972730, l: 3, m: 3, n: 3 },
+  { freqHz: 861.14, x: 12.279334, l: 6, m: 6, n: 2 },
+  { freqHz: 932.40, x: 13.295564, l: 4, m: 4, n: 3 },
+  { freqHz: 971.01, x: 13.846112, l: 2, m: 2, n: 4 },
+  { freqHz: 1023.22, x: 14.590552, l: 5, m: 5, n: 3 },
+  { freqHz: 1069.08, x: 15.244514, l: 3, m: 3, n: 4 },
+];
+
 export const CIRCLE_MODES: CircleModeDef[] = [
   { freqHz: 57.54, m: 2, n: 0, lam: 2.29391, ca: 0.22190516 },
   { freqHz: 99.17, m: 0, n: 1, lam: 3.01146, ca: -0.08380985 },
@@ -98,15 +128,29 @@ function modBesselI(m: number, x: number): number {
 let cachedCircleTex: THREE.DataTexture | null = null;
 let cachedSquareTex: THREE.DataTexture | null = null;
 
+function sphBesselJ(l: number, x: number): number {
+  if (x < 1e-5) return l === 0 ? 1.0 : 0.0;
+  // Miller's downward recurrence for spherical Bessel functions j_l(x) to machine precision
+  const L = Math.max(l + 24, Math.ceil(x) + 28);
+  const j = new Float64Array(L + 2);
+  j[L] = 1e-30;
+  for (let k = L - 1; k >= 0; k--) {
+    j[k] = ((2 * k + 3) / x) * j[k + 1] - j[k + 2];
+  }
+  const j0 = Math.sin(x) / x;
+  return j[l] * (j0 / j[0]);
+}
+
 /**
- * Generates a 128 x 33 Float RGBA DataTexture:
+ * Generates a 128 x 41 HalfFloat RGBA DataTexture:
  *  - rows 0..23: Kirchhoff free-edge circular radial profiles R_{mn}(r) across r in [0, 1]
- *  - rows 24..32: Cylindrical Bessel functions J_0(x)..J_8(x) across x in [0, 30] for fluid CymaScope mode
+ *  - rows 24..32: Cylindrical Bessel functions J_0(x)..J_8(x) across x in [0, 30]
+ *  - rows 33..40: Peak-normalized spherical Bessel eigenfunctions j_0(x)..j_7(x) across x in [0, 24]
  */
 export function getCircleModesTexture(): THREE.DataTexture {
   if (cachedCircleTex) return cachedCircleTex;
   const W = 128;
-  const H = 33;
+  const H = 41;
   const data = new Uint16Array(W * H * 4);
   const oneHalf = THREE.DataUtils.toHalfFloat(1.0);
 
@@ -143,6 +187,26 @@ export function getCircleModesTexture(): THREE.DataTexture {
     }
   }
 
+  for (let l = 0; l <= 7; l++) {
+    const row = 33 + l;
+    const raw = new Float32Array(W);
+    let maxAbs = 1e-6;
+    for (let i = 0; i < W; i++) {
+      const x = (i / (W - 1)) * 24.0;
+      const val = sphBesselJ(l, x);
+      raw[i] = val;
+      if (Math.abs(val) > maxAbs) maxAbs = Math.abs(val);
+    }
+    for (let i = 0; i < W; i++) {
+      const hVal = THREE.DataUtils.toHalfFloat(raw[i] / maxAbs);
+      const idx = (row * W + i) * 4;
+      data[idx] = hVal;
+      data[idx + 1] = hVal;
+      data[idx + 2] = hVal;
+      data[idx + 3] = oneHalf;
+    }
+  }
+
   const tex = new THREE.DataTexture(data, W, H, THREE.RGBAFormat, THREE.HalfFloatType);
   tex.minFilter = THREE.LinearFilter;
   tex.magFilter = THREE.LinearFilter;
@@ -165,6 +229,43 @@ export function getSquareModesTexture(): THREE.DataTexture {
   tex.needsUpdate = true;
   cachedSquareTex = tex;
   return tex;
+}
+
+export interface SphereModalState {
+  modeA: [number, number, number, number]; // [x, l, m, weight]
+  modeB: [number, number, number, number]; // [x, l, m, weight]
+}
+
+/**
+ * Computes Lorentzian cavity resonance weights across exact rigid-sphere Neumann roots
+ * (j'_l(x_{nl}) = 0) so Sphere 3D harmonics transition smoothly without discrete jumps.
+ */
+export function computeSphereModalState(freqHz: number, qFactor = 16.0): SphereModalState {
+  if (freqHz < SPHERE_MODES[0].freqHz) {
+    const xScaled = Math.max(1.85, (freqHz / SPHERE_MODES[0].freqHz) * SPHERE_MODES[0].x);
+    return {
+      modeA: [xScaled, 2, 2, 0.76],
+      modeB: [Math.max(1.65, xScaled * 0.85), 1, 1, 0.24],
+    };
+  }
+  const ranked: Array<{ mode: SphereModeDef; score: number }> = [];
+  for (let k = 0; k < SPHERE_MODES.length; k++) {
+    const mode = SPHERE_MODES[k];
+    const ratio = freqHz / mode.freqHz;
+    const detune = ratio * ratio - 1.0;
+    const damp = ratio / qFactor;
+    const score = 1.0 / Math.sqrt(detune * detune + damp * damp);
+    ranked.push({ mode, score });
+  }
+  ranked.sort((a, b) => b.score - a.score);
+  const a = ranked[0];
+  const b = ranked[1] ?? ranked[0];
+  const bWeightRaw = b.score > a.score * 0.16 ? b.score : 0;
+  const sum = a.score + bWeightRaw || 1;
+  return {
+    modeA: [a.mode.x, a.mode.l, a.mode.m, a.score / sum],
+    modeB: [b.mode.x, b.mode.l, b.mode.m, bWeightRaw / sum],
+  };
 }
 
 export interface ChladniModalState {

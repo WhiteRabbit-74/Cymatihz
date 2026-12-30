@@ -59,6 +59,25 @@ const INITIAL_MUSIC_FEATURES: MusicFeatures = {
   bandEnergies: [0, 0, 0, 0],
 };
 
+function mergeParsedHash(base: CymaticsState, parsed: Partial<CymaticsState>, rawHash: string): CymaticsState {
+  const next: CymaticsState = { ...base, ...parsed };
+  const hasExplicitFreq = /[?#&]f=/.test(rawHash);
+  const hasExplicitShape = /[?#&]shape=/.test(rawHash);
+  if (next.mode === 'chakras') {
+    const ch = CHAKRA_PRESETS.find((c) => c.id === next.chakraId) ?? CHAKRA_PRESETS[0];
+    if (!hasExplicitFreq) next.freqHz = ch.freqHz;
+    if (!/[?#&]color=/.test(rawHash)) next.particleColor = ch.color;
+    next.colorTheme = 'custom';
+  } else if (next.mode === 'mysteries') {
+    const m = MYSTERY_PRESETS.find((p) => p.id === next.mysteryId);
+    if (m) {
+      if (!hasExplicitFreq) next.freqHz = m.freqHz;
+      if (!hasExplicitShape) next.shape = m.recommendedShape;
+    }
+  }
+  return next;
+}
+
 export function App() {
   const [state, setState] = useState<CymaticsState>(() => {
     let savedLang: 'it' | 'en' = 'it';
@@ -70,11 +89,11 @@ export function App() {
     } catch {
       // ignore
     }
-    return {
-      ...DEFAULT_STATE,
-      language: savedLang,
-      ...parseHashState(),
-    };
+    return mergeParsedHash(
+      { ...DEFAULT_STATE, language: savedLang },
+      parseHashState(),
+      window.location.hash
+    );
   });
 
   useEffect(() => {
@@ -89,11 +108,9 @@ export function App() {
     const handleHashChange = () => {
       const parsed = parseHashState();
       if (Object.keys(parsed).length > 0) {
-        setState((prev) => ({
-          ...DEFAULT_STATE,
-          language: prev.language,
-          ...parsed,
-        }));
+        setState((prev) =>
+          mergeParsedHash({ ...DEFAULT_STATE, language: prev.language }, parsed, window.location.hash)
+        );
       }
     };
     window.addEventListener('hashchange', handleHashChange);
