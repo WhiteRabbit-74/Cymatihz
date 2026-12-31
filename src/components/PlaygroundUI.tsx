@@ -27,6 +27,7 @@ import {
   Play,
   Plus,
   Pyramid,
+  RotateCcw,
   Settings2,
   Share2,
   Shield,
@@ -78,8 +79,15 @@ import {
   PlayMode,
   QualityPreset,
   ScaleName,
+  SphereSliceMode,
 } from '../types/cymatics';
-import { computeChladniModalState } from '../engine/chladniPhysics';
+import {
+  CIRCLE_MODES,
+  computeChladniModalState,
+  mapSubAudibleToOctave,
+  snapFreqToPlateMode,
+  SQUARE_MODES,
+} from '../engine/chladniPhysics';
 import { SAND_RATIO_PRESETS, SandTableConfig } from '../engine/sandTableMath';
 import { SandTableUI } from './SandTableUI';
 
@@ -112,6 +120,10 @@ interface PlaygroundUIProps {
   onTogglePlayPauseTrack: () => void;
   onSeekTrack: (timeSec: number) => void;
   onStopMusic: () => void;
+  onPauseMusic?: () => void;
+  onOverlayOpenChange?: (open: boolean) => void;
+  cameraMoved?: boolean;
+  onResetCamera?: () => void;
   onListenMysteryPreset: (preset?: MysteryPreset) => void;
   onSelectChakra: (chakra: ChakraPreset, forcePlay?: boolean) => void;
   onExportPng: () => void;
@@ -225,6 +237,10 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
   onTogglePlayPauseTrack,
   onSeekTrack,
   onStopMusic,
+  onPauseMusic,
+  onOverlayOpenChange,
+  cameraMoved = false,
+  onResetCamera,
   onListenMysteryPreset,
   onSelectChakra,
   onExportPng,
@@ -357,6 +373,10 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
   }, [state.mode, musicSource, musicFeatures.active, showKeyboardDock]);
 
   useEffect(() => {
+    onOverlayOpenChange?.(openDrawer !== 'none');
+  }, [openDrawer, onOverlayOpenChange]);
+
+  useEffect(() => {
     if (
       state.mode === 'tools' &&
       openDrawer !== 'none' &&
@@ -472,21 +492,25 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
       ? state.gridFocusBand
       : null;
   const bandLabels = [t.bandSub, t.bandMel, t.bandHarm, t.bandHigh];
+  const focusedBandHzText =
+    focusedBandIdx === 3
+      ? musicFeatures.highRealHz >= 1000
+        ? `${(musicFeatures.highRealHz / 1000).toFixed(1)} kHz`
+        : `${Math.round(musicFeatures.highRealHz)} Hz`
+      : focusedBandIdx !== null
+      ? formatNoteAndFreq(musicFeatures.bandFreqs[focusedBandIdx], state.tuningHz, lang)
+      : '';
   const activeFreqDisplay =
     musicFeatures.active
       ? focusedBandIdx !== null
-        ? `${bandLabels[focusedBandIdx]} · ${formatNoteAndFreq(
-            musicFeatures.bandFreqs[focusedBandIdx],
-            state.tuningHz,
-            lang
-          )}`
+        ? `${bandLabels[focusedBandIdx]} · ${focusedBandHzText}`
         : `${formatNoteAndFreq(musicFeatures.dominantFreq, state.tuningHz, lang)} · ${t.harmShort} ${Math.round(
             musicFeatures.harmonicFreq
           )} Hz`
       : formatNoteAndFreq(state.freqHz, state.tuningHz, lang);
   const activeNotePart =
     focusedBandIdx !== null
-      ? formatNoteAndFreq(musicFeatures.bandFreqs[focusedBandIdx], state.tuningHz, lang)
+      ? focusedBandHzText
       : formatNoteAndFreq(musicFeatures.dominantFreq, state.tuningHz, lang);
   const activeHarmPart =
     focusedBandIdx !== null
@@ -601,6 +625,8 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
       ...(leavingMysteryShape ? { mode: hasActiveMusic ? 'music' : 'freqs' } : {}),
       ...(isPlate
         ? {
+            chordLayout: 'layers',
+            gridFocusBand: 'all',
             angle: sh === 'chladni_circle' && p.plateMedium === 'water3d' ? 'high' : 'above',
             orbit: 'still',
           }
@@ -611,7 +637,9 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
     setOpenDrawer('none');
   };
 
-  const uiVisibleClass = `ui-fade ${idleHidden && openDrawer === 'none' && !showKeyboardDock ? 'idle-hidden' : ''}`;
+  const uiVisibleClass = `ui-fade ${
+    state.mode !== 'tools' && idleHidden && openDrawer === 'none' && !showKeyboardDock ? 'idle-hidden' : ''
+  }`;
 
   return (
     <>
@@ -668,7 +696,11 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
                 `${t.bandSub} · ${Math.round(musicFeatures.bandFreqs[0])} Hz`,
                 `${t.bandMel} · ${Math.round(musicFeatures.bandFreqs[1])} Hz`,
                 `${t.bandHarm} · ${Math.round(musicFeatures.bandFreqs[2])} Hz`,
-                `${t.bandHigh} · ${Math.round(musicFeatures.bandFreqs[3])} Hz`,
+                `${t.bandHigh} · ${
+                  musicFeatures.highRealHz >= 1000
+                    ? `${(musicFeatures.highRealHz / 1000).toFixed(1)} kHz`
+                    : `${Math.round(musicFeatures.highRealHz)} Hz`
+                }`,
               ]
             : [0, 1, 2, 3].map((i) =>
                 formatNoteAndFreq(chordFreqs[i % chordFreqs.length], state.tuningHz, lang)
@@ -698,8 +730,8 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
       {/* TOP-LEFT: Frequency / Mode Readout (hidden cleanly behind initial intro wordmark) */}
       {!introVisible && (
       <div
-        className={uiVisibleClass}
-        style={{ position: 'fixed', top: 20, left: 24, zIndex: 30, maxWidth: '54vw' }}
+        className={`${uiVisibleClass} hud-top-left`}
+        style={{ position: 'fixed', zIndex: 30 }}
       >
         <button
           onClick={() => {
@@ -788,7 +820,11 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
                   plateModalInfo.dominantFreqHz
                 )} Hz · ${Math.round(plateModalInfo.resonance * 100)}%)`
               ) : (
-                `${activeMysteryCopy.subtitle} · ${shapeLabels[state.shape]}`
+                `${activeMysteryCopy.subtitle} · ${shapeLabels[state.shape]}${
+                  state.freqHz < 20
+                    ? ` · ${t.subOctaveTag}: ${Math.round(mapSubAudibleToOctave(state.freqHz).visualHz)} Hz`
+                    : ''
+                }`
               )
             ) : state.shape === 'chladni_circle' && state.plateMedium === 'water3d' ? (
               `${shapeLabels[state.shape]} · ${t.plateMediumWater3d} · Faraday Bessel`
@@ -799,7 +835,11 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
                 plateModalInfo.dominantFreqHz
               )} Hz · ${Math.round(plateModalInfo.resonance * 100)}%)`
             ) : (
-              `${shapeLabels[state.shape]} · ${t.instrumentLabels[state.instrument] ?? state.instrument} · A4 = ${state.tuningHz} Hz`
+              `${shapeLabels[state.shape]} · ${t.instrumentLabels[state.instrument] ?? state.instrument} · A4 = ${state.tuningHz} Hz${
+                state.freqHz < 20
+                  ? ` · ${t.subOctaveTag}: ${Math.round(mapSubAudibleToOctave(state.freqHz).visualHz)} Hz`
+                  : ''
+              }`
             )}
           </span>
         </button>
@@ -839,17 +879,14 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
 
       {/* TOP-RIGHT: IT/EN Language Switch, Admin Studio, Tuning 440/432, Record, Sound */}
       <div
-        className={uiVisibleClass}
+        className={`${uiVisibleClass} hud-top-right`}
         style={{
           position: 'fixed',
-          top: 20,
-          right: 24,
           zIndex: 30,
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'flex-end',
           flexWrap: 'wrap',
-          maxWidth: 'min(540px, calc(100vw - 48px))',
           gap: 8,
         }}
       >
@@ -974,7 +1011,7 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
                 const nextTuning: 440 | 432 = prev.tuningHz === 440 ? 432 : 440;
                 const nextFreq =
                   prev.mode === 'freqs'
-                    ? Math.max(20, Math.min(1200, prev.freqHz * (nextTuning / prev.tuningHz)))
+                    ? Math.max(20, Math.min(2000, prev.freqHz * (nextTuning / prev.tuningHz)))
                     : prev.freqHz;
                 return { ...prev, tuningHz: nextTuning, freqHz: nextFreq };
               })
@@ -1616,14 +1653,6 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
                 </div>
               </div>
               <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                <button
-                  type="button"
-                  className="option-chip"
-                  onClick={() => setOpenDrawer('learn')}
-                  style={{ fontSize: 11, display: 'flex', alignItems: 'center', gap: 4 }}
-                >
-                  <GraduationCap size={12} /> {t.learnBtn}
-                </button>
                 <button className="pill-btn" onClick={() => setOpenDrawer('none')}>
                   {t.close}
                 </button>
@@ -2376,20 +2405,29 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
                 <div style={{ fontSize: 10, color: 'rgba(255,255,255,0.48)', letterSpacing: '0.07em' }}>
                   {t.musicStepAnalysis}
                 </div>
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 6 }}>
                   <button
                     className={`option-chip ${state.musicAnalysisMode === 'clean' ? 'active' : ''}`}
                     onClick={() => setState((p) => ({ ...p, musicAnalysisMode: 'clean' }))}
+                    style={{ width: '100%', textAlign: 'center', justifyContent: 'center' }}
                   >
                     {t.cleanHarmonic}
                   </button>
                   <button
                     className={`option-chip ${state.musicAnalysisMode === 'raw' ? 'active' : ''}`}
                     onClick={() => setState((p) => ({ ...p, musicAnalysisMode: 'raw' }))}
+                    style={{ width: '100%', textAlign: 'center', justifyContent: 'center' }}
                   >
                     {t.rawSpectrum}
                   </button>
                 </div>
+                <button
+                  className={`option-chip ${state.reverb ? 'active' : ''}`}
+                  onClick={() => setState((p) => ({ ...p, reverb: !p.reverb }))}
+                  style={{ width: '100%', textAlign: 'center', justifyContent: 'center' }}
+                >
+                  {t.reverbLabel}: {state.reverb ? t.onLabel : t.offLabel}
+                </button>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                   <span style={{ fontSize: 12, color: 'rgba(255,255,255,0.6)', width: 88 }}>
                     {t.sensitivity}
@@ -2407,6 +2445,52 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
                   />
                   <span style={{ fontSize: 12, width: 34 }}>{state.musicSensitivity.toFixed(1)}×</span>
                 </div>
+                {(() => {
+                  const meterActive = musicFeatures.active || musicSource !== 'none';
+                  const dbfsVal = meterActive ? musicFeatures.inputDbfs : -96;
+                  const lufsVal = meterActive ? musicFeatures.shortTermLufs : -70;
+                  const dbfsNorm = Math.max(0, Math.min(100, ((dbfsVal + 72) / 72) * 100));
+                  const meterColor =
+                    dbfsVal > -1.5 ? '#ff5b5b' : dbfsVal > -6 ? '#fbbf24' : '#4ee6d4';
+                  return (
+                    <div
+                      style={{
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: 4,
+                        paddingTop: 4,
+                        borderTop: '1px solid rgba(255,255,255,0.06)',
+                      }}
+                    >
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 11 }}>
+                        <span style={{ color: 'rgba(255,255,255,0.56)' }}>{t.inputMeterLabel}</span>
+                        <span style={{ fontVariantNumeric: 'tabular-nums', color: 'rgba(255,255,255,0.9)', fontWeight: 600 }}>
+                          {meterActive && dbfsVal > -94
+                            ? `${dbfsVal.toFixed(1)} dBFS · ${lufsVal.toFixed(1)} LUFS`
+                            : '−∞ dBFS · −70.0 LUFS'}
+                        </span>
+                      </div>
+                      <div
+                        style={{
+                          width: '100%',
+                          height: 4,
+                          borderRadius: 99,
+                          background: 'rgba(255,255,255,0.1)',
+                          overflow: 'hidden',
+                        }}
+                      >
+                        <div
+                          style={{
+                            width: `${dbfsNorm}%`,
+                            height: '100%',
+                            background: meterColor,
+                            transition: 'width 80ms linear',
+                          }}
+                        />
+                      </div>
+                    </div>
+                  );
+                })()}
               </div>
             </>
           )}
@@ -2681,9 +2765,9 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
                 <input
                   type="range"
                   min={Math.log2(20)}
-                  max={Math.log2(1200)}
+                  max={Math.log2(2000)}
                   step={0.005}
-                  value={Math.log2(Math.max(20, Math.min(1200, state.freqHz)))}
+                  value={Math.log2(Math.max(20, Math.min(2000, state.freqHz)))}
                   onChange={(e) =>
                     setState((p) => ({ ...p, freqHz: Math.pow(2, Number(e.target.value)) }))
                   }
@@ -2693,6 +2777,86 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
                   {Math.round(state.freqHz)} Hz
                 </span>
               </div>
+
+              {(state.shape === 'chladni_square' ||
+                (state.shape === 'chladni_circle' && state.plateMedium !== 'water3d')) && (() => {
+                const plateKind = state.shape === 'chladni_square' ? 'chladni_square' : 'chladni_circle';
+                const nearest = snapFreqToPlateMode(state.freqHz, plateKind);
+                const isCirclePad = plateKind === 'chladni_circle';
+                const padModes = isCirclePad ? CIRCLE_MODES : SQUARE_MODES;
+                const isSnapped = Math.abs(state.freqHz - nearest.freqHz) < 0.8;
+                return (
+                  <div
+                    style={{
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: 7,
+                      background: 'rgba(255,255,255,0.03)',
+                      padding: '8px 10px',
+                      borderRadius: 9,
+                      border: '1px solid rgba(255,255,255,0.08)',
+                    }}
+                  >
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                      <span style={{ fontSize: 10, color: 'rgba(255,255,255,0.5)', letterSpacing: '0.07em' }}>
+                        {t.plateModePadTitle}
+                      </span>
+                      <button
+                        type="button"
+                        className={`option-chip ${isSnapped ? 'active' : ''}`}
+                        onClick={() =>
+                          setState((p) => ({
+                            ...p,
+                            freqHz: nearest.freqHz,
+                            scale: 'Any pitch',
+                          }))
+                        }
+                        style={{ padding: '3px 9px', fontSize: 10.5, whiteSpace: 'nowrap' }}
+                      >
+                        {t.snapResonanceBtn} · {Math.round(nearest.freqHz)} Hz {nearest.label}
+                      </button>
+                    </div>
+                    <div
+                      style={{
+                        display: 'grid',
+                        gridTemplateColumns: isCirclePad ? 'repeat(4, minmax(0, 1fr))' : 'repeat(3, minmax(0, 1fr))',
+                        gap: 4,
+                        maxHeight: 132,
+                        overflowY: 'auto',
+                      }}
+                    >
+                      {padModes.map((mode) => {
+                        const modeLabel = 'label' in mode ? mode.label : `(${mode.m},${mode.n})`;
+                        const activeMode = Math.abs(state.freqHz - mode.freqHz) < 0.8;
+                        return (
+                          <button
+                            key={`${modeLabel}-${mode.freqHz}`}
+                            type="button"
+                            className={`option-chip ${activeMode ? 'active' : ''}`}
+                            onClick={() =>
+                              setState((p) => ({
+                                ...p,
+                                freqHz: mode.freqHz,
+                                scale: 'Any pitch',
+                              }))
+                            }
+                            style={{
+                              width: '100%',
+                              textAlign: 'center',
+                              fontSize: 10,
+                              padding: '4px 3px',
+                              fontVariantNumeric: 'tabular-nums',
+                              whiteSpace: 'nowrap',
+                            }}
+                          >
+                            {modeLabel} · {Math.round(mode.freqHz)}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })()}
 
               <OptionRow
                 label={t.scale}
@@ -2733,16 +2897,18 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
                       }))
                     }
                   />
-                  <div style={{ display: 'flex', gap: 8, marginTop: 4 }}>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 8, marginTop: 4 }}>
                     <button
                       className={`option-chip ${state.reverb ? 'active' : ''}`}
                       onClick={() => setState((p) => ({ ...p, reverb: !p.reverb }))}
+                      style={{ width: '100%', textAlign: 'center', justifyContent: 'center' }}
                     >
                       {t.reverbLabel}: {state.reverb ? t.onLabel : t.offLabel}
                     </button>
                     <button
                       className={`option-chip ${state.pulse ? 'active' : ''}`}
                       onClick={() => setState((p) => ({ ...p, pulse: !p.pulse }))}
+                      style={{ width: '100%', textAlign: 'center', justifyContent: 'center' }}
                     >
                       {t.pulseLabel}: {state.pulse ? t.onLabel : t.offLabel}
                     </button>
@@ -2826,6 +2992,8 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
                     ...p,
                     shape: 'chladni_circle',
                     plateMedium: med.id,
+                    chordLayout: 'layers',
+                    gridFocusBand: 'all',
                     angle: med.id === 'water3d' ? 'high' : 'above',
                     orbit: 'still',
                     ...(leavingMystery ? { mode: hasActiveMusic ? 'music' : 'freqs' } : {}),
@@ -2986,6 +3154,62 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
               gap: 6,
             }}
           >
+            {state.shape === 'sphere' && (
+              <div
+                style={{
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 6,
+                  marginBottom: 4,
+                  paddingBottom: 8,
+                  borderBottom: '1px solid rgba(255,255,255,0.08)',
+                }}
+              >
+                <div style={{ fontSize: 10, color: 'rgba(255,255,255,0.48)', letterSpacing: '0.07em' }}>
+                  {t.sphereSliceTitle}
+                </div>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 6 }}>
+                  {(
+                    [
+                      { id: 'off' as SphereSliceMode, label: t.sphereSliceOff },
+                      { id: 'half' as SphereSliceMode, label: t.sphereSliceHalf },
+                      { id: 'slab' as SphereSliceMode, label: t.sphereSliceSlab },
+                    ]
+                  ).map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      className={`option-chip ${state.sphereSliceMode === opt.id ? 'active' : ''}`}
+                      onClick={() => setState((p) => ({ ...p, sphereSliceMode: opt.id }))}
+                      style={{ width: '100%', textAlign: 'center', fontSize: 11, padding: '5px 4px' }}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+                {state.sphereSliceMode !== 'off' && (
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <span style={{ fontSize: 11, color: 'rgba(255,255,255,0.58)', width: 62 }}>
+                      {t.sphereSlicePosLabel}
+                    </span>
+                    <input
+                      type="range"
+                      min={-0.85}
+                      max={0.85}
+                      step={0.02}
+                      value={state.sphereSliceOffset}
+                      onChange={(e) =>
+                        setState((p) => ({ ...p, sphereSliceOffset: Number(e.target.value) }))
+                      }
+                      style={{ flex: 1, accentColor: '#ffffff' }}
+                    />
+                    <span style={{ fontSize: 11, width: 38, textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>
+                      {state.sphereSliceOffset.toFixed(2)}
+                    </span>
+                  </div>
+                )}
+              </div>
+            )}
             <button
               className={`option-chip ${state.innerOrbInsideShapes ? 'active' : ''}`}
               onClick={() =>
@@ -3006,11 +3230,9 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
 
       {/* BOTTOM-LEFT BAR */}
       <div
-        className={uiVisibleClass}
+        className={`${uiVisibleClass} hud-bottom-left ${state.mode === 'tools' ? 'hud-tools' : ''}`}
         style={{
           position: 'fixed',
-          bottom: 20,
-          left: 24,
           zIndex: 30,
           display: 'flex',
           alignItems: 'center',
@@ -3133,9 +3355,9 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
             <input
               type="range"
               min={Math.log2(20)}
-              max={Math.log2(1200)}
+              max={Math.log2(2000)}
               step={0.005}
-              value={Math.log2(Math.max(20, Math.min(1200, state.freqHz)))}
+              value={Math.log2(Math.max(20, Math.min(2000, state.freqHz)))}
               onChange={(e) => {
                 onStopSweep();
                 setState((p) => ({
@@ -3156,7 +3378,7 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
             <span style={{ fontSize: 10, color: 'rgba(255,255,255,0.45)', marginRight: 2 }}>
               {t.soundLabel}
             </span>
-            {(['pure', 'bowl', 'tanpura', 'handpan', 'bansuri', 'piano'] as InstrumentType[]).map(
+            {ALL_INSTRUMENTS.map(
               (inst) => (
                 <button
                   key={inst}
@@ -3198,11 +3420,9 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
       {/* BOTTOM-RIGHT BAR (Orbs / Chladni only — cleanly hidden inside standalone Tools Studio) */}
       {state.mode !== 'tools' && (
       <div
-        className={uiVisibleClass}
+        className={`${uiVisibleClass} hud-bottom-right`}
         style={{
           position: 'fixed',
-          bottom: 20,
-          right: 24,
           zIndex: 30,
           display: 'flex',
           alignItems: 'center',
@@ -3247,6 +3467,17 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
         >
           <Eye size={17} />
         </button>
+
+        {cameraMoved && onResetCamera && (
+          <button
+            className="pill-btn"
+            onClick={onResetCamera}
+            title={t.resetViewTooltip}
+            aria-label={t.resetViewTooltip}
+          >
+            <RotateCcw size={15} />
+          </button>
+        )}
 
         {state.mode === 'music' && (
           <button
@@ -3901,6 +4132,9 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
                               className="option-chip active"
                               onClick={() => {
                                 const act = g.action!;
+                                if (act.mode && act.mode !== 'music') {
+                                  onPauseMusic?.();
+                                }
                                 setState((p) => ({
                                   ...p,
                                   ...(act.mode ? { mode: act.mode } : {}),
@@ -3950,6 +4184,12 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
             progressPct={sandProgressPct}
             mobilePanelOpen={sandMobilePanelOpen}
             setMobilePanelOpen={setSandMobilePanelOpen}
+            musicFeatures={musicFeatures}
+            musicSource={musicSource}
+            hasActiveMusic={musicSource !== 'none' || musicFeatures.active}
+            onUploadAudio={onUploadAudio}
+            onToggleDemoTrack={onToggleDemoTrack}
+            onToggleMic={onToggleMic}
           />
         )}
 

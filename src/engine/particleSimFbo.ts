@@ -19,12 +19,44 @@ const SEED_FRAG = /* glsl */ `
   }
 `;
 
+const DENSITY_VERT = /* glsl */ `
+  attribute vec2 aSimUv;
+  uniform sampler2D uPosTex;
+  uniform int uProjPlane;
+
+  void main() {
+    vec3 p = texture2D(uPosTex, aSimUv).xyz;
+    vec2 ndc = uProjPlane == 0 ? p.xz : (uProjPlane == 1 ? p.xy : p.zy);
+    gl_Position = vec4(clamp(ndc, vec2(-1.02), vec2(1.02)), 0.0, 1.0);
+    gl_PointSize = 6.0;
+  }
+`;
+
+const DENSITY_FRAG = /* glsl */ `
+  precision highp float;
+  uniform int uProjPlane;
+  uniform float uDensityWeight;
+
+  void main() {
+    vec2 c = gl_PointCoord - 0.5;
+    float r2 = dot(c, c) * 4.0;
+    float edgeMask = 1.0 - smoothstep(0.45, 0.98, r2);
+    float falloff = exp(-r2 * 2.2) * edgeMask;
+    float w = uDensityWeight * falloff;
+    vec3 mask = uProjPlane == 0
+      ? vec3(1.0, 0.0, 0.0)
+      : (uProjPlane == 1 ? vec3(0.0, 1.0, 0.0) : vec3(0.0, 0.0, 1.0));
+    gl_FragColor = vec4(mask * w, 1.0);
+  }
+`;
+
 const VEL_FRAG = /* glsl */ `
   precision highp float;
 
   uniform sampler2D uPosTex;
   uniform sampler2D uVelTex;
   uniform sampler2D uSeedPosTex;
+  uniform sampler2D uDensityTex;
   uniform float uDt;
   varying vec2 vUv;
 
@@ -49,81 +81,122 @@ const VEL_FRAG = /* glsl */ `
       (uShapeType == 10 && p.y < -0.58) ||
       (uShapeType == 19 && p.y < -0.35 && p.y > -0.92);
 
-    float eps = 0.020;
+    float eps = 0.018;
     float w0 = combinedWave(p);
-    float wA = isFlatPlate ? w0 : combinedWaveAnalytic(p);
-    vec3 grad = vec3(
-      combinedWaveAnalytic(p + vec3(eps, 0.0, 0.0)) - wA,
-      isFlatPlate ? 0.0 : (combinedWaveAnalytic(p + vec3(0.0, eps, 0.0)) - wA),
-      combinedWaveAnalytic(p + vec3(0.0, 0.0, eps)) - wA
-    ) / eps;
+    vec3 grad = vec3(0.0);
+    if (isFlatPlate) {
+      grad.x = (combinedWaveAnalytic(p + vec3(eps, 0.0, 0.0)) - combinedWaveAnalytic(p - vec3(eps, 0.0, 0.0))) / (2.0 * eps);
+      grad.z = (combinedWaveAnalytic(p + vec3(0.0, 0.0, eps)) - combinedWaveAnalytic(p - vec3(0.0, 0.0, eps))) / (2.0 * eps);
+    } else {
+      grad.x = (combinedWave(p + vec3(eps, 0.0, 0.0)) - combinedWave(p - vec3(eps, 0.0, 0.0))) / (2.0 * eps);
+      grad.y = (combinedWave(p + vec3(0.0, eps, 0.0)) - combinedWave(p - vec3(0.0, eps, 0.0))) / (2.0 * eps);
+      grad.z = (combinedWave(p + vec3(0.0, 0.0, eps)) - combinedWave(p - vec3(0.0, 0.0, eps))) / (2.0 * eps);
+    }
 
     if (inNarrowShaft) {
       grad.xz *= 0.22;
     }
 
     float gLen = length(grad) + 0.0001;
+    vec3 boundedDir = grad / max(gLen, 0.75);
     vec3 stepDir = grad / gLen;
 
-    // Acoustic radiation force -W * grad(W) with tight nodal-ribbon bandwidth on metal Chladni plates
-    // and luminous capillary wave dispersion + circulation on Fluid (CymaScope) so sweeping never collapses to 1px
+    // Acoustic radiation force driving grains onto standing-wave nodes
     float absW = abs(w0);
     bool isMetalPlate = isFlatPlate && uPlateMedium < 0.5;
-    float deadBand = isMetalPlate ? 0.005 : (isFlatPlate ? 0.056 : 0.014);
+    float deadBand = isMetalPlate ? 0.014 : (isFlatPlate ? 0.028 : 0.015);
     float nodeErr = sign(w0) * max(0.0, absW - deadBand);
     float clampedW = clamp(nodeErr, -1.6, 1.6);
-    float energyDrive = clamp(uSubEnergy * 2.2 + uMidEnergy * 2.0 + uBeatPulse * 1.6, 0.0, 4.5);
+    float energyDrive = clamp(uSubEnergy * 1.4 + uMidEnergy * 1.2 + uBeatPulse * 0.9, 0.0, 2.8);
     float driveScale = isMetalPlate
-      ? mix(9.2, 13.4 + energyDrive, uAudioActive)
+      ? mix(10.5, 9.2 + energyDrive, uAudioActive)
       : isFlatPlate
-      ? mix(1.8, 4.4 + energyDrive, uAudioActive)
-      : mix(4.2, 10.6 + energyDrive, uAudioActive);
-    vec3 fNodal = -clampedW * stepDir * driveScale;
+      ? mix(2.8, 5.2 + energyDrive, uAudioActive)
+      : mix(5.8, 9.8 + energyDrive, uAudioActive);
+    vec3 fNodal = -clampedW * (isFlatPlate ? boundedDir : stepDir) * driveScale;
 
-    // Orthogonal surface tether for 3D volumes (!isFlatPlate):
-    // Keeps particles free to move along grad(W) onto exact nodal shells while preventing long-term lateral collapse into dead origin/corner piles!
-    vec3 fTangentRestore = vec3(0.0);
-    if (!isFlatPlate) {
-      vec3 toSeed = seedPos - p;
-      vec3 tangentOffset = toSeed - dot(toSeed, stepDir) * stepDir;
-      fTangentRestore = tangentOffset * 0.65;
+    // GPU spatial density-pressure gradient (-grad rho): wide smooth stencil prevents 64x64 grid ripples & stacking
+    float h = 2.0 / 64.0;
+    float rhoC = 0.0;
+    vec3 gradRho = vec3(0.0);
+    if (isFlatPlate) {
+      vec2 uvXZ = clamp(p.xz * 0.5 + 0.5, vec2(h), vec2(1.0 - h));
+      rhoC = texture2D(uDensityTex, uvXZ).r;
+      float rR = texture2D(uDensityTex, uvXZ + vec2(h, 0.0)).r;
+      float rL = texture2D(uDensityTex, uvXZ - vec2(h, 0.0)).r;
+      float rU = texture2D(uDensityTex, uvXZ + vec2(0.0, h)).r;
+      float rD = texture2D(uDensityTex, uvXZ - vec2(0.0, h)).r;
+      gradRho = vec3((rR - rL) * 16.0, 0.0, (rU - rD) * 16.0);
+    } else {
+      vec2 uvXZ = clamp(p.xz * 0.5 + 0.5, vec2(h), vec2(1.0 - h));
+      vec2 uvXY = clamp(p.xy * 0.5 + 0.5, vec2(h), vec2(1.0 - h));
+      vec2 uvZY = clamp(p.zy * 0.5 + 0.5, vec2(h), vec2(1.0 - h));
+      float rXZ = texture2D(uDensityTex, uvXZ).r;
+      float rXY = texture2D(uDensityTex, uvXY).g;
+      float rZY = texture2D(uDensityTex, uvZY).b;
+      rhoC = (rXZ + rXY + rZY) * 0.333333;
+      float dx = ((texture2D(uDensityTex, uvXZ + vec2(h, 0.0)).r - texture2D(uDensityTex, uvXZ - vec2(h, 0.0)).r)
+                + (texture2D(uDensityTex, uvXY + vec2(h, 0.0)).g - texture2D(uDensityTex, uvXY - vec2(h, 0.0)).g)) * 8.0;
+      float dy = ((texture2D(uDensityTex, uvXY + vec2(0.0, h)).g - texture2D(uDensityTex, uvXY - vec2(0.0, h)).g)
+                + (texture2D(uDensityTex, uvZY + vec2(0.0, h)).b - texture2D(uDensityTex, uvZY - vec2(0.0, h)).b)) * 8.0;
+      float dz = ((texture2D(uDensityTex, uvXZ + vec2(0.0, h)).r - texture2D(uDensityTex, uvXZ - vec2(0.0, h)).r)
+                + (texture2D(uDensityTex, uvZY + vec2(h, 0.0)).b - texture2D(uDensityTex, uvZY - vec2(h, 0.0)).b)) * 8.0;
+      gradRho = vec3(dx, dy, dz);
     }
 
-    // Physical antinode vibration & beat impulse agitation so drums/808 & Sensitivity scatter sand clearly
+    float crowd = smoothstep(0.35, 1.8, rhoC);
+    float pressActivity = 0.22 + 0.78 * clamp(uAudioActive + uSweepRate, 0.0, 1.0);
+    vec3 fPressRaw = -gradRho * (isFlatPlate ? 0.52 : 0.44) * (0.28 + crowd * 0.75) * pressActivity;
+    float pLen = length(fPressRaw);
+    if (pLen > 3.8) fPressRaw *= (3.8 / pLen);
+    vec3 pressNormal = dot(fPressRaw, stepDir) * stepDir;
+    vec3 fPressTang = fPressRaw - pressNormal;
+    float normSpread = clamp(0.16 + max(0.0, rhoC - 0.95) * 0.26, 0.16, 0.46);
+    vec3 fPressure = fPressTang * 0.88 + pressNormal * normSpread;
+
+    // Gentle idle tangential anchor only in 3D when static (zero seedPos hysteresis during audio or Auto Sweep)
+    vec3 toSeed = seedPos - p;
+    vec3 tangentOffset = toSeed - dot(toSeed, stepDir) * stepDir;
+    float sweepRelease = clamp(uSweepRate * 2.0 + uAudioActive * 0.85, 0.0, 1.0);
+    vec3 fTangentRestore = isFlatPlate ? vec3(0.0) : (tangentOffset * 0.14 * (1.0 - sweepRelease));
+
     float antinode = smoothstep(0.04, 0.65, absW);
-    vec3 rnd = hash33(p * 17.3 + vec3(vUv * 39.1, fract(uTime) * 19.7)) * 2.0 - 1.0;
-    if (isFlatPlate) rnd.y = 0.0;
+    float offRes = (isMetalPlate && uPlateWaveActive < 0.5) ? (1.0 - uChladniResonance) * 0.45 : 0.0;
 
-    float offRes = (isMetalPlate && uPlateWaveActive < 0.5) ? (1.0 - uChladniResonance) * 0.62 : 0.0;
-    float baseKin = (isFlatPlate && !isMetalPlate) ? 0.56 : 0.08;
-    float kineticAmp = uAudioActive * (baseKin + offRes + uBeatPulse * 3.1 + uHighEnergy * 1.9 + uMidEnergy * 1.1 + uSubEnergy * 0.95);
-    float radialRipple = 0.0;
-    vec2 radialDir = vec2(0.0);
-    if (isFlatPlate) {
-      float rr = length(p.xz) + 0.0001;
-      radialDir = p.xz / rr;
-      // Traveling wavefront propagating outward from the center transducer all the way to the rim (r = 0.95)
-      float frontPhase = rr * 13.5 - uTime * 9.8;
-      float travelFront = pow(0.5 + 0.5 * sin(frontPhase), 2.0) * exp(-rr * 0.42);
-      float rimWave = smoothstep(0.52, 0.95, rr) * (0.35 + uSubEnergy * 0.95 + uBeatPulse * 1.25);
-      radialRipple = (travelFront + rimWave * 0.45) * (uBeatPulse * 1.35 + uSubEnergy * 0.95 + uMidEnergy * 0.55) * uAudioActive;
-    }
-    vec3 fScatter = rnd * kineticAmp * (isFlatPlate ? (isMetalPlate ? (0.02 + antinode * 0.30 + offRes * 0.22) : (0.16 + antinode * 0.56)) : (0.04 + antinode * 0.34));
-    if (isFlatPlate) {
-      float rippleGain = isMetalPlate ? 0.16 : 0.35;
-      fScatter.xz += radialDir * radialRipple * (rippleGain + antinode * (isMetalPlate ? 0.35 : 0.85));
-      if (!isMetalPlate && uAudioActive > 0.01) {
-        // Gentle Faraday capillary streaming circulation keeps liquid grains dispersed along wave troughs during sweeps
-        vec2 tangDir = vec2(-radialDir.y, radialDir.x);
-        float rrS = length(p.xz);
-        fScatter.xz += tangDir * (0.16 * uAudioActive * sin(rrS * 9.0 - uTime * 2.1));
+    // Metal Chladni sand uses pure vertical acoustic chatter (zero fluid curl loops or worm filaments);
+    // 3D & Fluid gently stir only during fast sweep transitions
+    float ct = uTime * 1.45;
+    float curlAmp = isMetalPlate ? 0.0 : (uSweepRate * 1.45 + offRes * 0.25);
+    vec3 fCurl = vec3(0.0);
+    if (curlAmp > 0.005) {
+      if (isFlatPlate) {
+        float cx1 = 5.3 * p.x + ct;
+        float cz1 = 5.3 * p.z - ct * 0.83;
+        float psiZ = -5.3 * sin(cx1) * sin(cz1);
+        float psiX = 5.3 * cos(cx1) * cos(cz1);
+        fCurl = vec3(psiZ, 0.0, -psiX) * 0.075 * curlAmp;
+      } else {
+        vec3 cp = p * 5.2 + vec3(ct, -ct * 0.77, ct * 0.61);
+        fCurl = vec3(
+          cos(cp.y) - sin(cp.z),
+          cos(cp.z) - sin(cp.x),
+          cos(cp.x) - sin(cp.y)
+        ) * 0.22 * curlAmp;
       }
     }
 
-    // Time-independent exponential damping so 120Hz/144Hz/240Hz GPUs converge just as fast as 60Hz
+    vec3 rnd = hash33(p * 17.3 + vec3(vUv * 39.1, fract(uTime) * 19.7)) * 2.0 - 1.0;
+    if (isFlatPlate) rnd.y = 0.0;
+
+    // Physical Chladni/acoustic radiation jitter strongest on antinodes + sweep agitation, crisp at nodes
+    float baseKin = (isFlatPlate && !isMetalPlate) ? 0.24 : 0.08;
+    float sweepAgitation = uSweepRate * (isMetalPlate ? 1.85 : 0.90);
+    float kineticAmp = uAudioActive * (baseKin + offRes + sweepAgitation + uBeatPulse * 0.68 + uHighEnergy * 0.54 + uMidEnergy * 0.42 + uSubEnergy * 0.50);
+    vec3 fScatter = rnd * kineticAmp * (isFlatPlate ? (isMetalPlate ? (0.032 + antinode * 0.34 + offRes * 0.24 + uSweepRate * 0.22) : (0.07 + antinode * 0.38)) : (0.03 + antinode * 0.25));
+
     float dtNorm = clamp(uDt * 60.0, 0.25, 2.5);
-    float drag = pow(mix(0.76, 0.84, uAudioActive), dtNorm);
-    vec3 vNext = (v + (fNodal + fTangentRestore + fScatter) * uDt) * drag;
+    float drag = pow(mix(0.76, 0.84, clamp(uAudioActive + uSweepRate, 0.0, 1.0)), dtNorm);
+    vec3 vNext = (v + (fNodal + fPressure + fTangentRestore + fCurl + fScatter) * uDt) * drag;
     if (isFlatPlate) vNext.y = 0.0;
 
     float speed = length(vNext);
@@ -178,10 +251,19 @@ export class ParticleSimFbo {
   private velA: THREE.WebGLRenderTarget;
   private velB: THREE.WebGLRenderTarget;
   private seedPosTex: THREE.WebGLRenderTarget;
+  private densityRT: THREE.WebGLRenderTarget;
+  private densitySupported = false;
+  private grainCount = 0;
+  private densitySide = 0;
 
   private orthoScene: THREE.Scene;
   private orthoCam: THREE.OrthographicCamera;
   private quadMesh: THREE.Mesh;
+
+  private densityScene: THREE.Scene;
+  private densityGeom: THREE.BufferGeometry;
+  private densityMat: THREE.ShaderMaterial;
+  private densityPoints: THREE.Points;
 
   private seedMat: THREE.ShaderMaterial;
   private velMat: THREE.ShaderMaterial;
@@ -224,6 +306,22 @@ export class ParticleSimFbo {
     this.velB = new THREE.WebGLRenderTarget(this.side, this.side, rtOpts);
     this.seedPosTex = new THREE.WebGLRenderTarget(this.side, this.side, rtOpts);
 
+    // HalfFloatType natively supports BOTH LinearFilter and AdditiveBlending in WebGL2 without EXT_float_blend
+    this.densityRT = new THREE.WebGLRenderTarget(64, 64, {
+      type: THREE.HalfFloatType,
+      format: THREE.RGBAFormat,
+      minFilter: THREE.LinearFilter,
+      magFilter: THREE.LinearFilter,
+      wrapS: THREE.ClampToEdgeWrapping,
+      wrapT: THREE.ClampToEdgeWrapping,
+      depthBuffer: false,
+      stencilBuffer: false,
+    });
+    this.densitySupported =
+      isWebGL2 &&
+      probedType !== null &&
+      verifyRenderTargetComplete(renderer, this.densityRT);
+
     this.supported =
       isWebGL2 &&
       hasVertexTex &&
@@ -243,6 +341,32 @@ export class ParticleSimFbo {
       depthTest: false,
       depthWrite: false,
     });
+
+    this.densityGeom = new THREE.BufferGeometry();
+    this.densityGeom.setAttribute('position', new THREE.BufferAttribute(new Float32Array(3), 3));
+    this.densityGeom.setAttribute('aSimUv', new THREE.BufferAttribute(new Float32Array(2), 2));
+    this.densityMat = new THREE.ShaderMaterial({
+      uniforms: {
+        uPosTex: { value: this.posA.texture },
+        uProjPlane: { value: 0 },
+        uDensityWeight: { value: 0.045 },
+      },
+      vertexShader: DENSITY_VERT,
+      fragmentShader: DENSITY_FRAG,
+      transparent: true,
+      depthTest: false,
+      depthWrite: false,
+      blending: THREE.CustomBlending,
+      blendEquation: THREE.AddEquation,
+      blendSrc: THREE.OneFactor,
+      blendDst: THREE.OneFactor,
+      blendSrcAlpha: THREE.OneFactor,
+      blendDstAlpha: THREE.OneFactor,
+    });
+    this.densityPoints = new THREE.Points(this.densityGeom, this.densityMat);
+    this.densityPoints.frustumCulled = false;
+    this.densityScene = new THREE.Scene();
+    this.densityScene.add(this.densityPoints);
 
     const cloneShared = (): Record<string, THREE.IUniform> => ({
       uTime: sharedUniforms.uTime,
@@ -275,6 +399,8 @@ export class ParticleSimFbo {
       uPlateMedium: sharedUniforms.uPlateMedium,
       uSphereModeA: sharedUniforms.uSphereModeA,
       uSphereModeB: sharedUniforms.uSphereModeB,
+      uSweepRate: sharedUniforms.uSweepRate,
+      uGrainCount: sharedUniforms.uGrainCount,
     });
 
     this.velUniforms = {
@@ -282,6 +408,7 @@ export class ParticleSimFbo {
       uPosTex: { value: this.posA.texture },
       uVelTex: { value: this.velA.texture },
       uSeedPosTex: { value: this.seedPosTex.texture },
+      uDensityTex: { value: this.densityRT.texture },
       uDt: { value: 0.016 },
     };
 
@@ -381,6 +508,21 @@ export class ParticleSimFbo {
       this.seedPosTex.setSize(nextSide, nextSide);
     }
 
+    if (count !== this.grainCount || nextSide !== this.densitySide) {
+      this.grainCount = count;
+      this.densitySide = nextSide;
+      const uvs = new Float32Array(count * 2);
+      const zeros = new Float32Array(count * 3);
+      for (let i = 0; i < count; i++) {
+        uvs[i * 2] = ((i % nextSide) + 0.5) / nextSide;
+        uvs[i * 2 + 1] = (Math.floor(i / nextSide) + 0.5) / nextSide;
+      }
+      this.densityGeom.setAttribute('position', new THREE.BufferAttribute(zeros, 3));
+      this.densityGeom.setAttribute('aSimUv', new THREE.BufferAttribute(uvs, 2));
+      this.densityGeom.setDrawRange(0, count);
+      this.densityMat.uniforms.uDensityWeight.value = 0.016 * (48000.0 / Math.max(1000.0, count));
+    }
+
     if (!this.supported) return this.side;
 
     const totalTexels = this.side * this.side;
@@ -438,6 +580,25 @@ export class ParticleSimFbo {
     const velSrc = this.ping === 0 ? this.velA : this.velB;
     const velDst = this.ping === 0 ? this.velB : this.velA;
 
+    if (this.densitySupported && this.grainCount > 0) {
+      this.densityMat.uniforms.uPosTex.value = posSrc.texture;
+      this.renderer.setRenderTarget(this.densityRT);
+      const prevAutoClear = this.renderer.autoClear;
+      this.renderer.autoClear = false;
+      this.renderer.setClearColor(0x000000, 0);
+      this.renderer.clearColor();
+
+      this.densityMat.uniforms.uProjPlane.value = 0;
+      this.renderer.render(this.densityScene, this.orthoCam);
+      if (this.activeShapeIdx !== 7 && this.activeShapeIdx !== 8) {
+        this.densityMat.uniforms.uProjPlane.value = 1;
+        this.renderer.render(this.densityScene, this.orthoCam);
+        this.densityMat.uniforms.uProjPlane.value = 2;
+        this.renderer.render(this.densityScene, this.orthoCam);
+      }
+      this.renderer.autoClear = prevAutoClear;
+    }
+
     this.velMat.uniforms.uPosTex.value = posSrc.texture;
     this.velMat.uniforms.uVelTex.value = velSrc.texture;
     this.velMat.uniforms.uDt.value = clampedDt;
@@ -466,6 +627,9 @@ export class ParticleSimFbo {
     this.velA.dispose();
     this.velB.dispose();
     this.seedPosTex.dispose();
+    this.densityRT.dispose();
+    this.densityGeom.dispose();
+    this.densityMat.dispose();
     this.quadMesh.geometry.dispose();
     this.seedMat.dispose();
     this.shapeMaterials.forEach(({ velMat, posMat }) => {

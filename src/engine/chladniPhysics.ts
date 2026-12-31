@@ -237,21 +237,39 @@ export interface SphereModalState {
 }
 
 /**
+ * Exact Cosmic-Octave scaling for sub-audible frequencies (< 20 Hz such as Schumann 7.83 Hz,
+ * Delta/Theta/Alpha brainwaves, or planetary rhythms) so 3D cavities & FDTD display
+ * crisp resonant standing waves while HUD transparently notes the octave shift.
+ */
+export function mapSubAudibleToOctave(freqHz: number): { visualHz: number; octaveShift: number } {
+  let visualHz = Math.max(0.05, freqHz);
+  let octaveShift = 0;
+  if (visualHz < 20) {
+    while (visualHz < 75 && octaveShift < 14) {
+      visualHz *= 2;
+      octaveShift++;
+    }
+  }
+  return { visualHz, octaveShift };
+}
+
+/**
  * Computes Lorentzian cavity resonance weights across exact rigid-sphere Neumann roots
  * (j'_l(x_{nl}) = 0) so Sphere 3D harmonics transition smoothly without discrete jumps.
  */
 export function computeSphereModalState(freqHz: number, qFactor = 16.0): SphereModalState {
-  if (freqHz < SPHERE_MODES[0].freqHz) {
-    const xScaled = Math.max(1.85, (freqHz / SPHERE_MODES[0].freqHz) * SPHERE_MODES[0].x);
+  const { visualHz } = mapSubAudibleToOctave(freqHz);
+  if (visualHz < SPHERE_MODES[0].freqHz) {
+    const t = Math.max(0, Math.min(1, (visualHz - 20) / (SPHERE_MODES[0].freqHz - 20)));
     return {
-      modeA: [xScaled, 2, 2, 0.76],
-      modeB: [Math.max(1.65, xScaled * 0.85), 1, 1, 0.24],
+      modeA: [SPHERE_MODES[0].x + t * 0.45, 2, 2, 0.72],
+      modeB: [SPHERE_MODES[1].x * (0.72 + t * 0.22), 1, 1, 0.28],
     };
   }
   const ranked: Array<{ mode: SphereModeDef; score: number }> = [];
   for (let k = 0; k < SPHERE_MODES.length; k++) {
     const mode = SPHERE_MODES[k];
-    const ratio = freqHz / mode.freqHz;
+    const ratio = visualHz / mode.freqHz;
     const detune = ratio * ratio - 1.0;
     const damp = ratio / qFactor;
     const score = 1.0 / Math.sqrt(detune * detune + damp * damp);
@@ -335,8 +353,8 @@ export function computeChladniModalState(
   ranked.sort((a, b) => b.score - a.score);
 
   const top4 = ranked.slice(0, 4);
-  const topScore = top4[0]?.score ?? 0.15;
-  const resonance = Math.max(0.08, Math.min(1.0, topScore * 1.12));
+  const topScore = top4[0]?.score ?? 0.18;
+  const resonance = Math.max(0.18, Math.min(1.0, topScore * 1.24));
 
   if (!isCircle) {
     const dom0 = SQUARE_MODES[top4[0]?.idx ?? 0];
@@ -394,5 +412,55 @@ export function computeChladniModalState(
     resonance,
     dominantFreqHz: CIRCLE_MODES[domIdx].freqHz,
     dominantLabel: `(${CIRCLE_MODES[domIdx].m},${CIRCLE_MODES[domIdx].n})`,
+  };
+}
+
+export interface PlateResonanceMatch {
+  freqHz: number;
+  label: string;
+  m: number;
+  n: number;
+}
+
+/**
+ * Finds the nearest exact Chladni plate eigenmode (circular Kirchhoff-Bessel or square Chladni).
+ */
+export function snapFreqToPlateMode(
+  freqHz: number,
+  shape: 'chladni_circle' | 'chladni_square'
+): PlateResonanceMatch {
+  const safeHz = Math.max(20, Math.min(2000, freqHz));
+  if (shape === 'chladni_circle') {
+    let best = CIRCLE_MODES[0];
+    let bestDist = Infinity;
+    for (let i = 0; i < CIRCLE_MODES.length; i++) {
+      const dist = Math.abs(Math.log2(CIRCLE_MODES[i].freqHz / safeHz));
+      if (dist < bestDist) {
+        bestDist = dist;
+        best = CIRCLE_MODES[i];
+      }
+    }
+    return {
+      freqHz: best.freqHz,
+      label: `(${best.m},${best.n})`,
+      m: best.m,
+      n: best.n,
+    };
+  }
+
+  let best = SQUARE_MODES[0];
+  let bestDist = Infinity;
+  for (let i = 0; i < SQUARE_MODES.length; i++) {
+    const dist = Math.abs(Math.log2(SQUARE_MODES[i].freqHz / safeHz));
+    if (dist < bestDist) {
+      bestDist = dist;
+      best = SQUARE_MODES[i];
+    }
+  }
+  return {
+    freqHz: best.freqHz,
+    label: best.label,
+    m: best.m,
+    n: best.n,
   };
 }

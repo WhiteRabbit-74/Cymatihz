@@ -24,6 +24,7 @@ import {
   computeSphereModalState,
   getCircleModesTexture,
   getSquareModesTexture,
+  mapSubAudibleToOctave,
 } from './chladniPhysics';
 import { ParticleSimFbo } from './particleSimFbo';
 import { PlateWave2DFbo } from './plateWave2d';
@@ -47,6 +48,9 @@ interface CymaticsCanvasProps {
   onMusicFeatures?: (features: MusicFeatures) => void;
   onPointerFreqChange?: (freqHz: number) => void;
   onEffectiveQualityChange?: (tier: Exclude<QualityPreset, 'auto'>) => void;
+  onCameraOffsetChange?: (moved: boolean) => void;
+  overlayOpen?: boolean;
+  resetCameraRef?: React.MutableRefObject<(() => void) | null>;
   canvasRefOut?: React.MutableRefObject<HTMLCanvasElement | null>;
 }
 
@@ -178,6 +182,9 @@ export const CymaticsCanvas: React.FC<CymaticsCanvasProps> = ({
   onMusicFeatures,
   onPointerFreqChange,
   onEffectiveQualityChange,
+  onCameraOffsetChange,
+  overlayOpen = false,
+  resetCameraRef,
   canvasRefOut,
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -208,6 +215,15 @@ export const CymaticsCanvas: React.FC<CymaticsCanvasProps> = ({
 
   const onEffectiveQualityChangeRef = useRef(onEffectiveQualityChange);
   onEffectiveQualityChangeRef.current = onEffectiveQualityChange;
+
+  const onCameraOffsetChangeRef = useRef(onCameraOffsetChange);
+  onCameraOffsetChangeRef.current = onCameraOffsetChange;
+
+  const overlayOpenRef = useRef(overlayOpen);
+  overlayOpenRef.current = overlayOpen;
+
+  const resetCameraRefProp = useRef(resetCameraRef);
+  resetCameraRefProp.current = resetCameraRef;
 
   const engineRefs = useRef<{
     scene?: THREE.Scene;
@@ -246,6 +262,10 @@ export const CymaticsCanvas: React.FC<CymaticsCanvasProps> = ({
     let fdtd: WaveFieldFdtd | null = null;
     let plateWave2d: PlateWave2DFbo | null = null;
     let particleSim: ParticleSimFbo | null = null;
+    const gridSims: Array<ParticleSimFbo | null> = [null, null, null, null];
+    let gridSimsSupported = false;
+    let gridNeedsReseed = true;
+    let prevIsGridSplit = false;
     let pendingCustomVoxelMask: Uint8Array | null = null;
     let contextLost = false;
 
@@ -253,7 +273,7 @@ export const CymaticsCanvas: React.FC<CymaticsCanvasProps> = ({
       const native = window.devicePixelRatio || 1;
       if (tier === 'low') return Math.min(native, 1.0);
       if (tier === 'medium') return Math.min(native, 1.25);
-      return Math.min(native, 1.6);
+      return Math.min(native, 2.0);
     };
 
     // Always boot fast in Low tier on Frame 0 for instant 0-freeze launch; Auto steps smoothly to Medium after 45 frames
@@ -327,6 +347,10 @@ export const CymaticsCanvas: React.FC<CymaticsCanvasProps> = ({
       uColorTheme: { value: COLOR_THEME_TO_INDEX[stateRef.current.colorTheme] ?? 0 },
       uSphereModeA: { value: new THREE.Vector4(3.342094, 2, 2, 1) },
       uSphereModeB: { value: new THREE.Vector4(2.081576, 1, 1, 0) },
+      uSweepRate: { value: 0.0 },
+      uGrainCount: { value: GRAINS_COUNT_MAP[stateRef.current.grains] },
+      uSphereSliceMode: { value: 0.0 },
+      uSphereSliceOffset: { value: 0.0 },
     };
 
     const innerOrbUniforms = {
@@ -366,6 +390,10 @@ export const CymaticsCanvas: React.FC<CymaticsCanvasProps> = ({
       uColorTheme: { value: COLOR_THEME_TO_INDEX[stateRef.current.colorTheme] ?? 0 },
       uSphereModeA: { value: new THREE.Vector4(3.342094, 2, 2, 1) },
       uSphereModeB: { value: new THREE.Vector4(2.081576, 1, 1, 0) },
+      uSweepRate: { value: 0.0 },
+      uGrainCount: { value: GRAINS_COUNT_MAP[stateRef.current.grains] },
+      uSphereSliceMode: { value: 0.0 },
+      uSphereSliceOffset: { value: 0.0 },
     };
 
     let latestSampledPositions: ArrayLike<number> = [];
@@ -375,9 +403,16 @@ export const CymaticsCanvas: React.FC<CymaticsCanvasProps> = ({
     let prevPlateMedium = stateRef.current.plateMedium;
     let prevChakraId = stateRef.current.chakraId;
     let forcePlateReseed = false;
-    let lastPlateReseedFreq = stateRef.current.freqHz;
+    let prevLiveFreqHz = stateRef.current.freqHz;
+    let smoothedSweepRate = 0;
+    let smoothedAudioActive = 0;
     let simHasSeeded = false;
     let smoothedMetalFreq = 180;
+    let smoothedWaterFreq = 180;
+    let smoothedWaterPulse = 0;
+    let smoothedSphereFreq = 220;
+    const prevBandFreqs = [65, 220, 440, 320];
+    const smoothedBandFreqs = [65, 220, 440, 320];
 
     const ensureFdtd = (shape: ContainerShape): WaveFieldFdtd | null => {
       if (!fboHardwareSupported || contextLost) return null;
@@ -409,15 +444,42 @@ export const CymaticsCanvas: React.FC<CymaticsCanvasProps> = ({
       return particleSim;
     };
 
-    const simParticleMat = new THREE.ShaderMaterial({
-      defines: { USE_SIM_FBO: 1 },
-      uniforms,
-      vertexShader: CYMATICS_VERTEX_SHADER,
-      fragmentShader: CYMATICS_FRAGMENT_SHADER,
-      transparent: true,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-    });
+    const ensureGridSims = (): boolean => {
+      if (!simHardwareSupported || contextLost) return false;
+      const shapeIdx = SHAPE_TO_INDEX[stateRef.current.shape];
+      const primary = ensureParticleSim();
+      if (!primary || !primary.supported) return false;
+      gridSims[0] = primary;
+      let allOk = true;
+      for (let i = 1; i < 4; i++) {
+        if (!gridSims[i]) {
+          gridSims[i] = new ParticleSimFbo(renderer, uniforms, shapeIdx);
+        } else {
+          gridSims[i]!.setActiveShape(shapeIdx);
+        }
+        if (!gridSims[i]!.supported) allOk = false;
+      }
+      gridSimsSupported = allOk;
+      return allOk;
+    };
+
+    const simParticleMats = new Map<number, THREE.ShaderMaterial>();
+    const getSimParticleMat = (shapeIdx: number): THREE.ShaderMaterial => {
+      let mat = simParticleMats.get(shapeIdx);
+      if (!mat) {
+        mat = new THREE.ShaderMaterial({
+          defines: { USE_SIM_FBO: 1, ACTIVE_SHAPE: shapeIdx },
+          uniforms,
+          vertexShader: CYMATICS_VERTEX_SHADER,
+          fragmentShader: CYMATICS_FRAGMENT_SHADER,
+          transparent: true,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending,
+        });
+        simParticleMats.set(shapeIdx, mat);
+      }
+      return mat;
+    };
     const lowParticleMats = new Map<number, THREE.ShaderMaterial>();
     const getLowParticleMat = (shapeIdx: number): THREE.ShaderMaterial => {
       let mat = lowParticleMats.get(shapeIdx);
@@ -436,7 +498,7 @@ export const CymaticsCanvas: React.FC<CymaticsCanvasProps> = ({
       return mat;
     };
     const getTargetParticleMat = (simFlag: number, shapeIdx: number): THREE.ShaderMaterial =>
-      simFlag === 1 ? simParticleMat : getLowParticleMat(shapeIdx);
+      simFlag === 1 ? getSimParticleMat(shapeIdx) : getLowParticleMat(shapeIdx);
 
     const innerOrbMat = new THREE.ShaderMaterial({
       uniforms: innerOrbUniforms,
@@ -505,6 +567,37 @@ export const CymaticsCanvas: React.FC<CymaticsCanvasProps> = ({
     scene.add(new THREE.AmbientLight(0x223344, 0.6));
 
     let lastInnerCount = -1;
+    const sampledCache = new Map<string, SampledGeometryData>();
+    const simUvsCache = new Map<string, Float32Array>();
+
+    const getCachedSimUvs = (count: number, simSide: number): Float32Array => {
+      const key = `${count}:${simSide}`;
+      const hit = simUvsCache.get(key);
+      if (hit) return hit;
+      const arr = new Float32Array(count * 2);
+      for (let i = 0; i < count; i++) {
+        arr[i * 2] = ((i % simSide) + 0.5) / simSide;
+        arr[i * 2 + 1] = (Math.floor(i / simSide) + 0.5) / simSide;
+      }
+      simUvsCache.set(key, arr);
+      return arr;
+    };
+
+    const getCachedSamples = (
+      targetShape: Exclude<ContainerShape, 'custom_glb'>,
+      count: number
+    ): SampledGeometryData => {
+      const key = `${targetShape}:${count}`;
+      const existing = sampledCache.get(key);
+      if (existing) return existing;
+      const built = buildContainerSamples(targetShape, count);
+      if (sampledCache.size >= 10) {
+        const oldestKey = sampledCache.keys().next().value;
+        if (oldestKey) sampledCache.delete(oldestKey);
+      }
+      sampledCache.set(key, built);
+      return built;
+    };
 
     const rebuildGeometry = (
       shape: ContainerShape,
@@ -527,7 +620,7 @@ export const CymaticsCanvas: React.FC<CymaticsCanvasProps> = ({
       const sampled: SampledGeometryData =
         shape === 'custom_glb' && glbData
           ? glbData
-          : buildContainerSamples(shape === 'custom_glb' ? 'sphere' : shape, count);
+          : getCachedSamples(shape === 'custom_glb' ? 'sphere' : shape, count);
 
       if (shape === 'custom_glb' && sampled.customSdfAtlas32) {
         if (activeCustomSdfTex) activeCustomSdfTex.dispose();
@@ -557,14 +650,12 @@ export const CymaticsCanvas: React.FC<CymaticsCanvasProps> = ({
         ? particleSim.seedPositions(sampled.positions, count)
         : Math.max(8, Math.ceil(Math.sqrt(count)));
       simHasSeeded = Boolean(particleSim);
+      gridNeedsReseed = true;
       latestSampledPositions = sampled.positions;
       latestSampledCount = count;
+      uniforms.uGrainCount.value = count;
 
-      const simUvs = new Float32Array(count * 2);
-      for (let i = 0; i < count; i++) {
-        simUvs[i * 2] = ((i % simSide) + 0.5) / simSide;
-        simUvs[i * 2 + 1] = (Math.floor(i / simSide) + 0.5) / simSide;
-      }
+      const simUvs = getCachedSimUvs(count, simSide);
 
       const geom = new THREE.BufferGeometry();
       geom.setAttribute('position', new THREE.BufferAttribute(sampled.positions, 3));
@@ -643,13 +734,32 @@ export const CymaticsCanvas: React.FC<CymaticsCanvasProps> = ({
     let lastX = 0;
     let lastY = 0;
 
-    engineRefs.current.resetCameraDrag = () => {
-      dragOffsetTheta = 0;
-      dragOffsetPhi = 0;
+    let lastCameraMoved = false;
+    const notifyCameraOffset = () => {
+      const moved =
+        Math.abs(dragOffsetTheta) > 0.015 ||
+        Math.abs(dragOffsetPhi) > 0.015 ||
+        Math.abs(targetZoomOffset) > 0.04;
+      if (moved !== lastCameraMoved) {
+        lastCameraMoved = moved;
+        onCameraOffsetChangeRef.current?.(moved);
+      }
     };
 
+    const doResetCameraDrag = () => {
+      dragOffsetTheta = 0;
+      dragOffsetPhi = 0;
+      zoomOffset = 0;
+      targetZoomOffset = 0;
+      notifyCameraOffset();
+    };
+    engineRefs.current.resetCameraDrag = doResetCameraDrag;
+    if (resetCameraRefProp.current) {
+      resetCameraRefProp.current.current = doResetCameraDrag;
+    }
+
     const onPointerDown = (e: PointerEvent) => {
-      if (stateRef.current.locked) return;
+      if (stateRef.current.locked || overlayOpenRef.current) return;
       isDragging = true;
       setDraggingCursor(true);
       lastX = e.clientX;
@@ -657,7 +767,7 @@ export const CymaticsCanvas: React.FC<CymaticsCanvasProps> = ({
     };
 
     const onPointerMove = (e: PointerEvent) => {
-      if (stateRef.current.locked || !isDragging) return;
+      if (stateRef.current.locked || overlayOpenRef.current || !isDragging) return;
       const w = container.clientWidth || window.innerWidth;
       const dx = e.clientX - lastX;
       const dy = e.clientY - lastY;
@@ -665,10 +775,11 @@ export const CymaticsCanvas: React.FC<CymaticsCanvasProps> = ({
       lastY = e.clientY;
       dragOffsetTheta -= dx * 0.006;
       dragOffsetPhi = Math.max(-1.45, Math.min(1.45, dragOffsetPhi - dy * 0.006));
+      notifyCameraOffset();
 
       if (stateRef.current.mode === 'freqs' && e.shiftKey && onPointerFreqChangeRef.current) {
         const minLog = Math.log2(20);
-        const maxLog = Math.log2(1200);
+        const maxLog = Math.log2(2000);
         const norm = Math.max(0, Math.min(1, e.clientX / w));
         const freq = Math.pow(2, minLog + norm * (maxLog - minLog));
         onPointerFreqChangeRef.current(freq);
@@ -682,8 +793,9 @@ export const CymaticsCanvas: React.FC<CymaticsCanvasProps> = ({
 
     const onWheel = (e: WheelEvent) => {
       e.preventDefault();
-      if (stateRef.current.locked) return;
+      if (stateRef.current.locked || overlayOpenRef.current) return;
       targetZoomOffset = Math.max(-1.7, Math.min(8.5, targetZoomOffset + e.deltaY * 0.0028));
+      notifyCameraOffset();
     };
 
     const domEl = renderer.domElement;
@@ -775,16 +887,26 @@ export const CymaticsCanvas: React.FC<CymaticsCanvasProps> = ({
       innerOrbUniforms.uColorTheme.value = uniforms.uColorTheme.value;
       innerOrbUniforms.uSphereModeA.value.copy(uniforms.uSphereModeA.value);
       innerOrbUniforms.uSphereModeB.value.copy(uniforms.uSphereModeB.value);
+      innerOrbUniforms.uSweepRate.value = uniforms.uSweepRate.value;
+      innerOrbUniforms.uGrainCount.value = 18000;
     };
 
     const animate = () => {
       rafId = requestAnimationFrame(animate);
       const s = stateRef.current;
+      const rawDelta = clock.getDelta();
       if (s.mode === 'tools') {
-        clock.getDelta();
+        const dtTools = Math.min(rawDelta, 0.05);
+        if (audioEngine.getSourceType() !== 'none') {
+          const mfTools = audioEngine.sampleMusicFeatures(s.musicAnalysisMode, s.musicSensitivity);
+          musicEmitTimer += dtTools;
+          if (musicEmitTimer > 0.05 && onMusicFeaturesRef.current) {
+            musicEmitTimer = 0;
+            onMusicFeaturesRef.current(mfTools);
+          }
+        }
         return;
       }
-      const rawDelta = clock.getDelta();
       const dt = Math.min(rawDelta, 0.05);
       const t = clock.elapsedTime;
 
@@ -834,12 +956,38 @@ export const CymaticsCanvas: React.FC<CymaticsCanvasProps> = ({
       const level2 = isLevel2Structure(s.shape);
       const plate = isChladniPlate(s.shape);
       const isWater3d = s.shape === 'chladni_circle' && s.plateMedium === 'water3d';
-      const desiredSimFlag = activeTier !== 'low' && simHardwareSupported && !contextLost && !isWater3d ? 1 : 0;
+      const focusBand =
+        s.chordLayout === 'grid' && typeof s.gridFocusBand === 'number' ? s.gridFocusBand : null;
+      const isGridSplit = s.chordLayout === 'grid' && focusBand === null;
+
+      if (prevIsGridSplit && !isGridSplit) {
+        forcePlateReseed = true;
+      }
+
+      const useGridFbo =
+        isGridSplit &&
+        activeTier !== 'low' &&
+        simHardwareSupported &&
+        !contextLost &&
+        ensureGridSims() &&
+        gridSimsSupported;
+
+      const desiredSimFlag = isGridSplit
+        ? useGridFbo
+          ? 1
+          : 0
+        : activeTier !== 'low' && simHardwareSupported && !contextLost && !isWater3d
+        ? 1
+        : 0;
       const desiredMat = getTargetParticleMat(desiredSimFlag, activeShapeIdx);
       if (engineRefs.current.points && engineRefs.current.points.material !== desiredMat) {
         engineRefs.current.points.material = desiredMat;
       }
-      particleSim?.setActiveShape(activeShapeIdx);
+      if (isGridSplit && useGridFbo) {
+        for (let i = 0; i < 4; i++) gridSims[i]?.setActiveShape(activeShapeIdx);
+      } else {
+        particleSim?.setActiveShape(activeShapeIdx);
+      }
       uniforms.uPlateMedium.value = s.plateMedium === 'metal' ? 0.0 : 1.0;
       uniforms.uColorTheme.value = COLOR_THEME_TO_INDEX[s.colorTheme] ?? 0;
       try {
@@ -848,10 +996,10 @@ export const CymaticsCanvas: React.FC<CymaticsCanvasProps> = ({
         uniforms.uColor.value.set('#ffffff');
       }
 
-      waterMesh.visible = isWater3d;
-      waterRimMesh.visible = isWater3d;
+      waterMesh.visible = isWater3d && !isGridSplit;
+      waterRimMesh.visible = isWater3d && !isGridSplit;
       if (engineRefs.current.points) {
-        engineRefs.current.points.visible = !isWater3d;
+        engineRefs.current.points.visible = !(isWater3d && !isGridSplit);
       }
       if (engineRefs.current.wireframe) {
         engineRefs.current.wireframe.visible = !isWater3d && (s.showWireframe || level2 || plate);
@@ -905,7 +1053,7 @@ export const CymaticsCanvas: React.FC<CymaticsCanvasProps> = ({
       const h = container.clientHeight || window.innerHeight;
       const isMusicActive = Boolean(hasMusicSrc && musicFeat?.active);
       const impulseOngoing = performance.now() - lastImpulseAtRef.current < 1800;
-      const audioActiveVal =
+      const targetAudioActive =
         isMusicActive ||
         (s.soundOn && s.mode !== 'music') ||
         isSweepingRef.current ||
@@ -914,21 +1062,40 @@ export const CymaticsCanvas: React.FC<CymaticsCanvasProps> = ({
           : s.mode === 'chakras'
           ? 0.35
           : 0.0;
+      const activeRamp = targetAudioActive > smoothedAudioActive ? 7.5 : 3.2;
+      smoothedAudioActive += (targetAudioActive - smoothedAudioActive) * Math.min(1, dt * activeRamp);
+      if (smoothedAudioActive < 0.002 && targetAudioActive === 0) smoothedAudioActive = 0;
+      const audioActiveVal = smoothedAudioActive;
       uniforms.uAudioActive.value = audioActiveVal;
 
-      const focusBand =
-        s.chordLayout === 'grid' && typeof s.gridFocusBand === 'number' ? s.gridFocusBand : null;
       const liveFreqHz =
         isSweepingRef.current && sweepFreqPropRef.current ? sweepFreqPropRef.current.current : s.freqHz;
+      if (!isMusicActive) {
+        const rawRate = Math.abs(liveFreqHz - prevLiveFreqHz) / Math.max(0.008, dt);
+        prevLiveFreqHz = liveFreqHz;
+        const targetSweep = isSweepingRef.current
+          ? Math.max(0.28, Math.min(1.0, rawRate / 65.0))
+          : Math.min(1.0, rawRate / 85.0);
+        smoothedSweepRate += (targetSweep - smoothedSweepRate) * Math.min(1, dt * 10.0);
+        uniforms.uSweepRate.value = smoothedSweepRate;
+      }
 
-      if (s.chordLayout === 'grid' && focusBand === null) {
-        // Keep each 2x2 Grid quadrant strictly independent (no cross-bleed from Melody's FDTD/FBO tank)
+      if (isGridSplit) {
+        // Keep each 2x2 Grid quadrant strictly independent via dedicated FBOs (Med/High) or multi-step Low projection
         uniforms.uWaveEnabled.value = 0.0;
         uniforms.uPlateWaveActive.value = 0.0;
-        uniforms.uUseSimFbo.value = 0.0;
         prevUseSim = false;
         prevFocusBand = null;
         prevMusicPlateActive = false;
+
+        if (useGridFbo && (!prevIsGridSplit || gridNeedsReseed) && latestSampledCount > 0) {
+          for (let i = 0; i < 4; i++) {
+            gridSims[i]?.seedPositions(latestSampledPositions, latestSampledCount);
+          }
+          simHasSeeded = true;
+          gridNeedsReseed = false;
+        }
+        prevIsGridSplit = true;
 
         renderer.setScissorTest(true);
         renderer.setClearColor(0x000000, 1);
@@ -956,8 +1123,13 @@ export const CymaticsCanvas: React.FC<CymaticsCanvasProps> = ({
           camera.updateProjectionMatrix();
 
           if (isMusicActive && musicFeat) {
-            const bandF = musicFeat.bandFreqs[idx];
+            const bandGlide = s.musicAnalysisMode === 'raw' ? 9.5 : 5.2;
+            smoothedBandFreqs[idx] += (musicFeat.bandFreqs[idx] - smoothedBandFreqs[idx]) * Math.min(1, dt * bandGlide);
+            const bandF = smoothedBandFreqs[idx];
             const bandE = musicFeat.bandEnergies[idx];
+            const bandRate = Math.abs(bandF - prevBandFreqs[idx]) / Math.max(0.008, dt);
+            prevBandFreqs[idx] = bandF;
+            uniforms.uSweepRate.value = Math.min(1.0, bandRate / 110.0);
             uniforms.uFreqs.value.set(bandF, 0, 0, 0);
             uniforms.uWeights.value.set(1, 0, 0, 0);
             uniforms.uBeatPulse.value = idx === 0 ? musicFeat.beatPulse * 1.15 : bandE * 0.72;
@@ -966,14 +1138,9 @@ export const CymaticsCanvas: React.FC<CymaticsCanvasProps> = ({
             uniforms.uHighEnergy.value = bandE * (idx === 3 ? 0.95 : 0.45);
           } else {
             const f = chordFreqs[idx % chordFreqs.length];
-            if (chordFreqs.length === 1) {
-              const ov = getInstrumentVisualOvertones(f, s.instrument);
-              uniforms.uFreqs.value.set(...ov.freqs);
-              uniforms.uWeights.value.set(...ov.weights);
-            } else {
-              uniforms.uFreqs.value.set(f, 0, 0, 0);
-              uniforms.uWeights.value.set(1, 0, 0, 0);
-            }
+            const ov = getInstrumentVisualOvertones(f, s.instrument);
+            uniforms.uFreqs.value.set(...ov.freqs);
+            uniforms.uWeights.value.set(...ov.weights);
             uniforms.uBeatPulse.value = 0;
             uniforms.uSubEnergy.value = 0;
             uniforms.uMidEnergy.value = 0;
@@ -994,20 +1161,38 @@ export const CymaticsCanvas: React.FC<CymaticsCanvasProps> = ({
             const spModal = computeSphereModalState(uniforms.uFreqs.value.x);
             uniforms.uSphereModeA.value.set(...spModal.modeA);
             uniforms.uSphereModeB.value.set(...spModal.modeB);
+            uniforms.uSphereSliceMode.value = 0.0;
+            uniforms.uSphereSliceOffset.value = 0.0;
+          }
+
+          if (useGridFbo) {
+            const qSim = gridSims[idx];
+            const qTex = qSim ? qSim.step(dt) : null;
+            if (qTex) {
+              uniforms.uSimPosTex.value = qTex;
+              uniforms.uUseSimFbo.value = 1.0;
+            } else {
+              uniforms.uUseSimFbo.value = 0.0;
+            }
+          } else {
+            uniforms.uUseSimFbo.value = 0.0;
           }
 
           syncInnerUniforms();
           renderer.render(scene, camera);
         }
       } else {
+        prevIsGridSplit = false;
         renderer.setScissorTest(false);
         renderer.setViewport(0, 0, w, h);
         camera.aspect = w / Math.max(1, h);
         camera.updateProjectionMatrix();
 
         if (isMusicActive && musicFeat) {
+          const musicGlide = s.musicAnalysisMode === 'raw' ? 9.5 : 5.2;
           if (focusBand !== null) {
-            const bf = musicFeat.bandFreqs[focusBand];
+            smoothedBandFreqs[focusBand] += (musicFeat.bandFreqs[focusBand] - smoothedBandFreqs[focusBand]) * Math.min(1, dt * musicGlide);
+            const bf = smoothedBandFreqs[focusBand];
             const be = musicFeat.bandEnergies[focusBand];
             uniforms.uFreqs.value.set(bf, 0, 0, 0);
             uniforms.uWeights.value.set(1, 0, 0, 0);
@@ -1016,33 +1201,47 @@ export const CymaticsCanvas: React.FC<CymaticsCanvasProps> = ({
             uniforms.uMidEnergy.value = be * 0.85;
             uniforms.uHighEnergy.value = be * (focusBand === 3 ? 0.95 : 0.45);
           } else if (plate) {
-            // Flat Chladni plate driven coherently from center transducer (dominant + 1st harmonic) so patterns expand crisply instead of smearing 4 uncorrelated bands
-            uniforms.uFreqs.value.set(musicFeat.dominantFreq, musicFeat.harmonicFreq, 0, 0);
-            uniforms.uWeights.value.set(1.0, 0.25 + musicFeat.midEnergy * 0.35, 0, 0);
-            uniforms.uBeatPulse.value = musicFeat.beatPulse;
+            // Flat Chladni / Water3D plate driven by unified smoothed pitch so uFreqs & eigenmodes never desync
+            if (isWater3d) {
+              smoothedWaterFreq += (musicFeat.dominantFreq - smoothedWaterFreq) * Math.min(1, dt * musicGlide);
+              smoothedWaterPulse += (musicFeat.beatPulse - smoothedWaterPulse) * Math.min(1, dt * 7.5);
+              uniforms.uFreqs.value.set(smoothedWaterFreq, smoothedWaterFreq * 1.5, 0, 0);
+              uniforms.uWeights.value.set(1.0, 0.22 + musicFeat.midEnergy * 0.25, 0, 0);
+              uniforms.uBeatPulse.value = smoothedWaterPulse;
+            } else {
+              smoothedMetalFreq += (musicFeat.dominantFreq - smoothedMetalFreq) * Math.min(1, dt * musicGlide);
+              uniforms.uFreqs.value.set(smoothedMetalFreq, Math.max(smoothedMetalFreq * 1.5, musicFeat.harmonicFreq), 0, 0);
+              uniforms.uWeights.value.set(1.0, 0.24 + musicFeat.midEnergy * 0.32, 0, 0);
+              uniforms.uBeatPulse.value = musicFeat.beatPulse;
+            }
             uniforms.uSubEnergy.value = musicFeat.subEnergy;
             uniforms.uMidEnergy.value = musicFeat.midEnergy;
             uniforms.uHighEnergy.value = musicFeat.highEnergy * 0.5;
           } else {
-            // Keep 3D 1-Orb shapes coherent around the tracked dominant frequency + harmonic & sub anchor
-            const highSpark = musicFeat.highEnergy > 0.35 ? (musicFeat.highEnergy - 0.35) * 0.28 : 0.0;
+            // Smooth pitch tracking for coherent 3D 1-Orb standing cavity harmonics without violent flicker
+            smoothedSphereFreq += (musicFeat.dominantFreq - smoothedSphereFreq) * Math.min(1, dt * musicGlide);
             uniforms.uFreqs.value.set(
-              musicFeat.dominantFreq,
+              smoothedSphereFreq,
               musicFeat.harmonicFreq,
               musicFeat.bandFreqs[0],
-              musicFeat.bandFreqs[3]
+              0
             );
             uniforms.uWeights.value.set(
               1.0,
-              0.20 + musicFeat.midEnergy * 0.26,
-              0.12 + musicFeat.subEnergy * 0.24,
-              highSpark
+              0.16 + musicFeat.midEnergy * 0.18,
+              0.08 + musicFeat.subEnergy * 0.14,
+              0.0
             );
-            uniforms.uBeatPulse.value = musicFeat.beatPulse;
+            uniforms.uBeatPulse.value = musicFeat.beatPulse * 0.72;
             uniforms.uSubEnergy.value = musicFeat.subEnergy;
             uniforms.uMidEnergy.value = musicFeat.midEnergy;
-            uniforms.uHighEnergy.value = musicFeat.highEnergy;
+            uniforms.uHighEnergy.value = musicFeat.highEnergy * 0.75;
           }
+          const musicRate = Math.abs(uniforms.uFreqs.value.x - prevLiveFreqHz) / Math.max(0.008, dt);
+          prevLiveFreqHz = uniforms.uFreqs.value.x;
+          const targetMusicSweep = Math.min(1.0, musicRate / 95.0);
+          smoothedSweepRate += (targetMusicSweep - smoothedSweepRate) * Math.min(1, dt * 8.5);
+          uniforms.uSweepRate.value = smoothedSweepRate;
         } else if (s.mode === 'chakras') {
           const breathWave = 0.5 - 0.5 * Math.cos(t * 0.628318);
           const shimmerWave = 0.5 + 0.5 * Math.sin(t * 2.1);
@@ -1059,10 +1258,11 @@ export const CymaticsCanvas: React.FC<CymaticsCanvasProps> = ({
           uniforms.uMidEnergy.value = ampDrive * (0.72 + 0.28 * shimmerWave);
           uniforms.uHighEnergy.value = (s.soundOn ? 0.24 : 0.09) * shimmerWave;
         } else {
+          const visualHz = plate ? liveFreqHz : mapSubAudibleToOctave(liveFreqHz).visualHz;
           const chordFreqs =
             s.mode === 'mysteries'
-              ? [liveFreqHz]
-              : getChordFrequencies(liveFreqHz, s.chord, s.scale, s.tuningHz);
+              ? [visualHz]
+              : getChordFrequencies(visualHz, s.chord, s.scale, s.tuningHz);
           if (focusBand !== null) {
             const f = chordFreqs[focusBand % chordFreqs.length] ?? liveFreqHz;
             if (chordFreqs.length === 1) {
@@ -1172,17 +1372,17 @@ export const CymaticsCanvas: React.FC<CymaticsCanvasProps> = ({
           prevMusicPlateActive = false;
           if (plate) {
             if (hasMusicSrc && musicFeat && isMusicActive) {
-              smoothedMetalFreq += (musicFeat.dominantFreq - smoothedMetalFreq) * Math.min(1, dt * 4.5);
+              const plateF = focusBand !== null ? uniforms.uFreqs.value.x : smoothedMetalFreq;
               const modal = computeChladniModalState(
                 s.shape as 'chladni_circle' | 'chladni_square',
-                [smoothedMetalFreq, smoothedMetalFreq * 2.0, 0, 0],
+                [plateF, plateF * 2.0, 0, 0],
                 [1.0, 0.24 * musicFeat.midEnergy, 0, 0],
-                28.0
+                24.0
               );
               uniforms.uChladniModeIdx.value.set(...modal.modeIdx);
               uniforms.uChladniModeWeight.value.set(...modal.modeWeight);
               uniforms.uChladniModeM.value.set(...modal.modeM);
-              uniforms.uChladniResonance.value = Math.min(1.0, 0.84 + musicFeat.overallEnergy * 0.20);
+              uniforms.uChladniResonance.value = Math.min(1.0, Math.max(0.70, modal.resonance * 0.45 + 0.50 + musicFeat.overallEnergy * 0.18));
             } else {
               const modal = computeChladniModalState(
                 s.shape as 'chladni_circle' | 'chladni_square',
@@ -1200,21 +1400,20 @@ export const CymaticsCanvas: React.FC<CymaticsCanvasProps> = ({
           if (s.plateMedium !== prevPlateMedium) {
             forcePlateReseed = true;
           }
-          if (
-            !isMusicActive &&
-            s.mode !== 'music' &&
-            !isSweepingRef.current &&
-            Math.abs(liveFreqHz - lastPlateReseedFreq) > 10.0
-          ) {
-            forcePlateReseed = true;
-          }
-          lastPlateReseedFreq = liveFreqHz;
           prevPlateMedium = s.plateMedium;
         } else {
-          lastPlateReseedFreq = liveFreqHz;
           const spModal = computeSphereModalState(uniforms.uFreqs.value.x);
           uniforms.uSphereModeA.value.set(...spModal.modeA);
           uniforms.uSphereModeB.value.set(...spModal.modeB);
+          uniforms.uSphereSliceMode.value =
+            s.shape === 'sphere'
+              ? s.sphereSliceMode === 'half'
+                ? 1.0
+                : s.sphereSliceMode === 'slab'
+                ? 2.0
+                : 0.0
+              : 0.0;
+          uniforms.uSphereSliceOffset.value = s.sphereSliceOffset ?? 0.0;
         }
         if (s.mode === 'chakras' && s.chakraId !== prevChakraId) {
           forcePlateReseed = true;
@@ -1314,6 +1513,9 @@ export const CymaticsCanvas: React.FC<CymaticsCanvasProps> = ({
           const tmpScene = new THREE.Scene();
           tmpScene.add(new THREE.Points(tmpGeom, getLowParticleMat(idx)));
           lowPromises.push(compileFn.call(renderer, tmpScene, camera));
+          const tmpSimScene = new THREE.Scene();
+          tmpSimScene.add(new THREE.Points(tmpGeom, getSimParticleMat(idx)));
+          lowPromises.push(compileFn.call(renderer, tmpSimScene, camera));
         }
         try {
           await Promise.all(lowPromises);
@@ -1324,6 +1526,9 @@ export const CymaticsCanvas: React.FC<CymaticsCanvasProps> = ({
     }, 150);
 
     return () => {
+      if (resetCameraRefProp.current?.current === doResetCameraDrag) {
+        resetCameraRefProp.current.current = null;
+      }
       prewarmCancelled = true;
       window.clearTimeout(prewarmTimer);
       cancelAnimationFrame(rafId);
@@ -1338,7 +1543,8 @@ export const CymaticsCanvas: React.FC<CymaticsCanvasProps> = ({
       if (engineRefs.current.innerOrbPoints) engineRefs.current.innerOrbPoints.geometry.dispose();
       if (engineRefs.current.wireframe) engineRefs.current.wireframe.geometry.dispose();
       if (engineRefs.current.accentWireframe) engineRefs.current.accentWireframe.geometry.dispose();
-      simParticleMat.dispose();
+      simParticleMats.forEach((m) => m.dispose());
+      simParticleMats.clear();
       lowParticleMats.forEach((m) => m.dispose());
       lowParticleMats.clear();
       innerOrbMat.dispose();
@@ -1350,6 +1556,10 @@ export const CymaticsCanvas: React.FC<CymaticsCanvasProps> = ({
       waterRimMat.dispose();
       fdtd?.dispose();
       plateWave2d?.dispose();
+      for (let i = 1; i < gridSims.length; i++) {
+        gridSims[i]?.dispose();
+        gridSims[i] = null;
+      }
       particleSim?.dispose();
       dummyWaveTex.dispose();
       dummySdfTex.dispose();

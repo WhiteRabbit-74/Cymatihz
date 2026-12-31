@@ -77,6 +77,7 @@ export interface SandTableConfig {
   rimTheme: SandThemeId;
   rimColor: string;
   rimBrightness: number; // 0.2..1.0
+  audioSync: boolean;
 }
 
 export const DEFAULT_SAND_TABLE_CONFIG: SandTableConfig = {
@@ -93,6 +94,7 @@ export const DEFAULT_SAND_TABLE_CONFIG: SandTableConfig = {
   rimTheme: 'cyan',
   rimColor: '#3d8bff',
   rimBrightness: 0.85,
+  audioSync: false,
 };
 
 export interface SandPoint {

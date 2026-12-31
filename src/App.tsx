@@ -16,6 +16,7 @@ import { IntroParticles } from './components/IntroParticles';
 import { PlaygroundUI } from './components/PlaygroundUI';
 import { SandTableCanvas } from './components/SandTableCanvas';
 import { CymaticsCanvas } from './engine/CymaticsCanvas';
+import { UI_STRINGS } from './i18n/translations';
 import {
   DEFAULT_SAND_TABLE_CONFIG,
   SAND_RATIO_PRESETS,
@@ -55,7 +56,10 @@ const INITIAL_MUSIC_FEATURES: MusicFeatures = {
   overallEnergy: 0,
   beatPulse: 0,
   spectralCentroidHz: 220,
-  bandFreqs: [65, 220, 440, 1200],
+  highRealHz: 3200,
+  inputDbfs: -96,
+  shortTermLufs: -70,
+  bandFreqs: [65, 220, 440, 320],
   bandEnergies: [0, 0, 0, 0],
 };
 
@@ -75,6 +79,10 @@ function mergeParsedHash(base: CymaticsState, parsed: Partial<CymaticsState>, ra
       if (!hasExplicitShape) next.shape = m.recommendedShape;
     }
   }
+  if (next.shape === 'chladni_circle' || next.shape === 'chladni_square') {
+    next.chordLayout = 'layers';
+    next.gridFocusBand = 'all';
+  }
   return next;
 }
 
@@ -82,10 +90,15 @@ export function App() {
   const [state, setState] = useState<CymaticsState>(() => {
     let savedLang: 'it' | 'en' = 'it';
     try {
-      const stored =
-        window.localStorage.getItem('cymatihz_lang_v1') ??
-        window.localStorage.getItem('psymatic_orbs_lang_v1');
-      if (stored === 'en' || stored === 'it') savedLang = stored;
+      const qLang = new URLSearchParams(window.location.search).get('lang');
+      if (qLang === 'en' || qLang === 'it') {
+        savedLang = qLang;
+      } else {
+        const stored =
+          window.localStorage.getItem('cymatihz_lang_v1') ??
+          window.localStorage.getItem('psymatic_orbs_lang_v1');
+        if (stored === 'en' || stored === 'it') savedLang = stored;
+      }
     } catch {
       // ignore
     }
@@ -97,6 +110,7 @@ export function App() {
   });
 
   useEffect(() => {
+    document.documentElement.lang = state.language;
     try {
       window.localStorage.setItem('cymatihz_lang_v1', state.language);
     } catch {
@@ -163,6 +177,9 @@ export function App() {
   const toastTimerRef = useRef<number>(0);
   const [lastImpulseAt, setLastImpulseAt] = useState(0);
   const [effectiveQuality, setEffectiveQuality] = useState<Exclude<QualityPreset, 'auto'>>('medium');
+  const [cameraMoved, setCameraMoved] = useState(false);
+  const [overlayOpen, setOverlayOpen] = useState(false);
+  const resetCameraRef = useRef<(() => void) | null>(null);
 
   const showToast = useCallback((msg: string) => {
     setStatusToast(msg);
@@ -219,8 +236,8 @@ export function App() {
       lastTs = now;
 
       let next = sweepFreqRef.current * Math.pow(2, dir * dt * 0.16);
-      if (next > 1200) {
-        next = 1200;
+      if (next > 2000) {
+        next = 2000;
         dir = -1;
       } else if (next < 20) {
         next = 20;
@@ -356,15 +373,29 @@ export function App() {
   }, [audioEngine, state.tuningHz]);
 
   useEffect(() => {
+    audioEngine.setMusicReverb(state.reverb);
+  }, [audioEngine, state.reverb]);
+
+  useEffect(() => {
+    if (!import.meta.env.DEV) return;
+    const w = window as unknown as { __cymatihzAudioDebug?: () => ReturnType<typeof audioEngine.getDebugInfo> };
+    w.__cymatihzAudioDebug = () => audioEngine.getDebugInfo();
+    return () => {
+      delete w.__cymatihzAudioDebug;
+    };
+  }, [audioEngine]);
+
+  useEffect(() => {
     audioEngine.setMonumentAcoustics(state.shape);
   }, [audioEngine, state.shape]);
 
   useEffect(() => {
+    if (isSweeping) return;
     const hash = serializeStateToHash(state);
     if (window.location.hash !== hash) {
       window.history.replaceState(null, '', hash);
     }
-  }, [state]);
+  }, [state, isSweeping]);
 
   useEffect(() => {
     if (musicSource !== 'file') return;
@@ -373,8 +404,8 @@ export function App() {
       if (el) {
         setIsTrackPlaying(!el.paused);
         setTrackProgress({
-          current: el.currentTime || 0,
-          duration: el.duration || 0,
+          current: Number.isFinite(el.currentTime) ? el.currentTime : 0,
+          duration: Number.isFinite(el.duration) ? el.duration : 0,
         });
       }
     }, 250);
@@ -514,16 +545,29 @@ export function App() {
         setMusicSource('file');
         setLoadedTrackName(file.name);
         setIsTrackPlaying(true);
-        setState((prev) => ({ ...prev, mode: 'music', soundOn: false }));
+        setState((prev) => ({
+          ...prev,
+          mode: prev.mode === 'tools' ? 'tools' : 'music',
+          soundOn: false,
+        }));
         showToast(
           state.language === 'en' ? `Playing: ${file.name}` : `In riproduzione: ${file.name}`
         );
       } catch (err) {
-        showToast(
-          state.language === 'en'
-            ? `Could not read audio file: ${String(err)}`
-            : `Impossibile leggere il file audio: ${String(err)}`
-        );
+        const msg = err instanceof Error ? err.message : String(err);
+        const friendly =
+          msg === 'AUDIO_CONTEXT_SUSPENDED'
+            ? state.language === 'en'
+              ? 'Audio output suspended by browser — click once and retry'
+              : 'Audio sospeso dal browser — clicca nella pagina e riprova'
+            : msg.startsWith('AUDIO_DECODE_ERROR')
+            ? state.language === 'en'
+              ? 'Unsupported or corrupted audio file (MP3/WAV/OGG/FLAC required)'
+              : 'File audio non decodificabile o corrotto (usa MP3/WAV/OGG/FLAC)'
+            : state.language === 'en'
+            ? `Could not read audio file: ${msg}`
+            : `Impossibile leggere il file audio: ${msg}`;
+        showToast(friendly);
       }
     },
     [audioEngine, showToast, state.language]
@@ -539,7 +583,11 @@ export function App() {
       audioEngine.startDemoTrack();
       setMusicSource('demo');
       setLoadedTrackName(null);
-      setState((prev) => ({ ...prev, mode: 'music', soundOn: false }));
+      setState((prev) => ({
+        ...prev,
+        mode: prev.mode === 'tools' ? 'tools' : 'music',
+        soundOn: false,
+      }));
       showToast(state.language === 'en' ? 'Demo track started' : 'Traccia Demo avviata');
     }
   }, [audioEngine, showToast, state.language]);
@@ -556,7 +604,11 @@ export function App() {
       await audioEngine.startMicrophone();
       setMusicSource('mic');
       setLoadedTrackName(null);
-      setState((prev) => ({ ...prev, mode: 'music', soundOn: false }));
+      setState((prev) => ({
+        ...prev,
+        mode: prev.mode === 'tools' ? 'tools' : 'music',
+        soundOn: false,
+      }));
       showToast(state.language === 'en' ? 'Microphone active' : 'Microfono attivo');
     } catch {
       showToast(
@@ -566,6 +618,28 @@ export function App() {
       );
     }
   }, [audioEngine, musicSource, showToast, state.language]);
+
+  const handlePauseMusicForMode = useCallback(() => {
+    if (musicSource === 'file') {
+      const el = audioEngine.getAudioElement();
+      if (el && !el.paused) {
+        el.pause();
+        setIsTrackPlaying(false);
+      }
+    } else if (musicSource === 'demo') {
+      audioEngine.stopDemo();
+      setMusicSource('none');
+      setMusicFeatures(INITIAL_MUSIC_FEATURES);
+    } else if (musicSource === 'mic') {
+      audioEngine.stopMic();
+      setMusicSource('none');
+      setMusicFeatures(INITIAL_MUSIC_FEATURES);
+    }
+  }, [audioEngine, musicSource]);
+
+  const handleResetCamera = useCallback(() => {
+    resetCameraRef.current?.();
+  }, []);
 
   const handleStopMusic = useCallback(() => {
     audioEngine.stopAllMusic();
@@ -580,14 +654,24 @@ export function App() {
     const el = audioEngine.getAudioElement();
     if (!el) return;
     if (el.paused) {
-      void el.play();
-      setIsTrackPlaying(true);
-      setState((p) => (p.soundOn ? { ...p, soundOn: false } : p));
+      audioEngine.ensureContext();
+      el.play()
+        .then(() => {
+          setIsTrackPlaying(true);
+          setState((p) => (p.soundOn ? { ...p, soundOn: false } : p));
+        })
+        .catch(() => {
+          showToast(
+            state.language === 'en'
+              ? 'Audio playback blocked — click once and retry'
+              : 'Riproduzione audio bloccata — clicca e riprova'
+          );
+        });
     } else {
       el.pause();
       setIsTrackPlaying(false);
     }
-  }, [audioEngine]);
+  }, [audioEngine, showToast, state.language]);
 
   const handleListenMysteryPreset = useCallback(
     (preset?: MysteryPreset) => {
@@ -667,9 +751,13 @@ export function App() {
   );
 
   const handleExportPng = useCallback(() => {
+    const tUi = UI_STRINGS[state.language];
     const isSandTool = state.mode === 'tools' && state.activeTool === 'sand_table';
     const canvas = isSandTool ? sandCanvasRef.current : canvasRef.current;
-    if (!canvas) return;
+    if (!canvas || canvas.width <= 0 || canvas.height <= 0) {
+      showToast(tUi.exportPngErrorToast);
+      return;
+    }
     try {
       const url = canvas.toDataURL('image/png');
       const a = document.createElement('a');
@@ -678,9 +766,9 @@ export function App() {
         ? `cymatihz-sand-table-${sandTableConfig.patternMode}.png`
         : `cymatihz-${state.shape}-${Math.round(state.freqHz)}hz.png`;
       a.click();
-      showToast(state.language === 'en' ? 'PNG snapshot saved' : 'Immagine PNG salvata');
+      showToast(tUi.exportPngToast);
     } catch {
-      showToast(state.language === 'en' ? 'PNG export failed' : 'Esportazione PNG non riuscita');
+      showToast(tUi.exportPngErrorToast);
     }
   }, [sandTableConfig.patternMode, showToast, state.activeTool, state.freqHz, state.language, state.mode, state.shape]);
 
@@ -712,10 +800,15 @@ export function App() {
             : `Modello 3D pronto (FDTD & SDF attivi): ${file.name}`
         );
       } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
         showToast(
-          state.language === 'en'
-            ? `Error loading .glb: ${String(err)}`
-            : `Errore caricamento .glb: ${String(err)}`
+          msg === 'GLB_DRACO_UNSUPPORTED'
+            ? state.language === 'en'
+              ? 'Draco-compressed .glb is not supported offline — export uncompressed GLB'
+              : 'File .glb compresso Draco non supportato offline — esporta GLB senza Draco'
+            : state.language === 'en'
+            ? `Error loading .glb: ${msg}`
+            : `Errore caricamento .glb: ${msg}`
         );
       }
     },
@@ -739,7 +832,8 @@ export function App() {
       setIsRecording(false);
       return;
     }
-    const canvas = canvasRef.current;
+    const isSandTool = state.mode === 'tools' && state.activeTool === 'sand_table';
+    const canvas = isSandTool ? sandCanvasRef.current : canvasRef.current;
     if (!canvas) return;
 
     try {
@@ -793,7 +887,7 @@ export function App() {
           : 'Registrazione non supportata in questo browser'
       );
     }
-  }, [audioEngine, isRecording, showToast, state.language]);
+  }, [audioEngine, isRecording, showToast, state.activeTool, state.language, state.mode]);
 
   const handleRandomize = useCallback(() => {
     if (state.mode === 'tools' && state.activeTool === 'sand_table') {
@@ -900,6 +994,8 @@ export function App() {
       return {
         ...prev,
         shape: chosenShape,
+        chordLayout: isPlate ? 'layers' : prev.chordLayout,
+        gridFocusBand: isPlate ? 'all' : prev.gridFocusBand,
         scale: pick(scales),
         chord: prev.mode === 'music' ? prev.chord : pick(chords),
         mirror: pick(mirrors),
@@ -973,6 +1069,9 @@ export function App() {
         onMusicFeatures={setMusicFeatures}
         onPointerFreqChange={(f) => setState((p) => ({ ...p, freqHz: f }))}
         onEffectiveQualityChange={setEffectiveQuality}
+        onCameraOffsetChange={setCameraMoved}
+        overlayOpen={overlayOpen}
+        resetCameraRef={resetCameraRef}
         canvasRefOut={canvasRef}
       />
       {state.mode === 'tools' && state.activeTool === 'sand_table' && !showIntro && (
@@ -981,6 +1080,7 @@ export function App() {
           isDrawing={sandIsDrawing}
           smoothSignal={sandSmoothSignal}
           finishSignal={sandFinishSignal}
+          musicFeatures={musicFeatures}
           onProgressChange={setSandProgressPct}
           canvasRefOut={sandCanvasRef}
         />
@@ -1024,6 +1124,10 @@ export function App() {
         onTogglePlayPauseTrack={handleTogglePlayPauseTrack}
         onSeekTrack={handleSeekTrack}
         onStopMusic={handleStopMusic}
+        onPauseMusic={handlePauseMusicForMode}
+        onOverlayOpenChange={setOverlayOpen}
+        cameraMoved={cameraMoved}
+        onResetCamera={handleResetCamera}
         onListenMysteryPreset={handleListenMysteryPreset}
         onSelectChakra={handleSelectChakra}
         onExportPng={handleExportPng}

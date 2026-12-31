@@ -232,8 +232,8 @@ export function buildContainerSamples(
       const v = rand();
       const theta = u * Math.PI * 2;
       const phi = Math.acos(2 * v - 1);
-      const rRaw = rand();
-      const r = rRaw < 0.28 ? 0.92 + 0.04 * rand() : Math.cbrt(rand()) * 0.95;
+      // True uniform volumetric sphere distribution (zero artificial outer 2-shell separation)
+      const r = Math.cbrt(rand()) * 0.95;
       x = r * Math.sin(phi) * Math.cos(theta);
       y = r * Math.cos(phi);
       z = r * Math.sin(phi) * Math.sin(theta);
@@ -1959,17 +1959,44 @@ function buildGlbVoxelField(
  * Parses and voxelizes a .glb / .gltf file ONCE (cached for instant Grain-count resamples)
  */
 export async function parseAndVoxelizeGLB(file: File): Promise<ParsedGlbMesh> {
+  // Fast pre-flight check on binary GLB header for Draco extension before loading
+  const headSlice = await file.slice(0, Math.min(file.size, 65536)).arrayBuffer();
+  if (headSlice.byteLength >= 20) {
+    const view = new DataView(headSlice);
+    if (view.getUint32(0, true) === 0x46546c67) {
+      const jsonLen = Math.min(view.getUint32(12, true), headSlice.byteLength - 20);
+      if (jsonLen > 0) {
+        const jsonTxt = new TextDecoder().decode(new Uint8Array(headSlice, 20, jsonLen));
+        if (jsonTxt.includes('KHR_draco_mesh_compression')) {
+          throw new Error('GLB_DRACO_UNSUPPORTED');
+        }
+      }
+    }
+  }
+
   const url = URL.createObjectURL(file);
+  const loadedGeoms: THREE.BufferGeometry[] = [];
   try {
     const { GLTFLoader } = await import('three/examples/jsm/loaders/GLTFLoader.js');
     const loader = new GLTFLoader();
-    const gltf = await loader.loadAsync(url);
+    let gltf;
+    try {
+      gltf = await loader.loadAsync(url);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      if (/DRACOLoader|KHR_draco_mesh_compression/i.test(msg)) {
+        throw new Error('GLB_DRACO_UNSUPPORTED');
+      }
+      throw err;
+    }
 
     const meshes: THREE.Mesh[] = [];
     gltf.scene.updateMatrixWorld(true);
     gltf.scene.traverse((obj) => {
       if ((obj as THREE.Mesh).isMesh) {
-        meshes.push(obj as THREE.Mesh);
+        const m = obj as THREE.Mesh;
+        meshes.push(m);
+        if (m.geometry) loadedGeoms.push(m.geometry);
       }
     });
 
@@ -2052,6 +2079,7 @@ export async function parseAndVoxelizeGLB(file: File): Promise<ParsedGlbMesh> {
       interiorCoords,
     };
   } finally {
+    for (const g of loadedGeoms) g.dispose();
     URL.revokeObjectURL(url);
   }
 }

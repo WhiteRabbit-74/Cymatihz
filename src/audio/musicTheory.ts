@@ -781,6 +781,9 @@ export function parseHashState(): Partial<CymaticsState> {
     out.mode = mode;
   }
 
+  const lang = params.get('lang');
+  if (lang === 'it' || lang === 'en') out.language = lang;
+
   const tool = params.get('tool');
   if (tool === 'sand_table') {
     out.activeTool = tool;
@@ -916,6 +919,7 @@ export function parseHashState(): Partial<CymaticsState> {
 export function serializeStateToHash(state: CymaticsState): string {
   const params = new URLSearchParams();
   if (state.mode !== DEFAULT_STATE.mode) params.set('mode', state.mode);
+  if (state.language !== DEFAULT_STATE.language) params.set('lang', state.language);
   params.set('f', state.freqHz.toFixed(2));
   if (state.tuningHz !== DEFAULT_STATE.tuningHz) params.set('tuning', String(state.tuningHz));
   params.set('shape', state.shape);

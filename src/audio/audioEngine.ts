@@ -23,7 +23,9 @@ export class CymaticsAudioEngine {
   private synthGain: GainNode | null = null;
   private musicOutGain: GainNode | null = null;
   private reverbSend: GainNode | null = null;
+  private musicReverbSend: GainNode | null = null;
   private reverbNode: ConvolverNode | null = null;
+  private musicReverbEnabled = true;
   private monumentIrCache = new Map<ContainerShape, AudioBuffer>();
   private currentMonumentShape: ContainerShape = 'sphere';
   private analyser: AnalyserNode | null = null;
@@ -61,16 +63,17 @@ export class CymaticsAudioEngine {
   private tuningRatio = 1.0;
 
   private sourceType: MusicSourceType = 'none';
-  private freqBins: Uint8Array<ArrayBuffer> = new Uint8Array(new ArrayBuffer(4096));
+  private freqBins: Float32Array<ArrayBuffer> = new Float32Array(new ArrayBuffer(4096 * 4));
   private prevFreqBins: Float32Array<ArrayBuffer> = new Float32Array(new ArrayBuffer(4096 * 4));
   private timeBins: Float32Array<ArrayBuffer> = new Float32Array(new ArrayBuffer(8192 * 4));
-  private yinBuffer: Float32Array = new Float32Array(2200);
+  private yinBuffer: Float32Array = new Float32Array(3600);
 
   private smoothSubFreq = 62;
   private smoothDomFreq = 160;
   private smoothMelFreq = 220;
   private smoothHarmFreq = 320;
   private smoothHighFreq = 340;
+  private smoothHighRealFreq = 3200;
   private smoothSub = 0;
   private smoothLowMid = 0;
   private smoothHighMid = 0;
@@ -78,21 +81,32 @@ export class CymaticsAudioEngine {
   private smoothHigh = 0;
   private avgSub = 0.05;
   private beatPulse = 0;
-  // Adaptive per-band rolling AGC peak envelopes so soft classical/ambient & loud trap use full [0..1] range
-  private agcSubPeak = 0.35;
-  private agcMelPeak = 0.35;
-  private agcLowMidPeak = 0.35;
-  private agcHighMidPeak = 0.35;
-  private agcHighPeak = 0.30;
+  private smoothInputDbfs = -96;
+  private smoothLufs = -70;
+  // Adaptive per-band rolling AGC peak envelopes (BS.1770-inspired Float32 scale) so -35 LUFS classical & -6 LUFS trap use full range
+  private agcSubPeak = 0.14;
+  private agcDomPeak = 0.14;
+  private agcMelPeak = 0.14;
+  private agcLowMidPeak = 0.14;
+  private agcHighMidPeak = 0.14;
+  private agcHighPeak = 0.12;
 
   private resetAgc(): void {
-    this.agcSubPeak = 0.28;
-    this.agcMelPeak = 0.28;
-    this.agcLowMidPeak = 0.28;
-    this.agcHighMidPeak = 0.28;
-    this.agcHighPeak = 0.22;
-    this.avgSub = 0.05;
+    this.agcSubPeak = 0.12;
+    this.agcDomPeak = 0.12;
+    this.agcMelPeak = 0.12;
+    this.agcLowMidPeak = 0.12;
+    this.agcHighMidPeak = 0.12;
+    this.agcHighPeak = 0.10;
+    this.avgSub = 0.03;
     this.beatPulse = 0;
+    this.smoothSub = 0;
+    this.smoothLowMid = 0;
+    this.smoothHighMid = 0;
+    this.smoothMid = 0;
+    this.smoothHigh = 0;
+    this.smoothInputDbfs = -96;
+    this.smoothLufs = -70;
     this.prevFreqBins.fill(0);
   }
 
@@ -119,26 +133,34 @@ export class CymaticsAudioEngine {
     musicOutGain.gain.value = 1.0;
 
     const analyser = ctx.createAnalyser();
-    analyser.fftSize = 8192;
+    // Sample-rate-invariant FFT bin resolution (~5.4–5.9 Hz/bin across 44.1 / 48 / 96 kHz)
+    analyser.fftSize = ctx.sampleRate >= 80000 ? 16384 : 8192;
+    analyser.minDecibels = -96;
+    analyser.maxDecibels = -3;
     analyser.smoothingTimeConstant = 0.72;
-    this.freqBins = new Uint8Array(new ArrayBuffer(analyser.frequencyBinCount));
+    this.freqBins = new Float32Array(new ArrayBuffer(analyser.frequencyBinCount * 4));
     this.prevFreqBins = new Float32Array(new ArrayBuffer(analyser.frequencyBinCount * 4));
     this.timeBins = new Float32Array(new ArrayBuffer(analyser.fftSize * 4));
+    this.yinBuffer = new Float32Array(Math.max(2200, Math.ceil(ctx.sampleRate / 26) + 8));
 
     const reverbNode = ctx.createConvolver();
     reverbNode.buffer = this.buildMonumentImpulse(ctx, this.currentMonumentShape);
     const reverbSend = ctx.createGain();
     reverbSend.gain.value = 0.42;
+    const musicReverbSend = ctx.createGain();
+    musicReverbSend.gain.value = this.musicReverbEnabled ? 0.34 : 0.0;
 
     const recordDest = ctx.createMediaStreamDestination();
 
     synthGain.connect(masterGain);
     synthGain.connect(reverbSend);
     reverbSend.connect(reverbNode);
+    musicReverbSend.connect(reverbNode);
     reverbNode.connect(masterGain);
 
-    // Sidechain analyser tap so live microphone feeds DSP only without acoustic speaker feedback
+    // Sidechain analyser tap before reverb so Monument IR enriches playback without smearing FFT onset tracking
     musicOutGain.connect(analyser);
+    musicOutGain.connect(musicReverbSend);
     musicOutGain.connect(masterGain);
 
     masterGain.connect(compressor);
@@ -150,6 +172,7 @@ export class CymaticsAudioEngine {
     this.synthGain = synthGain;
     this.musicOutGain = musicOutGain;
     this.reverbSend = reverbSend;
+    this.musicReverbSend = musicReverbSend;
     this.reverbNode = reverbNode;
     this.analyser = analyser;
     this.recordDest = recordDest;
@@ -159,16 +182,44 @@ export class CymaticsAudioEngine {
 
   public setTuningHz(tuningHz: TuningStandard): void {
     this.tuningRatio = tuningHz === 432 ? 432 / 440 : 1.0;
+    // Keep uploaded/loaded audio tracks at native 1.0x pitch & speed so 432 Hz tunes Freqs/Synth cleanly
     if (this.audioEl) {
       const el = this.audioEl as HTMLAudioElement & {
         webkitPreservesPitch?: boolean;
         mozPreservesPitch?: boolean;
       };
-      el.preservesPitch = false;
-      el.webkitPreservesPitch = false;
-      el.mozPreservesPitch = false;
-      el.playbackRate = this.tuningRatio;
+      el.preservesPitch = true;
+      el.webkitPreservesPitch = true;
+      el.mozPreservesPitch = true;
+      el.playbackRate = 1.0;
     }
+  }
+
+  public setMusicReverb(enabled: boolean): void {
+    this.musicReverbEnabled = enabled;
+    if (!this.ctx || !this.musicReverbSend) return;
+    this.musicReverbSend.gain.setTargetAtTime(enabled ? 0.34 : 0.0, this.ctx.currentTime, 0.08);
+  }
+
+  public getDebugInfo(): {
+    sampleRate: number;
+    fftSize: number;
+    contextState: AudioContextState | 'uninitialized';
+    playbackRate: number;
+    preservesPitch: boolean;
+    musicReverbGain: number;
+    musicReverbEnabled: boolean;
+  } {
+    const el = this.audioEl as (HTMLAudioElement & { preservesPitch?: boolean }) | null;
+    return {
+      sampleRate: this.ctx?.sampleRate ?? 0,
+      fftSize: this.analyser?.fftSize ?? 0,
+      contextState: this.ctx?.state ?? 'uninitialized',
+      playbackRate: el?.playbackRate ?? 1.0,
+      preservesPitch: el?.preservesPitch ?? true,
+      musicReverbGain: this.musicReverbSend?.gain.value ?? 0,
+      musicReverbEnabled: this.musicReverbEnabled,
+    };
   }
 
   public setMonumentAcoustics(shape: ContainerShape): void {
@@ -270,16 +321,16 @@ export class CymaticsAudioEngine {
         modalHz = 500;
         break;
       case 'hagia_sophia':
-        // Stanford Icons of Sound measured RT60 ~10.5 s (capped nicely at 6.5 s buffer with long curve)
-        duration = 6.5;
-        decay = 1.55;
+        // Stanford Icons of Sound measured RT60 ~10.5 s (4.4s smooth buffer tail keeps click response instant)
+        duration = 4.4;
+        decay = 1.65;
         dampingAlpha = 0.19;
         modalHz = 110;
         break;
       case 'pisa_baptistery':
-        // Pisa Baptistery extreme 12-14 s decay centered ~415 Hz
-        duration = 7.2;
-        decay = 1.45;
+        // Pisa Baptistery extreme 12-14 s decay centered ~415 Hz (4.6s smooth buffer tail)
+        duration = 4.6;
+        decay = 1.55;
         dampingAlpha = 0.16;
         modalHz = 415;
         break;
@@ -304,15 +355,29 @@ export class CymaticsAudioEngine {
       const data = impulse.getChannelData(ch);
       let lp = 0;
       const stereoOffset = ch === 0 ? 0.0 : 0.0017;
+      const omega = modalHz > 0 ? (2 * Math.PI * modalHz) / sr : 0;
+      const rotCos = omega > 0 ? Math.cos(omega) : 1;
+      const rotSin = omega > 0 ? Math.sin(omega) : 0;
+      let phSin = omega > 0 ? Math.sin(2 * Math.PI * modalHz * stereoOffset) : 0;
+      let phCos = omega > 0 ? Math.cos(2 * Math.PI * modalHz * stereoOffset) : 1;
+      const modalMax = Math.min(length, Math.floor(sr * 1.2));
+      const modalDecayPerSample = Math.exp(-2.2 / sr);
+      let modalEnv = 0.14;
+      let seed = (ch === 0 ? 1337 : 7331) + Math.floor(duration * 1000);
 
       for (let i = 0; i < length; i++) {
-        const t = i / sr;
+        seed = (seed * 1664525 + 1013904223) | 0;
+        const rnd = (seed >>> 8) / 8388608 - 1.0;
         const env = Math.pow(Math.max(0, 1 - i / length), decay);
-        let white = (Math.random() * 2 - 1) * env;
+        let white = rnd * env;
 
-        // Add physical chamber modal coloration if present
-        if (modalHz > 0 && t < 1.2) {
-          white += Math.sin(2 * Math.PI * modalHz * (t + stereoOffset)) * env * 0.14 * Math.exp(-t * 2.2);
+        // Add physical chamber modal coloration using fast phasor recurrence
+        if (omega > 0 && i < modalMax) {
+          white += phSin * env * modalEnv;
+          const nextSin = phSin * rotCos + phCos * rotSin;
+          phCos = phCos * rotCos - phSin * rotSin;
+          phSin = nextSin;
+          modalEnv *= modalDecayPerSample;
         }
 
         // Low-pass air/stone HF rolloff
@@ -683,6 +748,13 @@ export class CymaticsAudioEngine {
     this.stopDemo();
     this.stopMic();
     const ctx = this.ensureContext();
+    if (ctx.state === 'suspended') {
+      try {
+        await ctx.resume();
+      } catch {
+        throw new Error('AUDIO_CONTEXT_SUSPENDED');
+      }
+    }
 
     if (this.objectUrl) {
       URL.revokeObjectURL(this.objectUrl);
@@ -700,18 +772,41 @@ export class CymaticsAudioEngine {
       this.mediaElSource.connect(this.musicOutGain!);
     }
 
-    this.audioEl.src = this.objectUrl;
-    const tunedEl = this.audioEl as HTMLAudioElement & {
+    const el = this.audioEl;
+    const tunedEl = el as HTMLAudioElement & {
       webkitPreservesPitch?: boolean;
       mozPreservesPitch?: boolean;
     };
-    tunedEl.preservesPitch = false;
-    tunedEl.webkitPreservesPitch = false;
-    tunedEl.mozPreservesPitch = false;
-    tunedEl.playbackRate = this.tuningRatio;
+    tunedEl.preservesPitch = true;
+    tunedEl.webkitPreservesPitch = true;
+    tunedEl.mozPreservesPitch = true;
+    tunedEl.playbackRate = 1.0;
     this.sourceType = 'file';
-    await this.audioEl.play();
-    return this.audioEl;
+
+    await new Promise<void>((resolve, reject) => {
+      const cleanup = () => {
+        el.removeEventListener('canplay', onReady);
+        el.removeEventListener('loadeddata', onReady);
+        el.removeEventListener('error', onError);
+      };
+      const onReady = () => {
+        cleanup();
+        resolve();
+      };
+      const onError = () => {
+        cleanup();
+        const code = el.error?.code ?? 0;
+        reject(new Error(`AUDIO_DECODE_ERROR_${code}`));
+      };
+      el.addEventListener('canplay', onReady, { once: true });
+      el.addEventListener('loadeddata', onReady, { once: true });
+      el.addEventListener('error', onError, { once: true });
+      el.src = this.objectUrl!;
+      el.load();
+    });
+
+    await el.play();
+    return el;
   }
 
   public startDemoTrack(): void {
@@ -930,16 +1025,18 @@ export class CymaticsAudioEngine {
   }
 
   /**
-   * Time-domain YIN fundamental frequency tracker (50-950 Hz) to eliminate harmonic bin jumping on melodic audio.
+   * Time-domain YIN fundamental frequency tracker (30-1000 Hz) normalized by sample rate (44.1/48/96 kHz).
    */
-  private detectPitchYin(sampleRate: number): { freqHz: number; confidence: number } {
+  private detectPitchYin(sampleRate: number): { freqHz: number; confidence: number; rms: number } {
     if (!this.analyser || this.timeBins.length < 4096) {
-      return { freqHz: 0, confidence: 0 };
+      return { freqHz: 0, confidence: 0, rms: 0 };
     }
     this.analyser.getFloatTimeDomainData(this.timeBins);
-    const tauMin = Math.max(8, Math.floor(sampleRate / 950));
-    const tauMax = Math.min(this.yinBuffer.length - 2, Math.ceil(sampleRate / 48));
-    const windowSize = 1024;
+    const tauMin = Math.max(8, Math.floor(sampleRate / 1000));
+    const tauMax = Math.min(this.yinBuffer.length - 2, Math.ceil(sampleRate / 30));
+    // Fixed ~22 ms integration window regardless of 44.1 / 48 / 96 kHz
+    const desiredWindow = Math.max(960, Math.round(sampleRate * 0.022));
+    const windowSize = Math.min(desiredWindow, Math.max(512, this.timeBins.length - tauMax - 2));
     const start = Math.max(0, this.timeBins.length - (windowSize + tauMax));
 
     let rmsSq = 0;
@@ -952,8 +1049,9 @@ export class CymaticsAudioEngine {
     }
     dcMean /= totalN;
     const rms = Math.sqrt(Math.max(0, rmsSq / totalN - dcMean * dcMean));
-    if (rms < 0.012) {
-      return { freqHz: 0, confidence: 0 };
+    // Allow quiet acoustic passages (-35 LUFS ~ 0.0022 RMS) while rejecting digital silence
+    if (rms < 0.0022) {
+      return { freqHz: 0, confidence: 0, rms };
     }
 
     const yin = this.yinBuffer;
@@ -996,7 +1094,7 @@ export class CymaticsAudioEngine {
 
     const bestTau = minTau >= tauMin ? minTau : globalMinVal < 0.25 ? globalMinTau : -1;
     if (bestTau < tauMin || bestTau >= tauMax) {
-      return { freqHz: 0, confidence: 0 };
+      return { freqHz: 0, confidence: 0, rms };
     }
 
     const y0 = yin[bestTau - 1];
@@ -1009,44 +1107,80 @@ export class CymaticsAudioEngine {
     return {
       freqHz: sampleRate / refinedTau,
       confidence: Math.max(0, Math.min(1, 1 - yin[bestTau])),
+      rms,
     };
   }
 
   public sampleMusicFeatures(mode: MusicAnalysisMode, sensitivity: number): MusicFeatures {
-    const isFilePaused = this.sourceType === 'file' && (!this.audioEl || this.audioEl.paused);
+    const isFilePaused =
+      this.sourceType === 'file' &&
+      (!this.audioEl || this.audioEl.paused || this.audioEl.ended);
     const isDemoStopped = this.sourceType === 'demo' && !this.demoPlaying;
     if (!this.ctx || !this.analyser || this.sourceType === 'none' || isFilePaused || isDemoStopped) {
+      this.smoothSub *= 0.84;
+      this.smoothLowMid *= 0.84;
+      this.smoothHighMid *= 0.84;
+      this.smoothMid *= 0.84;
+      this.smoothHigh *= 0.84;
+      this.beatPulse *= 0.8;
+      if (this.smoothSub < 0.002) this.smoothSub = 0;
+      if (this.smoothMid < 0.002) this.smoothMid = 0;
+      if (this.smoothHigh < 0.002) this.smoothHigh = 0;
+      if (this.beatPulse < 0.002) this.beatPulse = 0;
+      this.smoothInputDbfs += (-96 - this.smoothInputDbfs) * 0.25;
+      this.smoothLufs += (-70 - this.smoothLufs) * 0.14;
+      this.prevFreqBins.fill(0);
       return {
         active: false,
-        dominantFreq: 117,
-        harmonicFreq: 234,
-        subEnergy: 0,
-        midEnergy: 0,
-        highEnergy: 0,
+        dominantFreq: this.smoothDomFreq,
+        harmonicFreq: this.smoothHarmFreq,
+        subEnergy: this.smoothSub,
+        midEnergy: this.smoothMid,
+        highEnergy: this.smoothHigh,
         overallEnergy: 0,
-        beatPulse: 0,
+        beatPulse: this.beatPulse,
         spectralCentroidHz: 220,
-        bandFreqs: [65, 220, 440, 1200],
-        bandEnergies: [0, 0, 0, 0],
+        highRealHz: this.smoothHighRealFreq,
+        inputDbfs: this.smoothInputDbfs,
+        shortTermLufs: this.smoothLufs,
+        bandFreqs: [
+          this.smoothSubFreq,
+          Math.max(140, this.smoothMelFreq),
+          Math.max(190, this.smoothHarmFreq),
+          this.smoothHighFreq,
+        ],
+        bandEnergies: [this.smoothSub, this.smoothLowMid, this.smoothHighMid, this.smoothHigh],
       };
     }
 
     this.analyser.smoothingTimeConstant = mode === 'clean' ? 0.68 : 0.30;
-    this.analyser.getByteFrequencyData(this.freqBins);
+    this.analyser.getFloatFrequencyData(this.freqBins);
 
     const nyquist = this.ctx.sampleRate / 2;
     const binHz = nyquist / this.freqBins.length;
     const sens = Math.max(0.4, Math.min(2.2, sensitivity));
 
-    // Spectral Flux onset detector (kicks in 28-180 Hz + snappy transients in 1.5-6 kHz)
+    // Perceptual K-weighted Float32 dBFS -> magnitude mapping (-82 dBFS floor .. -3 dBFS ceiling)
+    const dbToMag = (idx: number, hz: number): number => {
+      const db = this.freqBins[idx];
+      if (!Number.isFinite(db) || db <= -82) return 0;
+      // Simplified ITU-R BS.1770 K-weighting curve (sub-32 Hz gentle roll-off + +2.5 dB presence shelf above 1.5 kHz)
+      const kOffset = hz < 35 ? -3.0 * (1 - hz / 35) : hz > 1500 ? Math.min(2.5, ((hz - 1500) / 3500) * 2.5) : 0;
+      const adjDb = db + kOffset;
+      if (adjDb <= -80) return 0;
+      const normDb = Math.max(0, Math.min(1, (adjDb + 80) / 77));
+      return Math.pow(normDb, 1.45);
+    };
+
+    // Spectral Flux onset detector (kicks in 28-185 Hz + snappy transients in 1.5-6.5 kHz)
     let spectralFluxLow = 0;
     let spectralFluxHigh = 0;
     const maxFluxBin = Math.min(this.freqBins.length - 1, Math.ceil(6500 / binHz));
     for (let i = 1; i <= maxFluxBin; i++) {
-      const v = this.freqBins[i] / 255;
+      const hz = i * binHz;
+      const v = dbToMag(i, hz);
       const posDiff = v - this.prevFreqBins[i];
-      if (posDiff > 0.015) {
-        const hz = i * binHz;
+      if (posDiff > 0.012) {
         if (hz <= 185) spectralFluxLow += posDiff;
         else if (hz >= 1500) spectralFluxHigh += posDiff;
       }
@@ -1062,14 +1196,16 @@ export class CymaticsAudioEngine {
       const start = Math.max(1, Math.floor(minHz / binHz));
       const end = Math.min(this.freqBins.length - 2, Math.ceil(maxHz / binHz));
       let sum = 0;
+      let sumSq = 0;
       let weightedHz = 0;
       let maxVal = 0;
       let maxIdx = start;
 
       for (let i = start; i <= end; i++) {
-        const v = this.freqBins[i] / 255;
         const hz = i * binHz;
+        const v = this.prevFreqBins[i] || dbToMag(i, hz);
         sum += v;
+        sumSq += v * v;
         weightedHz += v * hz;
         if (v > maxVal) {
           maxVal = v;
@@ -1077,25 +1213,24 @@ export class CymaticsAudioEngine {
         }
       }
       const count = Math.max(1, end - start + 1);
-      const y1 = this.freqBins[Math.max(0, maxIdx - 1)] / 255;
-      const y2 = this.freqBins[maxIdx] / 255;
-      const y3 = this.freqBins[Math.min(this.freqBins.length - 1, maxIdx + 1)] / 255;
+      const y1 = dbToMag(Math.max(0, maxIdx - 1), Math.max(0, maxIdx - 1) * binHz);
+      const y2 = dbToMag(maxIdx, maxIdx * binHz);
+      const y3 = dbToMag(Math.min(this.freqBins.length - 1, maxIdx + 1), Math.min(this.freqBins.length - 1, maxIdx + 1) * binHz);
       const denom = y1 - 2 * y2 + y3;
       const delta = Math.abs(denom) > 1e-5 ? (0.5 * (y1 - y3)) / denom : 0;
       const peakHz = (maxIdx + Math.max(-0.5, Math.min(0.5, delta))) * binHz;
       const centroidHz = sum > 0.001 ? weightedHz / sum : (minHz + maxHz) * 0.5;
-      const meanBand = sum / count;
-      // Blend peak & mean, then normalize by rolling band AGC envelope so any mix dynamic range pops cleanly
-      const rawLevel = Math.min(1, maxVal * 0.62 + Math.min(1, meanBand * 2.4) * 0.38);
+      const rmsBand = Math.sqrt(sumSq / count);
+      // Wide-dynamic-range dual-envelope AGC (handles -35 LUFS classical to -6 LUFS trap without freezing or saturating)
+      const rawLevel = Math.min(1, maxVal * 0.54 + Math.min(1, rmsBand * 2.2) * 0.46);
       const nextPeak =
         rawLevel > prevPeak
-          ? prevPeak * 0.72 + rawLevel * 0.28
-          : Math.max(floorPeak, prevPeak * 0.9965 + rawLevel * 0.0035);
-      const normLevel = Math.min(1, rawLevel / Math.max(floorPeak, nextPeak));
-      const shaped =
-        rawLevel > 0.008
-          ? Math.min(1, Math.pow(normLevel, 1.2 / Math.max(0.45, sens)) * (0.68 + 0.32 * sens))
-          : 0;
+          ? prevPeak * 0.60 + rawLevel * 0.40
+          : Math.max(floorPeak, prevPeak * 0.985 + rawLevel * 0.015);
+      const normLevel = Math.min(1.30, rawLevel / Math.max(floorPeak, nextPeak));
+      const logBoost = Math.log1p(normLevel * 2.1) / Math.log1p(2.1);
+      const kneed = Math.tanh(logBoost * (0.64 + 0.38 * sens));
+      const shaped = rawLevel > 0.008 ? Math.min(0.98, kneed) : 0;
       return {
         energy: shaped,
         rawLevel,
@@ -1105,18 +1240,20 @@ export class CymaticsAudioEngine {
       };
     };
 
-    const sub = energyInRange(28, 125, this.agcSubPeak, 0.16);
-    const melBand = energyInRange(140, 1250, this.agcMelPeak, 0.18);
-    const lowMid = energyInRange(125, 520, this.agcLowMidPeak, 0.18);
-    const highMid = energyInRange(520, 1800, this.agcHighMidPeak, 0.18);
-    const high = energyInRange(1800, 9500, this.agcHighPeak, 0.14);
+    const sub = energyInRange(28, 130, this.agcSubPeak, 0.025);
+    const melBand = energyInRange(140, 1250, this.agcMelPeak, 0.025);
+    const lowMid = energyInRange(130, 520, this.agcLowMidPeak, 0.025);
+    const highMid = energyInRange(520, 1800, this.agcHighMidPeak, 0.025);
+    const high = energyInRange(1800, 9500, this.agcHighPeak, 0.020);
     this.agcSubPeak = sub.nextPeak;
     this.agcMelPeak = melBand.nextPeak;
     this.agcLowMidPeak = lowMid.nextPeak;
     this.agcHighMidPeak = highMid.nextPeak;
     this.agcHighPeak = high.nextPeak;
 
-    const pitchRange = energyInRange(65, 1100, 0.45, 0.45);
+    const pitchRange = energyInRange(34, 1100, this.agcDomPeak, 0.022);
+    this.agcDomPeak = pitchRange.nextPeak;
+
     const startH = Math.max(1, Math.floor(190 / binHz));
     const endH = Math.min(this.freqBins.length - 2, Math.ceil(2200 / binHz));
     let secVal = 0;
@@ -1124,42 +1261,53 @@ export class CymaticsAudioEngine {
     for (let i = startH; i <= endH; i++) {
       const hz = i * binHz;
       if (Math.abs(hz - melBand.peakHz) < melBand.peakHz * 0.25) continue;
-      const v = this.freqBins[i] / 255;
+      const v = this.prevFreqBins[i] || dbToMag(i, hz);
       if (v > secVal) {
         secVal = v;
         secHz = hz;
       }
     }
 
-    const alphaFreq = mode === 'clean' ? 0.14 : 0.34;
-    const alphaSubFreq = mode === 'clean' ? 0.12 : 0.28;
+    const alphaFreq = mode === 'clean' ? 0.16 : 0.36;
+    const alphaSubFreq = mode === 'clean' ? 0.15 : 0.32;
     const yinPitch = this.detectPitchYin(this.ctx.sampleRate);
 
-    // Gate frequency updates by real band energy & YIN fundamental confidence so notes lock without octave jitter
-    if (sub.energy > 0.08) {
-      const clampedSub = Math.max(32, Math.min(120, sub.peakHz));
+    // Gate frequency updates by real band energy & YIN fundamental so sub-bass kicks actually drive low-order modes
+    if (sub.energy > 0.06) {
+      const clampedSub = Math.max(30, Math.min(128, sub.peakHz));
       this.smoothSubFreq += (clampedSub - this.smoothSubFreq) * alphaSubFreq;
     }
-    if (yinPitch.confidence >= 0.74 && yinPitch.freqHz >= 50 && yinPitch.freqHz <= 950) {
-      this.smoothDomFreq += (yinPitch.freqHz - this.smoothDomFreq) * Math.max(0.18, alphaFreq);
+
+    const subDominates =
+      sub.energy > 0.14 &&
+      (sub.rawLevel >= melBand.rawLevel * 0.68 || this.beatPulse > 0.42);
+
+    if (yinPitch.confidence >= 0.72 && yinPitch.freqHz >= 32 && yinPitch.freqHz <= 950) {
+      const targetDom =
+        subDominates && yinPitch.freqHz > 140
+          ? this.smoothSubFreq * 0.65 + yinPitch.freqHz * 0.35
+          : yinPitch.freqHz;
+      this.smoothDomFreq += (targetDom - this.smoothDomFreq) * Math.max(0.20, alphaFreq);
       if (yinPitch.freqHz >= 135) {
         this.smoothMelFreq += (yinPitch.freqHz - this.smoothMelFreq) * Math.max(0.22, alphaFreq);
-      } else if (melBand.energy > 0.06) {
+      } else if (melBand.energy > 0.05) {
         this.smoothMelFreq += (Math.max(140, melBand.peakHz) - this.smoothMelFreq) * alphaFreq;
       }
     } else {
-      if (pitchRange.energy > 0.08) {
+      if (subDominates) {
+        this.smoothDomFreq += (this.smoothSubFreq - this.smoothDomFreq) * Math.max(0.22, alphaFreq);
+      } else if (pitchRange.energy > 0.06) {
         this.smoothDomFreq += (pitchRange.peakHz - this.smoothDomFreq) * alphaFreq;
       }
-      if (melBand.energy > 0.06) {
+      if (melBand.energy > 0.05) {
         this.smoothMelFreq += (Math.max(140, melBand.peakHz) - this.smoothMelFreq) * alphaFreq;
       }
     }
-    if (secVal > 0.10) {
+    if (secVal > 0.04) {
       this.smoothHarmFreq += (secHz - this.smoothHarmFreq) * alphaFreq;
     }
-    if (high.energy > 0.08) {
-      // Map wide 1.8-9.5 kHz treble centroid smoothly into expressive 220-620 Hz cymatic geometry
+    if (high.energy > 0.06) {
+      this.smoothHighRealFreq += (high.centroidHz - this.smoothHighRealFreq) * alphaFreq;
       const mappedHigh =
         220 + (Math.max(0, Math.min(1, (high.centroidHz - 1800) / 6200))) * 400;
       this.smoothHighFreq += (mappedHigh - this.smoothHighFreq) * alphaFreq;
@@ -1186,6 +1334,15 @@ export class CymaticsAudioEngine {
 
     const overall = Math.min(1, this.smoothSub * 0.42 + this.smoothMid * 0.38 + this.smoothHigh * 0.2);
 
+    // Real instantaneous PCM dBFS & BS.1770 K-weighted short-term LUFS estimate
+    const rawRms = Math.max(1.58e-5, yinPitch.rms);
+    const instDbfs = Math.max(-96, Math.min(0, 20 * Math.log10(rawRms)));
+    // K-weighting tilt: high presence boosts perceived loudness slightly while deep sub rolls off
+    const kTiltDb = (this.smoothHigh - this.smoothSub) * 2.2 - 0.691;
+    const instLufs = Math.max(-70, Math.min(0, instDbfs + kTiltDb));
+    this.smoothInputDbfs += (instDbfs - this.smoothInputDbfs) * (instDbfs > this.smoothInputDbfs ? 0.55 : 0.16);
+    this.smoothLufs += (instLufs - this.smoothLufs) * (instLufs > this.smoothLufs ? 0.14 : 0.05);
+
     return {
       active: true,
       dominantFreq: this.smoothDomFreq,
@@ -1196,6 +1353,9 @@ export class CymaticsAudioEngine {
       overallEnergy: overall,
       beatPulse: this.beatPulse,
       spectralCentroidHz: (lowMid.centroidHz + highMid.centroidHz) * 0.5,
+      highRealHz: this.smoothHighRealFreq,
+      inputDbfs: this.smoothInputDbfs,
+      shortTermLufs: this.smoothLufs,
       bandFreqs: [
         this.smoothSubFreq,
         Math.max(140, this.smoothMelFreq),

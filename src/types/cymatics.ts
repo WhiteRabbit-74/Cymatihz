@@ -122,6 +122,8 @@ export type GridFocusBand = 'all' | 0 | 1 | 2 | 3;
 
 export type PlateMedium = 'metal' | 'fluid' | 'water3d';
 
+export type SphereSliceMode = 'off' | 'half' | 'slab';
+
 export type ColorTheme =
   | 'custom'
   | 'cyan'
@@ -168,6 +170,8 @@ export interface CymaticsState {
   particleColor: string;
   colorTheme: ColorTheme;
   plateMedium: PlateMedium;
+  sphereSliceMode: SphereSliceMode;
+  sphereSliceOffset: number;
   activeTool: ToolId;
 }
 
@@ -181,6 +185,9 @@ export interface MusicFeatures {
   overallEnergy: number;
   beatPulse: number;
   spectralCentroidHz: number;
+  highRealHz: number;
+  inputDbfs: number;
+  shortTermLufs: number;
   bandFreqs: [number, number, number, number];
   bandEnergies: [number, number, number, number];
 }
@@ -227,5 +234,7 @@ export const DEFAULT_STATE: CymaticsState = {
   particleColor: '#ffffff',
   colorTheme: 'custom',
   plateMedium: 'metal',
+  sphereSliceMode: 'off',
+  sphereSliceOffset: 0.0,
   activeTool: 'sand_table',
 };

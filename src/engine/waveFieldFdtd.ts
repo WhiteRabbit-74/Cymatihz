@@ -116,9 +116,10 @@ const FDTD_FRAG = /* glsl */ `
     float drive = 0.0;
     float wSum = 0.0001;
     for (int i = 0; i < 4; i++) {
-      float wi = uWeights[i];
-      if (wi > 0.01 && uFreqs[i] > 0.5) {
-        float omega = freqToDriveOmega(uFreqs[i]);
+      float wi = i == 0 ? uWeights.x : (i == 1 ? uWeights.y : (i == 2 ? uWeights.z : uWeights.w));
+      float fi = i == 0 ? uFreqs.x : (i == 1 ? uFreqs.y : (i == 2 ? uFreqs.z : uFreqs.w));
+      if (wi > 0.01 && fi > 0.5) {
+        float omega = freqToDriveOmega(fi);
         drive += wi * sin(uTime * omega * 18.0);
         wSum += wi;
       }
@@ -155,7 +156,9 @@ function sampleMonumentVoxel(
     case 'sphere':
     case 'merkaba': {
       const r = Math.hypot(x, y, z);
-      return { wall: r > 0.99 ? 1 : 0, sponge: 0 };
+      // Soft radial wall past 1.06 keeps 32^3/48^3 FDTD free of voxel stairsteps with smooth boundary damping
+      const rimSponge = r > 0.88 ? Math.min(1, (r - 0.88) / 0.18) : 0;
+      return { wall: r > 1.06 ? 1 : 0, sponge: rimSponge };
     }
     case 'cube': {
       return { wall: Math.max(Math.abs(x), Math.abs(y), Math.abs(z)) > 0.92 ? 1 : 0, sponge: 0 };
@@ -463,6 +466,7 @@ export class WaveFieldFdtd {
   private simMat: THREE.ShaderMaterial;
   private currentShape: ContainerShape = 'sphere';
   private customWalls32: Uint8Array | null = null;
+  private wallMaskCache = new Map<string, Uint8Array>();
 
   constructor(renderer: THREE.WebGLRenderer, initialResolution: FdtdResolution = 32) {
     this.renderer = renderer;
@@ -596,40 +600,54 @@ export class WaveFieldFdtd {
 
     const layout = ATLAS_LAYOUTS[this.resolution];
     const { gridN, tilesX, width, height } = layout;
-    const buf = new Uint8Array(width * height * 4);
-    const walls32 = shape === 'custom_glb' ? this.customWalls32 : null;
+    const cacheKey = shape !== 'custom_glb' ? `${this.resolution}:${shape}` : null;
+    const cached = cacheKey ? this.wallMaskCache.get(cacheKey) : undefined;
+    let buf: Uint8Array;
+    if (cached) {
+      buf = cached;
+    } else {
+      buf = new Uint8Array(width * height * 4);
+      const walls32 = shape === 'custom_glb' ? this.customWalls32 : null;
 
-    for (let iz = 0; iz < gridN; iz++) {
-      const tileX = iz % tilesX;
-      const tileY = Math.floor(iz / tilesX);
-      const wz = (iz / (gridN - 1)) * 2.4 - 1.2;
+      for (let iz = 0; iz < gridN; iz++) {
+        const tileX = iz % tilesX;
+        const tileY = Math.floor(iz / tilesX);
+        const wz = (iz / (gridN - 1)) * 2.4 - 1.2;
 
-      for (let iy = 0; iy < gridN; iy++) {
-        const wy = (iy / (gridN - 1)) * 2.4 - 1.2;
-        const py = tileY * gridN + iy;
+        for (let iy = 0; iy < gridN; iy++) {
+          const wy = (iy / (gridN - 1)) * 2.4 - 1.2;
+          const py = tileY * gridN + iy;
 
-        for (let ix = 0; ix < gridN; ix++) {
-          const wx = (ix / (gridN - 1)) * 2.4 - 1.2;
-          const px = tileX * gridN + ix;
-          const idx = (py * width + px) * 4;
+          for (let ix = 0; ix < gridN; ix++) {
+            const wx = (ix / (gridN - 1)) * 2.4 - 1.2;
+            const px = tileX * gridN + ix;
+            const idx = (py * width + px) * 4;
 
-          let wall = 0;
-          let sponge = 0;
-          if (walls32 && walls32.length === 32 * 32 * 32) {
-            const sx = Math.max(0, Math.min(31, Math.round((ix / (gridN - 1)) * 31)));
-            const sy = Math.max(0, Math.min(31, Math.round((iy / (gridN - 1)) * 31)));
-            const sz = Math.max(0, Math.min(31, Math.round((iz / (gridN - 1)) * 31)));
-            wall = walls32[(sz * 32 + sy) * 32 + sx];
-          } else {
-            const res = sampleMonumentVoxel(shape, wx, wy, wz);
-            wall = res.wall;
-            sponge = res.sponge;
+            let wall = 0;
+            let sponge = 0;
+            if (walls32 && walls32.length === 32 * 32 * 32) {
+              const sx = Math.max(0, Math.min(31, Math.round((ix / (gridN - 1)) * 31)));
+              const sy = Math.max(0, Math.min(31, Math.round((iy / (gridN - 1)) * 31)));
+              const sz = Math.max(0, Math.min(31, Math.round((iz / (gridN - 1)) * 31)));
+              wall = walls32[(sz * 32 + sy) * 32 + sx];
+            } else {
+              const res = sampleMonumentVoxel(shape, wx, wy, wz);
+              wall = res.wall;
+              sponge = res.sponge;
+            }
+            buf[idx] = wall > 0.5 ? 255 : 0;
+            buf[idx + 1] = Math.round(sponge * 255);
+            buf[idx + 2] = 0;
+            buf[idx + 3] = 255;
           }
-          buf[idx] = wall > 0.5 ? 255 : 0;
-          buf[idx + 1] = Math.round(sponge * 255);
-          buf[idx + 2] = 0;
-          buf[idx + 3] = 255;
         }
+      }
+      if (cacheKey) {
+        if (this.wallMaskCache.size >= 10) {
+          const oldest = this.wallMaskCache.keys().next().value;
+          if (oldest) this.wallMaskCache.delete(oldest);
+        }
+        this.wallMaskCache.set(cacheKey, buf);
       }
     }
 

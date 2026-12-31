@@ -1,7 +1,7 @@
-import React from 'react';
-import { FastForward, Pause, Play, RotateCcw, SlidersHorizontal, X } from 'lucide-react';
+import React, { useRef } from 'react';
+import { FastForward, Mic, Music, Pause, Play, RotateCcw, SlidersHorizontal, Upload, Volume2, X } from 'lucide-react';
 import { UI_STRINGS } from '../i18n/translations';
-import { Language } from '../types/cymatics';
+import { Language, MusicFeatures, MusicSourceType } from '../types/cymatics';
 import {
   SAND_COLOR_SWATCHES,
   SAND_RATIO_PRESETS,
@@ -21,6 +21,12 @@ interface SandTableUIProps {
   progressPct: number;
   mobilePanelOpen: boolean;
   setMobilePanelOpen: React.Dispatch<React.SetStateAction<boolean>>;
+  musicFeatures?: MusicFeatures;
+  musicSource?: MusicSourceType;
+  hasActiveMusic?: boolean;
+  onUploadAudio?: (file: File) => void;
+  onToggleDemoTrack?: () => void;
+  onToggleMic?: () => void;
 }
 
 /**
@@ -38,7 +44,14 @@ export const SandTableUI: React.FC<SandTableUIProps> = ({
   progressPct,
   mobilePanelOpen,
   setMobilePanelOpen,
+  musicFeatures,
+  musicSource = 'none',
+  hasActiveMusic,
+  onUploadAudio,
+  onToggleDemoTrack,
+  onToggleMic,
 }) => {
+  const sandAudioInputRef = useRef<HTMLInputElement | null>(null);
   const t = UI_STRINGS[lang];
   const [isNarrow, setIsNarrow] = React.useState(
     () => typeof window !== 'undefined' && window.innerWidth < 980
@@ -63,16 +76,18 @@ export const SandTableUI: React.FC<SandTableUIProps> = ({
         className="glass-panel"
         style={{
           position: 'fixed',
-          bottom: isNarrow ? 68 : 22,
+          bottom: isNarrow ? 54 : 22,
           left: isNarrow ? '50%' : 'calc((100vw - 263px) * 0.5)',
           transform: 'translateX(-50%)',
           zIndex: 31,
-          padding: '7px 10px',
+          padding: isNarrow ? '6px 8px' : '7px 10px',
           display: 'flex',
           alignItems: 'center',
-          gap: 7,
+          justifyContent: 'center',
+          gap: isNarrow ? 5 : 7,
           flexWrap: 'wrap',
-          maxWidth: 'calc(100vw - 32px)',
+          width: isNarrow ? 'calc(100vw - 24px)' : undefined,
+          maxWidth: 'calc(100vw - 24px)',
         }}
       >
         <button
@@ -343,6 +358,81 @@ export const SandTableUI: React.FC<SandTableUIProps> = ({
               style={{ width: '100%', accentColor: '#e2c799' }}
             />
           </label>
+
+          {/* Optional Live Audio Sync */}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+            <button
+              type="button"
+              className={`option-chip ${config.audioSync ? 'active' : ''}`}
+              onClick={() => setConfig((p) => ({ ...p, audioSync: !p.audioSync }))}
+              style={{
+                width: '100%',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                fontSize: 11,
+                padding: '6px 9px',
+              }}
+            >
+              <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                <Volume2 size={12} />
+                <span>{t.sandAudioSyncLabel}</span>
+              </span>
+              <span style={{ opacity: 0.85, fontVariantNumeric: 'tabular-nums' }}>
+                {config.audioSync
+                  ? musicFeatures?.active
+                    ? `${musicFeatures.inputDbfs.toFixed(0)} dBFS`
+                    : t.onLabel
+                  : t.offLabel}
+              </span>
+            </button>
+            {config.audioSync && (
+              <>
+                <input
+                  ref={sandAudioInputRef}
+                  type="file"
+                  accept="audio/*,.mp3,.wav,.ogg,.flac,.m4a"
+                  style={{ display: 'none' }}
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    if (f && onUploadAudio) onUploadAudio(f);
+                    e.target.value = '';
+                  }}
+                />
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 5 }}>
+                  <button
+                    type="button"
+                    className={`option-chip ${musicSource === 'file' ? 'active' : ''}`}
+                    onClick={() => sandAudioInputRef.current?.click()}
+                    style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 4, fontSize: 10, padding: '5px 3px', whiteSpace: 'nowrap' }}
+                  >
+                    <Upload size={11} /> MP3/WAV
+                  </button>
+                  <button
+                    type="button"
+                    className={`option-chip ${musicSource === 'demo' ? 'active' : ''}`}
+                    onClick={() => onToggleDemoTrack?.()}
+                    style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 4, fontSize: 10, padding: '5px 3px' }}
+                  >
+                    <Music size={11} /> {musicSource === 'demo' ? t.pauseBtn : 'Demo'}
+                  </button>
+                  <button
+                    type="button"
+                    className={`option-chip ${musicSource === 'mic' ? 'active' : ''}`}
+                    onClick={() => onToggleMic?.()}
+                    style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 4, fontSize: 10, padding: '5px 3px' }}
+                  >
+                    <Mic size={11} /> {musicSource === 'mic' ? t.offLabel : 'Mic'}
+                  </button>
+                </div>
+                {!hasActiveMusic && (
+                  <div style={{ fontSize: 10, color: 'rgba(255,255,255,0.52)', lineHeight: 1.35 }}>
+                    {t.sandAudioSyncIdle}
+                  </div>
+                )}
+              </>
+            )}
+          </div>
 
           {/* RIM LIGHTING (LED) SECTION */}
           <div

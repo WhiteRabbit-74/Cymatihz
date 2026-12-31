@@ -6,12 +6,14 @@ import {
   SandPoint,
   SandTableConfig,
 } from '../engine/sandTableMath';
+import { MusicFeatures } from '../types/cymatics';
 
 interface SandTableCanvasProps {
   config: SandTableConfig;
   isDrawing: boolean;
   smoothSignal: number;
   finishSignal: number;
+  musicFeatures?: MusicFeatures;
   onProgressChange?: (pct: number) => void;
   canvasRefOut?: React.MutableRefObject<HTMLCanvasElement | null>;
 }
@@ -69,6 +71,7 @@ export const SandTableCanvas: React.FC<SandTableCanvasProps> = ({
   isDrawing,
   smoothSignal,
   finishSignal,
+  musicFeatures,
   onProgressChange,
   canvasRefOut,
 }) => {
@@ -78,6 +81,8 @@ export const SandTableCanvas: React.FC<SandTableCanvasProps> = ({
 
   // Heightfield arrays (normalized 0..1; flat sand = 0.52)
   const heightBufRef = useRef<Float32Array | null>(null);
+  const flatHeightBufRef = useRef<Float32Array | null>(null);
+  const flatImgDataRef = useRef<Uint8ClampedArray | null>(null);
   const baseNoiseRef = useRef<Float32Array | null>(null);
 
   const pathRef = useRef<SandPoint[]>([]);
@@ -85,12 +90,14 @@ export const SandTableCanvas: React.FC<SandTableCanvasProps> = ({
   const drawnIdxRef = useRef<number>(0);
   const isDrawingRef = useRef<boolean>(isDrawing);
   const configRef = useRef<SandTableConfig>(config);
+  const musicFeaturesRef = useRef<MusicFeatures | undefined>(musicFeatures);
   const lastReportedPctRef = useRef<number>(-1);
   const onProgressRef = useRef(onProgressChange);
   onProgressRef.current = onProgressChange;
 
   isDrawingRef.current = isDrawing;
   configRef.current = config;
+  musicFeaturesRef.current = musicFeatures;
 
   const ensureHeightfield = () => {
     const total = TEX_SIZE * TEX_SIZE;
@@ -123,9 +130,34 @@ export const SandTableCanvas: React.FC<SandTableCanvasProps> = ({
     const h = heightBufRef.current;
     const noise = baseNoiseRef.current;
     if (!h || !noise) return;
-    for (let i = 0; i < h.length; i++) {
-      h[i] = 0.52 + noise[i];
+    if (flatHeightBufRef.current) {
+      h.set(flatHeightBufRef.current);
+      return;
     }
+    const flat = new Float32Array(h.length);
+    for (let i = 0; i < h.length; i++) {
+      const v = 0.52 + noise[i];
+      flat[i] = v;
+      h[i] = v;
+    }
+    flatHeightBufRef.current = flat;
+  };
+
+  const restoreFlatSandInstant = () => {
+    ensureHeightfield();
+    resetHeightfield();
+    const img = imgDataRef.current;
+    const litCanvas = litCanvasRef.current;
+    if (!img || !litCanvas) return;
+    const ctx = litCanvas.getContext('2d');
+    if (!ctx) return;
+    if (flatImgDataRef.current) {
+      img.data.set(flatImgDataRef.current);
+      ctx.putImageData(img, 0, 0);
+      return;
+    }
+    shadeRegion(0, 0, TEX_SIZE - 1, TEX_SIZE - 1);
+    flatImgDataRef.current = new Uint8ClampedArray(img.data);
   };
 
   // Shades a rectangular region of the heightfield into imgData & updates litCanvas
@@ -341,9 +373,7 @@ export const SandTableCanvas: React.FC<SandTableCanvasProps> = ({
   // Rebuild path geometry when pattern parameters change
   const patternKey = `${config.patternMode}|${config.ratioId}|${config.turns}|${config.toneHz}|${config.rings}|${config.waveDepth}|${config.petals}|${config.drift}`;
   useEffect(() => {
-    ensureHeightfield();
-    resetHeightfield();
-    shadeRegion(0, 0, TEX_SIZE - 1, TEX_SIZE - 1);
+    restoreFlatSandInstant();
     pathRef.current = generateSandPath(configRef.current);
     cursorFloatRef.current = 0;
     drawnIdxRef.current = 0;
@@ -354,9 +384,7 @@ export const SandTableCanvas: React.FC<SandTableCanvasProps> = ({
   // Smooth sand wipe trigger
   useEffect(() => {
     if (smoothSignal === 0) return;
-    ensureHeightfield();
-    resetHeightfield();
-    shadeRegion(0, 0, TEX_SIZE - 1, TEX_SIZE - 1);
+    restoreFlatSandInstant();
     cursorFloatRef.current = 0;
     drawnIdxRef.current = 0;
     lastReportedPctRef.current = 0;
@@ -379,8 +407,18 @@ export const SandTableCanvas: React.FC<SandTableCanvasProps> = ({
 
   // Render loop
   useEffect(() => {
-    ensureHeightfield();
-    shadeRegion(0, 0, TEX_SIZE - 1, TEX_SIZE - 1);
+    const resizeDirtyRef = { dirty: true };
+    const handleResize = () => {
+      resizeDirtyRef.dirty = true;
+    };
+    let ro: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined' && displayRef.current) {
+      ro = new ResizeObserver(handleResize);
+      ro.observe(displayRef.current);
+    }
+    window.addEventListener('resize', handleResize);
+
+    restoreFlatSandInstant();
     let rafId = 0;
     let lastTime = performance.now();
 
@@ -392,10 +430,15 @@ export const SandTableCanvas: React.FC<SandTableCanvasProps> = ({
 
       const pts = pathRef.current;
       const cfg = configRef.current;
+      const mf = musicFeaturesRef.current;
+      const audioLive = Boolean(cfg.audioSync && mf?.active);
 
       if (isDrawingRef.current && pts.length > 1 && drawnIdxRef.current < pts.length - 1) {
         const speedMult = Math.pow(2, Math.round(cfg.speedExp)); // 0.25x..16x
-        const ptsPerSec = 220 * speedMult;
+        const audioSpeedScale = audioLive
+          ? 0.65 + (mf!.overallEnergy * 1.55) + (mf!.beatPulse * 0.85)
+          : 1.0;
+        const ptsPerSec = 220 * speedMult * audioSpeedScale;
         cursorFloatRef.current = Math.min(
           pts.length - 1,
           cursorFloatRef.current + ptsPerSec * dt
@@ -420,14 +463,13 @@ export const SandTableCanvas: React.FC<SandTableCanvasProps> = ({
         canvasRefOut.current = canvas;
       }
 
-      const vw = window.innerWidth;
-      const vh = window.innerHeight;
+      const vw = canvas.clientWidth || window.innerWidth;
+      const vh = canvas.clientHeight || window.innerHeight;
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      if (canvas.width !== Math.floor(vw * dpr) || canvas.height !== Math.floor(vh * dpr)) {
+      if (resizeDirtyRef.dirty || canvas.width !== Math.floor(vw * dpr) || canvas.height !== Math.floor(vh * dpr)) {
         canvas.width = Math.floor(vw * dpr);
         canvas.height = Math.floor(vh * dpr);
-        canvas.style.width = `${vw}px`;
-        canvas.style.height = `${vh}px`;
+        resizeDirtyRef.dirty = false;
       }
 
       const ctx = canvas.getContext('2d');
@@ -449,7 +491,8 @@ export const SandTableCanvas: React.FC<SandTableCanvasProps> = ({
       const diskVisualR = half * (DISK_TEX_R / TEX_HALF);
       const pathVisualR = half * (PATH_TEX_R / TEX_HALF);
 
-      // Subtle outer glow on pure black
+      // Subtle outer glow on pure black (amplified when Audio Sync reacts to music)
+      const audioGlowBoost = audioLive ? 0.04 + mf!.overallEnergy * 0.10 + mf!.beatPulse * 0.08 : 0.06;
       const outerHalo = ctx.createRadialGradient(
         centerX,
         centerY,
@@ -458,7 +501,7 @@ export const SandTableCanvas: React.FC<SandTableCanvasProps> = ({
         centerY,
         diskVisualR * 1.12
       );
-      outerHalo.addColorStop(0, 'rgba(255,255,255,0.06)');
+      outerHalo.addColorStop(0, `rgba(255,255,255,${audioGlowBoost.toFixed(3)})`);
       outerHalo.addColorStop(1, 'rgba(0,0,0,0)');
       ctx.fillStyle = outerHalo;
       ctx.beginPath();
@@ -476,20 +519,24 @@ export const SandTableCanvas: React.FC<SandTableCanvasProps> = ({
       const ballY = centerY + headPt.y * pathVisualR;
 
       // Seamless LED Rim lighting pass
-      if (cfg.rimMode !== 'plain') {
+      const audioRimFactor = audioLive ? 0.68 + mf!.overallEnergy * 0.80 + mf!.beatPulse * 0.45 : 1.0;
+      if (cfg.rimMode !== 'plain' || audioLive) {
         ctx.save();
         ctx.beginPath();
         ctx.arc(centerX, centerY, diskVisualR, 0, Math.PI * 2);
         ctx.clip();
 
-        const b = cfg.rimBrightness;
+        const b = Math.min(1.45, cfg.rimBrightness * audioRimFactor);
         const emitters = 24;
         ctx.globalCompositeOperation = 'screen';
         for (let s = 0; s < emitters; s++) {
           const ang = (s / emitters) * Math.PI * 2;
           const gx = centerX + Math.cos(ang) * diskVisualR;
           const gy = centerY + Math.sin(ang) * diskVisualR;
-          const css = getRimLedCss(cfg, ang, ballAngle, 0.25 * b);
+          const css =
+            cfg.rimMode === 'plain'
+              ? `rgba(226, 199, 153, ${(0.22 * b).toFixed(3)})`
+              : getRimLedCss(cfg, ang, ballAngle, 0.25 * b);
           const [r, g, bl, a] = parseCssColorToRgb(css);
           const ledGrad = ctx.createRadialGradient(gx, gy, 0, gx, gy, diskVisualR * 0.62);
           ledGrad.addColorStop(0, `rgba(${r},${g},${bl},${a.toFixed(3)})`);
@@ -541,7 +588,11 @@ export const SandTableCanvas: React.FC<SandTableCanvasProps> = ({
     };
 
     rafId = requestAnimationFrame(frame);
-    return () => cancelAnimationFrame(rafId);
+    return () => {
+      cancelAnimationFrame(rafId);
+      ro?.disconnect();
+      window.removeEventListener('resize', handleResize);
+    };
   }, [canvasRefOut]);
 
   return (
@@ -550,6 +601,8 @@ export const SandTableCanvas: React.FC<SandTableCanvasProps> = ({
       style={{
         position: 'fixed',
         inset: 0,
+        width: '100%',
+        height: '100%',
         zIndex: 6,
         display: 'block',
         background: '#000000',
