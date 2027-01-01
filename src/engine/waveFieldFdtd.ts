@@ -39,6 +39,11 @@ const FDTD_FRAG = /* glsl */ `
   uniform float uBeatPulse;
   uniform float uAudioActive;
   uniform vec3 uSourcePos;
+  uniform vec3 uSourceEdge;
+  uniform vec3 uSourceStereo;
+  uniform int uSpeakerMode;
+  uniform float uTorusRingSrc;
+  uniform float uSubstepDampExp; // 0 = center, 1 = edge, 2 = stereo dual driver
 
   varying vec2 vUv;
 
@@ -109,31 +114,41 @@ const FDTD_FRAG = /* glsl */ `
     // Voxel world coordinate in [-1.2, +1.2]^3
     vec3 pos = (vec3(ix, iy, iz) / max(1.0, uGridN - 1.0)) * 2.4 - 1.2;
 
-    // Multi-harmonic acoustic source injection inside the monument/cavity
-    vec3 dSrc = pos - uSourcePos;
-    float srcKernel = exp(-dot(dSrc, dSrc) * 16.0);
+    // Multi-harmonic acoustic transducer injection (Center, Edge, or Twin Stereo Opposed Drivers)
+    float wSum = max(0.0001, uWeights.x + uWeights.y + uWeights.z + uWeights.w);
+    float d0 = uWeights.x > 0.01 && uFreqs.x > 0.5 ? uWeights.x * sin(uTime * freqToDriveOmega(uFreqs.x) * 18.0) : 0.0;
+    float d1 = uWeights.y > 0.01 && uFreqs.y > 0.5 ? uWeights.y * sin(uTime * freqToDriveOmega(uFreqs.y) * 18.0) : 0.0;
+    float d2 = uWeights.z > 0.01 && uFreqs.z > 0.5 ? uWeights.z * sin(uTime * freqToDriveOmega(uFreqs.z) * 18.0) : 0.0;
+    float d3 = uWeights.w > 0.01 && uFreqs.w > 0.5 ? uWeights.w * sin(uTime * freqToDriveOmega(uFreqs.w) * 18.0) : 0.0;
+    float drive = ((d0 + d1 + d2 + d3) / wSum) * (1.0 + min(uBeatPulse, 1.0) * 0.22) * uAudioActive;
 
-    float drive = 0.0;
-    float wSum = 0.0001;
-    for (int i = 0; i < 4; i++) {
-      float wi = i == 0 ? uWeights.x : (i == 1 ? uWeights.y : (i == 2 ? uWeights.z : uWeights.w));
-      float fi = i == 0 ? uFreqs.x : (i == 1 ? uFreqs.y : (i == 2 ? uFreqs.z : uFreqs.w));
-      if (wi > 0.01 && fi > 0.5) {
-        float omega = freqToDriveOmega(fi);
-        drive += wi * sin(uTime * omega * 18.0);
-        wSum += wi;
-      }
+    float srcInject = 0.0;
+    if (uSpeakerMode == 1) {
+      vec3 dEdge = pos - uSourceEdge;
+      srcInject = exp(-dot(dEdge, dEdge) * 16.0) * drive;
+    } else if (uSpeakerMode == 2) {
+      vec3 dL = pos - uSourceEdge;
+      vec3 dR = pos - uSourceStereo;
+      float driveL = uWeights.y + uWeights.z > 0.02 ? (d0 + d2) / max(0.0001, uWeights.x + uWeights.z) * (1.0 + min(uBeatPulse, 1.0) * 0.22) * uAudioActive : drive;
+      float driveR = uWeights.y + uWeights.w > 0.02 ? (d1 + d3) / max(0.0001, uWeights.y + uWeights.w) * (1.0 + min(uBeatPulse, 1.0) * 0.22) * uAudioActive : -drive * 0.85;
+      srcInject = exp(-dot(dL, dL) * 18.0) * driveL * 0.75 + exp(-dot(dR, dR) * 18.0) * driveR * 0.75;
+    } else if (uTorusRingSrc > 0.5) {
+      float dr = length(pos.xz) - 0.66;
+      srcInject = exp(-(dr * dr + pos.y * pos.y) * 28.0) * drive * 0.65;
+    } else {
+      vec3 dSrc = pos - uSourcePos;
+      srcInject = exp(-dot(dSrc, dSrc) * 15.0) * drive;
     }
-    drive = (drive / wSum) * (1.0 + uBeatPulse * 0.75) * uAudioActive;
 
-    // Courant-stable wave step (c^2 = 0.24 <= 1/3) + faster decay when audio source is off
-    float c2 = 0.24;
-    float baseDamp = mix(0.955, 0.991, uAudioActive);
+    // Courant-stable wave step (c^2 = 0.25 <= 1/3) + substep-invariant Q when active, swift decay on audio stop
+    float c2 = 0.25;
+    float baseDamp = pow(mix(0.950, 0.995, clamp(uAudioActive, 0.0, 1.0)), uSubstepDampExp);
     float damping = mix(baseDamp, 0.84, sponge);
-    float pNext = (2.0 * pCurr - pPrev + c2 * lap) * damping + srcKernel * drive * 0.22;
+    float pNext = (2.0 * pCurr - pPrev + c2 * lap) * damping + srcInject * (0.38 * uSubstepDampExp + 0.04);
     pNext = clamp(pNext, -2.5, 2.5);
 
-    float rmsNext = mix(rmsPrev, abs(pNext), 0.045);
+    // Standing pressure RMS envelope (0.0 strictly at nodal planes, peak at antinodes)
+    float rmsNext = mix(rmsPrev, abs(pNext), 0.065);
 
     gl_FragColor = vec4(pNext, pCurr, clamp(rmsNext, 0.0, 2.0), 1.0);
   }
@@ -153,12 +168,25 @@ function sampleMonumentVoxel(
   const sponge = edgeDist > 1.02 ? Math.min(1, (edgeDist - 1.02) / 0.18) : 0;
 
   switch (shape) {
-    case 'sphere':
-    case 'merkaba': {
+    case 'sphere': {
       const r = Math.hypot(x, y, z);
       // Soft radial wall past 1.06 keeps 32^3/48^3 FDTD free of voxel stairsteps with smooth boundary damping
       const rimSponge = r > 0.88 ? Math.min(1, (r - 0.88) / 0.18) : 0;
       return { wall: r > 1.06 ? 1 : 0, sponge: rimSponge };
+    }
+    case 'merkaba': {
+      const hs = 0.88;
+      const inTetA =
+        x + y + z <= hs &&
+        x - y - z <= hs &&
+        -x + y - z <= hs &&
+        -x - y + z <= hs;
+      const inTetB =
+        -x - y - z <= hs &&
+        -x + y + z <= hs &&
+        x - y + z <= hs &&
+        x + y - z <= hs;
+      return { wall: inTetA || inTetB ? 0 : 1, sponge: 0 };
     }
     case 'cube': {
       return { wall: Math.max(Math.abs(x), Math.abs(y), Math.abs(z)) > 0.92 ? 1 : 0, sponge: 0 };
@@ -451,6 +479,38 @@ function getSourceOrigin(shape: ContainerShape): THREE.Vector3 {
   }
 }
 
+function getEdgeSourceOrigin(shape: ContainerShape): THREE.Vector3 {
+  switch (shape) {
+    case 'torus':
+      return new THREE.Vector3(0.84, 0, 0);
+    case 'cheops':
+      return new THREE.Vector3(0.46, -0.38, 0.02);
+    case 'khafre_malanga':
+      return new THREE.Vector3(0.36, -0.14, 0.36);
+    case 'newgrange':
+      return new THREE.Vector3(0.55, -0.34, 0.0);
+    case 'step_pyramid':
+      return new THREE.Vector3(0.52, -0.44, 0.0);
+    case 'gobekli_tepe':
+      return new THREE.Vector3(0.65, -0.22, 0.0);
+    case 'hypogeum':
+      return new THREE.Vector3(0.28, -0.08, 0.0);
+    case 'giza_plateau':
+      return new THREE.Vector3(-0.72, -0.24, -0.62);
+    case 'chavin_huantar':
+      return new THREE.Vector3(0.48, -0.05, 0.0);
+    case 'epidaurus':
+      return new THREE.Vector3(0.42, -0.28, -0.22);
+    case 'hagia_sophia':
+    case 'pisa_baptistery':
+    case 'gol_gumbaz':
+    case 'dome_temple':
+      return new THREE.Vector3(0.58, -0.22, 0.0);
+    default:
+      return new THREE.Vector3(0.62, 0, 0);
+  }
+}
+
 export class WaveFieldFdtd {
   public readonly supported: boolean;
   private renderer: THREE.WebGLRenderer;
@@ -466,7 +526,11 @@ export class WaveFieldFdtd {
   private simMat: THREE.ShaderMaterial;
   private currentShape: ContainerShape = 'sphere';
   private customWalls32: Uint8Array | null = null;
+  private customWalls48: Uint8Array | null = null;
   private wallMaskCache = new Map<string, Uint8Array>();
+  private activeSourceCenter = new THREE.Vector3(0, 0, 0);
+  private activeSourceEdge = new THREE.Vector3(0.62, 0, 0);
+  private activeSourceStereo = new THREE.Vector3(-0.62, 0, 0);
 
   constructor(renderer: THREE.WebGLRenderer, initialResolution: FdtdResolution = 32) {
     this.renderer = renderer;
@@ -521,6 +585,11 @@ export class WaveFieldFdtd {
         uBeatPulse: { value: 0 },
         uAudioActive: { value: 0 },
         uSourcePos: { value: new THREE.Vector3(0, 0, 0) },
+        uSourceEdge: { value: new THREE.Vector3(0.62, 0, 0) },
+        uSourceStereo: { value: new THREE.Vector3(-0.62, 0, 0) },
+        uSpeakerMode: { value: 0 },
+        uTorusRingSrc: { value: 0.0 },
+        uSubstepDampExp: { value: 1.0 },
       },
       vertexShader: FDTD_VERT,
       fragmentShader: FDTD_FRAG,
@@ -577,24 +646,37 @@ export class WaveFieldFdtd {
     this.simMat.uniforms.uTilesX.value = layout.tilesX;
     this.simMat.uniforms.uTilesY.value = layout.tilesY;
 
-    this.rebuildWallMask(this.currentShape, this.customWalls32);
+    this.rebuildWallMask(this.currentShape, this.customWalls32, this.customWalls48);
   }
 
   public getLayout(): AtlasLayout {
     return ATLAS_LAYOUTS[this.resolution];
   }
 
-  public setCustomVoxelMask(walls32: Uint8Array | null): void {
+  public setCustomVoxelMask(walls32: Uint8Array | null, walls48?: Uint8Array | null): void {
     this.customWalls32 = walls32;
+    this.customWalls48 = walls48 ?? null;
     if (this.currentShape === 'custom_glb') {
-      this.rebuildWallMask('custom_glb', walls32);
+      this.rebuildWallMask('custom_glb', walls32, this.customWalls48);
     }
   }
 
-  public rebuildWallMask(shape: ContainerShape, customWallsOverride?: Uint8Array | null): void {
+  public getSpeakerWorldPos(mode: 'center' | 'edge' | 'stereo'): THREE.Vector3 {
+    if (mode === 'edge') return this.activeSourceEdge;
+    return this.activeSourceCenter;
+  }
+
+  public rebuildWallMask(
+    shape: ContainerShape,
+    customWallsOverride?: Uint8Array | null,
+    customWalls48Override?: Uint8Array | null
+  ): void {
     this.currentShape = shape;
     if (customWallsOverride !== undefined) {
       this.customWalls32 = customWallsOverride;
+    }
+    if (customWalls48Override !== undefined) {
+      this.customWalls48 = customWalls48Override;
     }
     if (!this.supported) return;
 
@@ -608,6 +690,7 @@ export class WaveFieldFdtd {
     } else {
       buf = new Uint8Array(width * height * 4);
       const walls32 = shape === 'custom_glb' ? this.customWalls32 : null;
+      const walls48 = shape === 'custom_glb' && gridN === 48 ? this.customWalls48 : null;
 
       for (let iz = 0; iz < gridN; iz++) {
         const tileX = iz % tilesX;
@@ -625,7 +708,9 @@ export class WaveFieldFdtd {
 
             let wall = 0;
             let sponge = 0;
-            if (walls32 && walls32.length === 32 * 32 * 32) {
+            if (walls48 && walls48.length === 48 * 48 * 48) {
+              wall = walls48[(iz * 48 + iy) * 48 + ix];
+            } else if (walls32 && walls32.length === 32 * 32 * 32) {
               const sx = Math.max(0, Math.min(31, Math.round((ix / (gridN - 1)) * 31)));
               const sy = Math.max(0, Math.min(31, Math.round((iy / (gridN - 1)) * 31)));
               const sz = Math.max(0, Math.min(31, Math.round((iz / (gridN - 1)) * 31)));
@@ -653,7 +738,50 @@ export class WaveFieldFdtd {
 
     this.wallTex.image = { data: buf, width, height } as unknown as ImageData;
     this.wallTex.needsUpdate = true;
-    this.simMat.uniforms.uSourcePos.value.copy(getSourceOrigin(shape));
+
+    const cPos = getSourceOrigin(shape).clone();
+    const ePos = getEdgeSourceOrigin(shape).clone();
+    // Mirror speaker pair cleanly around acoustic center (for torus, place stereo pair at opposite ends of ring)
+    const sPos = shape === 'torus' ? new THREE.Vector3(-0.66, 0, 0) : cPos.clone().multiplyScalar(2).sub(ePos);
+
+    if (shape === 'custom_glb') {
+      // Snap each transducer to the nearest interior open-air voxel (wall == 0) so drivers never stall inside walls
+      const snapToAir = (target: THREE.Vector3) => {
+        let bestDist = Infinity;
+        let bestX = target.x, bestY = target.y, bestZ = target.z;
+        for (let iz = 1; iz < gridN - 1; iz++) {
+          const tileX = iz % tilesX;
+          const tileY = Math.floor(iz / tilesX);
+          const wz = (iz / (gridN - 1)) * 2.4 - 1.2;
+          for (let iy = 1; iy < gridN - 1; iy++) {
+            const py = tileY * gridN + iy;
+            const wy = (iy / (gridN - 1)) * 2.4 - 1.2;
+            for (let ix = 1; ix < gridN - 1; ix++) {
+              const px = tileX * gridN + ix;
+              if (buf[(py * width + px) * 4] === 0) {
+                const wx = (ix / (gridN - 1)) * 2.4 - 1.2;
+                const d = (wx - target.x) ** 2 + (wy - target.y) ** 2 + (wz - target.z) ** 2;
+                if (d < bestDist) {
+                  bestDist = d;
+                  bestX = wx; bestY = wy; bestZ = wz;
+                }
+              }
+            }
+          }
+        }
+        target.set(bestX, bestY, bestZ);
+      };
+      snapToAir(cPos);
+      snapToAir(ePos);
+      snapToAir(sPos);
+    }
+
+    this.activeSourceCenter.copy(cPos);
+    this.activeSourceEdge.copy(ePos);
+    this.activeSourceStereo.copy(sPos);
+    this.simMat.uniforms.uSourcePos.value.copy(cPos);
+    this.simMat.uniforms.uSourceEdge.value.copy(ePos);
+    this.simMat.uniforms.uSourceStereo.value.copy(sPos);
 
     // Clear previous standing energy on monument switch so new cavity echoes build cleanly
     const prevTarget = this.renderer.getRenderTarget();
@@ -670,7 +798,8 @@ export class WaveFieldFdtd {
     weights: THREE.Vector4,
     beatPulse: number,
     audioActive: number,
-    substeps = 2
+    substeps = 2,
+    speakerMode: 'center' | 'edge' | 'stereo' = 'center'
   ): THREE.Texture | null {
     if (!this.supported) return null;
 
@@ -682,6 +811,11 @@ export class WaveFieldFdtd {
     this.simMat.uniforms.uWeights.value.copy(weights);
     this.simMat.uniforms.uBeatPulse.value = beatPulse;
     this.simMat.uniforms.uAudioActive.value = audioActive;
+    this.simMat.uniforms.uSpeakerMode.value =
+      speakerMode === 'edge' ? 1 : speakerMode === 'stereo' ? 2 : 0;
+    this.simMat.uniforms.uTorusRingSrc.value =
+      this.currentShape === 'torus' && speakerMode === 'center' ? 1.0 : 0.0;
+    this.simMat.uniforms.uSubstepDampExp.value = 1.0 / Math.max(1, substeps);
 
     for (let s = 0; s < substeps; s++) {
       this.simMat.uniforms.uTime.value = time + s * 0.008;

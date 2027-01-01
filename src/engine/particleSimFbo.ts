@@ -85,12 +85,13 @@ const VEL_FRAG = /* glsl */ `
     float w0 = combinedWave(p);
     vec3 grad = vec3(0.0);
     if (isFlatPlate) {
-      grad.x = (combinedWaveAnalytic(p + vec3(eps, 0.0, 0.0)) - combinedWaveAnalytic(p - vec3(eps, 0.0, 0.0))) / (2.0 * eps);
-      grad.z = (combinedWaveAnalytic(p + vec3(0.0, 0.0, eps)) - combinedWaveAnalytic(p - vec3(0.0, 0.0, eps))) / (2.0 * eps);
+      float wBase = combinedWaveAnalytic(p);
+      grad.x = (combinedWaveAnalytic(p + vec3(eps, 0.0, 0.0)) - wBase) / eps;
+      grad.z = (combinedWaveAnalytic(p + vec3(0.0, 0.0, eps)) - wBase) / eps;
     } else {
-      grad.x = (combinedWave(p + vec3(eps, 0.0, 0.0)) - combinedWave(p - vec3(eps, 0.0, 0.0))) / (2.0 * eps);
-      grad.y = (combinedWave(p + vec3(0.0, eps, 0.0)) - combinedWave(p - vec3(0.0, eps, 0.0))) / (2.0 * eps);
-      grad.z = (combinedWave(p + vec3(0.0, 0.0, eps)) - combinedWave(p - vec3(0.0, 0.0, eps))) / (2.0 * eps);
+      grad.x = (combinedWave(p + vec3(eps, 0.0, 0.0)) - w0) / eps;
+      grad.y = (combinedWave(p + vec3(0.0, eps, 0.0)) - w0) / eps;
+      grad.z = (combinedWave(p + vec3(0.0, 0.0, eps)) - w0) / eps;
     }
 
     if (inNarrowShaft) {
@@ -108,11 +109,12 @@ const VEL_FRAG = /* glsl */ `
     float nodeErr = sign(w0) * max(0.0, absW - deadBand);
     float clampedW = clamp(nodeErr, -1.6, 1.6);
     float energyDrive = clamp(uSubEnergy * 1.4 + uMidEnergy * 1.2 + uBeatPulse * 0.9, 0.0, 2.8);
-    float driveScale = isMetalPlate
-      ? mix(10.5, 9.2 + energyDrive, uAudioActive)
+    float baseDrive = isMetalPlate
+      ? mix(10.8, 9.5 + energyDrive, uAudioActive)
       : isFlatPlate
-      ? mix(2.8, 5.2 + energyDrive, uAudioActive)
+      ? mix(3.4, 5.6 + energyDrive, uAudioActive)
       : mix(5.8, 9.8 + energyDrive, uAudioActive);
+    float driveScale = baseDrive * (1.0 + uSweepRate * 0.55);
     vec3 fNodal = -clampedW * (isFlatPlate ? boundedDir : stepDir) * driveScale;
 
     // GPU spatial density-pressure gradient (-grad rho): wide smooth stencil prevents 64x64 grid ripples & stacking
@@ -188,11 +190,12 @@ const VEL_FRAG = /* glsl */ `
     vec3 rnd = hash33(p * 17.3 + vec3(vUv * 39.1, fract(uTime) * 19.7)) * 2.0 - 1.0;
     if (isFlatPlate) rnd.y = 0.0;
 
-    // Physical Chladni/acoustic radiation jitter strongest on antinodes + sweep agitation, crisp at nodes
-    float baseKin = (isFlatPlate && !isMetalPlate) ? 0.24 : 0.08;
-    float sweepAgitation = uSweepRate * (isMetalPlate ? 1.85 : 0.90);
-    float kineticAmp = uAudioActive * (baseKin + offRes + sweepAgitation + uBeatPulse * 0.68 + uHighEnergy * 0.54 + uMidEnergy * 0.42 + uSubEnergy * 0.50);
-    vec3 fScatter = rnd * kineticAmp * (isFlatPlate ? (isMetalPlate ? (0.032 + antinode * 0.34 + offRes * 0.24 + uSweepRate * 0.22) : (0.07 + antinode * 0.38)) : (0.03 + antinode * 0.25));
+    // Physical Chladni/acoustic radiation jitter strictly on off-node grains + sweep agitation (nodal lines stay calm)
+    float baseKin = (isFlatPlate && !isMetalPlate) ? 0.22 : 0.06;
+    float kineticAmp = uAudioActive * (baseKin + offRes + min(uBeatPulse, 1.0) * 0.24 + uHighEnergy * 0.30 + uMidEnergy * 0.22 + uSubEnergy * 0.18);
+    float sweepAgitation = uSweepRate * (isMetalPlate ? 1.25 : 0.72);
+    float antinodeWeight = pow(antinode, 1.4);
+    vec3 fScatter = rnd * (kineticAmp * (isFlatPlate ? (isMetalPlate ? (antinodeWeight * 0.32 + offRes * 0.22) : (0.04 + antinodeWeight * 0.34)) : (antinodeWeight * 0.24)) + sweepAgitation * (0.14 + antinode * 0.28));
 
     float dtNorm = clamp(uDt * 60.0, 0.25, 2.5);
     float drag = pow(mix(0.76, 0.84, clamp(uAudioActive + uSweepRate, 0.0, 1.0)), dtNorm);
@@ -228,7 +231,7 @@ const POS_FRAG = /* glsl */ `
     float absW = abs(combinedWave(p));
     float sharpK = isFlatPlate
       ? (uPlateMedium > 0.5 ? 4.4 : mix(4.2, 8.6, uChladniResonance))
-      : 4.1;
+      : 2.65;
     float nodalSharpness = exp(-absW * sharpK);
     float speedGlow = clamp(length(velSample.xyz) * 0.24, 0.0, 0.22);
 
@@ -401,6 +404,8 @@ export class ParticleSimFbo {
       uSphereModeB: sharedUniforms.uSphereModeB,
       uSweepRate: sharedUniforms.uSweepRate,
       uGrainCount: sharedUniforms.uGrainCount,
+      uSpeakerMode: sharedUniforms.uSpeakerMode,
+      uSpeakerPos: sharedUniforms.uSpeakerPos,
     });
 
     this.velUniforms = {

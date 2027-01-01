@@ -640,12 +640,22 @@ export function quantizeFreqToScale(
 export function getChordFrequencies(
   baseFreq: number,
   chord: ChordName,
-  _scale?: ScaleName,
-  _tuningHz?: TuningStandard
+  scale?: ScaleName,
+  tuningHz?: TuningStandard
 ): number[] {
   const root = Math.max(0.05, baseFreq);
   const intervals = CHORD_INTERVALS[chord] ?? [0];
-  return intervals.map((semitones) => root * Math.pow(2, semitones / 12));
+  const rawFreqs = intervals.map((semitones) => root * Math.pow(2, semitones / 12));
+  if (!scale || scale === 'Any pitch' || !tuningHz) {
+    return rawFreqs;
+  }
+  const snappedRoot = quantizeFreqToScale(root, scale, tuningHz);
+  return intervals.map((semitones, idx) => {
+    if (idx === 0) return snappedRoot;
+    const rawTone = snappedRoot * Math.pow(2, semitones / 12);
+    if (semitones % 12 === 0) return rawTone;
+    return quantizeFreqToScale(rawTone, scale, tuningHz);
+  });
 }
 
 /**
@@ -707,6 +717,40 @@ export function getInstrumentVisualOvertones(
   }
 }
 
+export interface FreqGridSlot {
+  freqHz: number;
+  kind: 'chord' | 'partial' | 'harmonic';
+  index: number;
+}
+
+export function getFreqGridSlots(
+  baseFreq: number,
+  chord: ChordName,
+  scale: ScaleName,
+  tuningHz: TuningStandard,
+  instrument: InstrumentType,
+  mode: CymaticsState['mode']
+): FreqGridSlot[] {
+  if (mode === 'mysteries' || mode === 'chakras') {
+    return [0, 1, 2, 3].map((i) => ({ freqHz: baseFreq, kind: 'chord', index: i }));
+  }
+  const chordFreqs = getChordFrequencies(baseFreq, chord, scale, tuningHz);
+  if (chordFreqs.length > 1) {
+    return [0, 1, 2, 3].map((i) => ({
+      freqHz: chordFreqs[i % chordFreqs.length],
+      kind: 'chord',
+      index: i,
+    }));
+  }
+  const f0 = chordFreqs[0] ?? baseFreq;
+  const ov = getInstrumentVisualOvertones(f0, instrument);
+  return [0, 1, 2, 3].map((i) => {
+    if (i === 0) return { freqHz: f0, kind: 'partial', index: 0 };
+    if (ov.freqs[i] > 0) return { freqHz: ov.freqs[i], kind: 'partial', index: i };
+    return { freqHz: f0 * (i + 1), kind: 'harmonic', index: i };
+  });
+}
+
 const VALID_SHAPES = new Set([
   'sphere',
   'cube',
@@ -735,6 +779,67 @@ const VALID_SHAPES = new Set([
   'megalith',
   'custom_glb',
 ]);
+
+const VALID_MYSTERY_CATS = new Set(['monuments', 'molecules', 'cosmos', 'brainwaves']);
+const VALID_EVIDENCE = new Set(['measured', 'physics', 'symbolic']);
+
+function encodeCustomMysteryParam(preset: MysteryPreset): string {
+  const payload = {
+    id: preset.id,
+    n: preset.name,
+    s: preset.subtitle,
+    f: preset.freqHz,
+    c: preset.category,
+    e: preset.evidenceType,
+    sh: preset.recommendedShape,
+    d: preset.description,
+  };
+  const bytes = new TextEncoder().encode(JSON.stringify(payload));
+  let bin = '';
+  for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+export function parseCustomMysteryFromHash(rawHash?: string): MysteryPreset | null {
+  const h = rawHash ?? (typeof window !== 'undefined' ? window.location.hash : '');
+  if (!h) return null;
+  try {
+    const raw = h.replace(/^#/, '');
+    const cm = new URLSearchParams(raw).get('cm');
+    if (!cm) return null;
+    const pad = '='.repeat((4 - (cm.length % 4)) % 4);
+    const b64 = (cm + pad).replace(/-/g, '+').replace(/_/g, '/');
+    const bin = atob(b64);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    const data = JSON.parse(new TextDecoder().decode(bytes)) as Record<string, unknown>;
+    const name = typeof data.n === 'string' ? data.n.trim() : '';
+    const freqHz = typeof data.f === 'number' ? data.f : Number(data.f);
+    const shape = typeof data.sh === 'string' && VALID_SHAPES.has(data.sh) ? data.sh : null;
+    if (!name || Number.isNaN(freqHz) || freqHz < 0.05 || freqHz > 20000 || !shape) return null;
+    const cat =
+      typeof data.c === 'string' && VALID_MYSTERY_CATS.has(data.c)
+        ? (data.c as MysteryPreset['category'])
+        : 'monuments';
+    const ev =
+      typeof data.e === 'string' && VALID_EVIDENCE.has(data.e)
+        ? (data.e as MysteryPreset['evidenceType'])
+        : 'symbolic';
+    return {
+      id: typeof data.id === 'string' && data.id ? data.id : `custom-shared-${Math.round(freqHz)}`,
+      name,
+      subtitle: typeof data.s === 'string' && data.s ? data.s : `${freqHz} Hz · Shared`,
+      freqHz,
+      category: cat,
+      evidenceType: ev,
+      recommendedShape: shape as CymaticsState['shape'],
+      description: typeof data.d === 'string' ? data.d : `${name} (${freqHz} Hz)`,
+      isCustom: true,
+    };
+  } catch {
+    return null;
+  }
+}
 
 export function parseHashState(): Partial<CymaticsState> {
   if (typeof window === 'undefined' || !window.location.hash) return {};
@@ -908,6 +1013,33 @@ export function parseHashState(): Partial<CymaticsState> {
   const plate = params.get('plate');
   if (plate === 'metal' || plate === 'fluid' || plate === 'water3d') out.plateMedium = plate;
 
+  const spk = params.get('spk');
+  if (spk === 'center' || spk === 'edge' || spk === 'stereo') out.speakerPosition = spk;
+
+  const slice = params.get('slice');
+  if (slice === 'off' || slice === 'half' || slice === 'slab') out.sphereSliceMode = slice;
+
+  const rawSliceZ = params.get('slice_z');
+  if (rawSliceZ !== null) {
+    const sz = Number(rawSliceZ);
+    if (!Number.isNaN(sz) && sz >= -0.85 && sz <= 0.85) out.sphereSliceOffset = sz;
+  }
+
+  const rawChVol = params.get('ch_vol');
+  if (rawChVol !== null) {
+    const cv = Number(rawChVol);
+    if (!Number.isNaN(cv) && cv >= 0 && cv <= 1) out.chakraVolume = cv;
+  }
+
+  const rawVol = params.get('vol');
+  if (rawVol !== null) {
+    const mv = Number(rawVol);
+    if (!Number.isNaN(mv) && mv >= 0.05 && mv <= 1) out.masterVolume = mv;
+  }
+
+  const wire = params.get('wire');
+  if (wire === '0' || wire === '1') out.showWireframe = wire === '1';
+
   if ((out.shape === 'chladni_circle' || out.shape === 'chladni_square') && !params.get('angle')) {
     out.angle = out.plateMedium === 'water3d' ? 'high' : 'above';
     if (!params.get('orbit')) out.orbit = 'still';
@@ -916,7 +1048,10 @@ export function parseHashState(): Partial<CymaticsState> {
   return out;
 }
 
-export function serializeStateToHash(state: CymaticsState): string {
+export function serializeStateToHash(
+  state: CymaticsState,
+  activeCustomMystery?: MysteryPreset | null
+): string {
   const params = new URLSearchParams();
   if (state.mode !== DEFAULT_STATE.mode) params.set('mode', state.mode);
   if (state.language !== DEFAULT_STATE.language) params.set('lang', state.language);
@@ -927,16 +1062,25 @@ export function serializeStateToHash(state: CymaticsState): string {
   if (state.instrument !== DEFAULT_STATE.instrument) params.set('inst', state.instrument);
   if (state.chord !== DEFAULT_STATE.chord) params.set('chord', state.chord);
   if (state.scale !== DEFAULT_STATE.scale) params.set('scale', state.scale);
-  if (state.mode === 'mysteries') params.set('mystery', state.mysteryId);
+  if (state.mode === 'mysteries') {
+    params.set('mystery', state.mysteryId);
+    if (activeCustomMystery?.isCustom && activeCustomMystery.id === state.mysteryId) {
+      params.set('cm', encodeCustomMysteryParam(activeCustomMystery));
+    }
+  }
   if (state.mode === 'chakras') {
     params.set('chakra', state.chakraId);
     if (!state.chakraOm) params.set('ch_om', '0');
     if (!state.chakraBreathGuide) params.set('ch_br', '0');
     if (!state.chakraLotusBg) params.set('ch_bg', '0');
     if (state.chakraAmbience !== 'auto') params.set('ch_amb', state.chakraAmbience);
+    if (Math.abs(state.chakraVolume - DEFAULT_STATE.chakraVolume) > 0.01) {
+      params.set('ch_vol', state.chakraVolume.toFixed(2));
+    }
   }
   if (state.colorTheme !== DEFAULT_STATE.colorTheme) params.set('theme', state.colorTheme);
   if (!state.innerOrbInsideShapes) params.set('inner', '0');
+  if (state.showWireframe) params.set('wire', '1');
   if (state.quality !== DEFAULT_STATE.quality) params.set('q', state.quality);
   params.set('mirror', state.mirror);
   params.set('orbit', state.orbit);
@@ -958,8 +1102,18 @@ export function serializeStateToHash(state: CymaticsState): string {
   if (state.plateMedium !== DEFAULT_STATE.plateMedium) {
     params.set('plate', state.plateMedium);
   }
+  if (state.speakerPosition !== DEFAULT_STATE.speakerPosition) {
+    params.set('spk', state.speakerPosition);
+  }
+  if (state.sphereSliceMode !== DEFAULT_STATE.sphereSliceMode) {
+    params.set('slice', state.sphereSliceMode);
+    params.set('slice_z', state.sphereSliceOffset.toFixed(2));
+  }
   if (state.mode === 'tools') {
     params.set('tool', state.activeTool);
+  }
+  if (Math.abs(state.masterVolume - DEFAULT_STATE.masterVolume) > 0.01) {
+    params.set('vol', state.masterVolume.toFixed(2));
   }
   return `#${params.toString()}`;
 }

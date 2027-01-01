@@ -155,3 +155,58 @@ textarea {
   border-color: #ffffff;
   font-weight: 500;
 }
+
+.chakra-cards-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.mystery-cats-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.admin-quality-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+
+@media (max-width: 720px) {
+  .chakra-floating-bar {
+    bottom: 100px !important;
+    width: calc(100vw - 24px) !important;
+    padding: 8px 10px !important;
+  }
+  .chakra-cards-grid {
+    display: flex;
+    overflow-x: auto;
+    gap: 6px;
+    padding-bottom: 4px;
+    scroll-snap-type: x proximity;
+    -webkit-overflow-scrolling: touch;
+  }
+  .chakra-cards-grid > button {
+    flex: 0 0 88px;
+    scroll-snap-align: start;
+  }
+  .mystery-cats-grid {
+    display: flex;
+    overflow-x: auto;
+    gap: 6px;
+    padding-bottom: 2px;
+    -webkit-overflow-scrolling: touch;
+  }
+  .mystery-cats-grid > button {
+    flex: 0 0 auto;
+    white-space: nowrap;
+  }
+}
+
+@media (max-width: 480px) {
+  .admin-quality-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

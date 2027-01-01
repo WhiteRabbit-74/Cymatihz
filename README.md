@@ -28,14 +28,14 @@
 **Cymatihz Orbs** is a browser-based 3D & 2D cymatics playground built with **React**, **TypeScript**, **Three.js (custom GLSL shaders + WebGL2 FDTD / FBO compute)**, and the **Web Audio API**.
 
 - **Magnetic Particle Intro & Zero-Lag Startup (`IntroParticles.tsx`)**: Launches instantly at 60 FPS with a borderless particle wordmark floating over deep space dust; moving the pointer scatters letters radially with curl interference and lets them snap magnetically back into shape before entering the 3D GPU simulator.
-- **Physical Standing Waves, Spherical Harmonics, FDTD & Safe GPU Tiering (`fboGuard.ts`)**: When silent, particles rest on exact standing-wave nodal surfaces ($W(p) \approx 0$). **`Sphere (Orb)`** solves rigid-cavity spherical Neumann eigenfunctions $j_\ell(x_{n\ell} r) Y_{\ell m}(\theta, \varphi)$ ($j_\ell'(x)=0$, $a=0.7785\text{ m}$). **`Low`** runs a zero-loop analytic Newton solver (`USE_SIM_FBO = 0`), while **`Medium 32³`** and **`High 48³`** couple the **WebGL2 Ping-Pong Particle Simulator (`ParticleSimFbo`, 2–3 substeps)** with the **3D Wave Equation FDTD solver (`32³` / `48³` voxel atlas)** and **3D Signed Distance Field (`.glb` SDF)** containment inside chambers, shafts, and pyramids. Per-shape `ShaderMaterial` caching, `HalfFloat` `LinearFilter` LUTs, and background `renderer.compileAsync` pre-warming keep DX11 shape switches stutter-free, and every FBO stage is verified via `FRAMEBUFFER_COMPLETE` (`fboGuard.ts`) with a WebGL recovery banner.
+- **Physical Standing Waves, Spherical Harmonics, FDTD & Safe GPU Tiering (`fboGuard.ts`)**: When silent, particles rest on exact standing-wave nodal surfaces ($W(p) \approx 0$). **`Sphere (Orb)`** solves rigid-cavity spherical Neumann eigenfunctions $j_\ell(x_{n\ell} r) Y_{\ell m}(\theta, \varphi)$ ($j_\ell'(x)=0$, $a=0.7785\text{ m}$), with **`3D Sphere Section`** (`Whole / Half / 2D Slice` + `Z` offset). **`Low`** launches fast with a zero-loop analytic Newton solver (`USE_SIM_FBO = 0`), while **`Medium 32³`** and **`High 48³`** couple the **WebGL2 Ping-Pong Particle Simulator (`ParticleSimFbo`, 2–3 substeps)** with the **3D Wave Equation FDTD solver (`78%` dominant in solid/monument cavities, driven by real `Speaker Pos`: `Center / Edge / Stereo`)** and **3D Signed Distance Field (`48³` voxel / `.glb` SDF with Draco detection)** containment inside chambers, shafts, and pyramids. Per-shape `ShaderMaterial` caching and streamlined single-primary spherical harmonic passes eliminate DX11 cold-boot stalls, and every FBO stage is verified via `FRAMEBUFFER_COMPLETE` (`fboGuard.ts`).
 - **Tri-Medium Chladni Plates (`chladniPhysics.ts` + `plateWave2d.ts` + `water3d`)**: Switchable inside the bottom-right **`Shapes`** drawer:
-  - **Aluminum (Kirchhoff)**: Centered free-edge Kirchhoff-Love circular eigenmodes $R_{mn}(r)\cos(m\theta)$ (`Q = 20`, suppressing off-center $m=1$ dipole bleed and mismatched angular mixing for centered concentric rings & radial stars with uniform $\sqrt{r}$ grain seeding) plus D4 center-clamped square Chladni figures ($\cos(n\pi x)\cos(m\pi y) \pm \cos(m\pi x)\cos(n\pi y)$), coupled in Music mode with smoothed pitch lock or Fluid waves.
-  - **Fluid (CymaScope)**: Subharmonic Faraday capillary-gravity dispersion waves solving $(gk + \frac{\sigma}{\rho}k^3)\tanh(kh) = (\pi f)^2$ via Bessel $J_0 / J_m(kr)\cos(m\theta)$ (extended above `x=30` via Hankel asymptotics) coupled in Music/Chakras with a **256×256 2D radial Wave PDE ripple solver**.
-  - **3D Water (Faraday)**: Dark Snell-refractive specular liquid dish enclosed by a metallic bezel, deforming via per-pixel C2 Catmull-Rom Bessel normals, continuous caustics, and studio ring reflections.
-- **7 Chakras Mode (`chakras.ts` + `ChakraOverlay.tsx`)**: Dedicated 4th bottom-left tab featuring traditional `396–963 Hz` Solfeggio cards (click to play, re-click active card to mute), optional `Om 136 Hz`, camera-aligned centered lotus yantra & radial glow across all 3D shapes (including Sphere, Square & Pyramid), `0.1 Hz (4s / 6s)` breathing guide ring, `3m / 5m / 10m` session timer, and 7 procedural Web Audio ambient textures (`Ocean`, `Brook`, `Campfire`, `Meadow`, `Singing Bowl`, `Space`, `Tambura`).
-- **Kinetic Sand Table (`Tools Studio` · `SandTableCanvas.tsx`)**: Continuous `960×960` `Float32Array` heightfield with directional ridge/groove slope shading (zero stroke-chunk artifacts), `Two-tone curve` (8 harmonic & irrational ratios `π`, `φ`, `e`, `√2`, `3:2`, `5:4`, `22:7`, `355:113`), `Sound ripple` (`20–880 Hz`), `Rose`, and 24 perimeter LEDs across 12 `Rim lighting` themes, custom hex color swatches, playback speed (`0.25×`–`16×`), `Smooth sand`, `Finish now`, and PNG export.
-- **Monument Room Acoustics (`ConvolverNode`) & Persistent Mini-Player**: Switching structures loads a procedural Impulse Response (`Cheops`, `Pantheon`, `Red Pyramid`, `Kukulcán` Bragg chirp, `Hagia Sophia`, `Pisa Baptistery`, `Gol Gumbaz`, `Chavín`, `Epidaurus`), while loading **MP3 / WAV / OGG / FLAC**, Demo, or Microphone keeps playing across `Mysteries` via the compact bottom Mini-Player.
+  - **Aluminum (Kirchhoff)**: Centered free-edge Kirchhoff-Love circular eigenmodes $R_{mn}(r)\cos(m\theta)$ (`Q = 20`) plus direct **`(m, n)` Eigenmode Pad & `Snap to Resonance`** (`m=1` dipole modes dynamically active on `Edge / Stereo`, suppressed at `Center`) and D4 center-clamped square Chladni figures ($\cos(n\pi x)\cos(m\pi y) \pm \cos(m\pi x)\cos(n\pi y)$).
+  - **Fluid (CymaScope)**: Subharmonic Faraday capillary-gravity dispersion waves solving $(gk + \frac{\sigma}{\rho}k^3)\tanh(kh) = (\pi f)^2$ via Bessel $J_0 / J_m(kr)\cos(m\theta)$ (extended above `x=30` via Hankel asymptotics, with zero hardcoded petal lock) coupled in `Freqs`, `Chakras`, and `Music` (`Med/High`) with a **`256×256` 2D Wave PDE solver** driven by `Speaker Pos`.
+  - **3D Water (Faraday)**: Dark Snell-refractive specular liquid dish enclosed by a metallic bezel, deforming via synchronized vertex/fragment C2 Catmull-Rom Bessel normals, Tokuyoshi–Kaplanyan specular NDF anti-aliasing, continuous caustics, and `256×256` 2D wave ripples.
+- **7 Chakras Mode (`chakras.ts` + `ChakraOverlay.tsx`)**: Dedicated 4th bottom-left tab featuring traditional `396–963 Hz` Solfeggio cards (click to play, re-click active card to mute), optional `Om 136 Hz`, camera-aligned centered lotus yantra & radial glow across all shapes, deterministic **`0.1 Hz (4s / 6s)`** synced breath guide ring↔Orb, inline **`Reverb`** & **`Volume`** controls, `3m / 5m / 10m` session timer, and 7 procedural Web Audio ambient textures (`Ocean`, `Brook`, `Campfire`, `Meadow`, `Singing Bowl`, `Space`, `Tambura`).
+- **Kinetic Sand Table (`Tools Studio` · `SandTableCanvas.tsx`)**: Continuous `960×960` `Float32Array` heightfield using swept segment-capsule carving (crisp woven overlapping ribbons even at `120` turns with organic silica micro-grain), `Two-tone curve` (`8` ratios `π`, `φ`, `e`, `√2`, `3:2`, `5:4`, `22:7`, `355:113`), `Sound ripple` (`110–1760 Hz`), `Rose`, `24` perimeter LEDs across `12` themes, **`Your two colors` with dual independent color pickers**, **`Sync Audio Live`** (with inline MP3 `Play/Pause` + `Seek` bar), playback speed (`0.25×`–`16×`), `Smooth sand` (stays paused), `Finish now`, top-right **`Record`** & **`PNG`** export.
+- **Monument Room Acoustics (`ConvolverNode`) & Persistent Mini-Player**: Switching structures loads a procedural Impulse Response (`Cheops`, `Pantheon`, `Red Pyramid`, `Kukulcán` Bragg chirp, `Hagia Sophia`, `Pisa Baptistery`, `Gol Gumbaz`, `Chavín`, `Epidaurus`), while loading **MP3 / WAV / OGG / FLAC**, Demo, or Microphone keeps playing across `Mysteries` via the compact bottom Mini-Player (preserving pure audio without stopping music when browsing monuments).
 
 <p align="center"><img src="docs/images/divider-wave.png" width="100%" alt="" /></p>
 
@@ -75,7 +75,7 @@
   <tr>
     <td width="50%" align="center">
       <img src="docs/images/cheops-117hz.png" alt="Great Pyramid of Cheops" />
-      <br /><sub><b>Cheops (117 Hz)</b> · King's Chamber Inner Orb + lower shaft waves</sub>
+      <br /><sub><b>Great Pyramid of Cheops</b> · 3D FDTD chamber waves &amp; Inner Orb</sub>
     </td>
     <td width="50%" align="center">
       <img src="docs/images/giza-plateau.png" alt="Giza Plateau" />
@@ -85,17 +85,17 @@
   <tr>
     <td width="50%" align="center">
       <img src="docs/images/gobekli-tepe.png" alt="Gobekli Tepe Enclosure D" />
-      <br /><sub><b>Göbekli Tepe (Enclosure D · 69 Hz)</b> · 12 T-Pillars + Twin Monoliths</sub>
+      <br /><sub><b>Göbekli Tepe (Enclosure D)</b> · 12 T-Pillars + FDTD cavity excitation</sub>
     </td>
     <td width="50%" align="center">
       <img src="docs/images/tasti-morph.png" alt="Keys & Morph Dock" />
-      <br /><sub><b>Keys & Morph</b> · Playable scale keys + Auto-Sweep</sub>
+      <br /><sub><b>Keys &amp; Morph</b> · Scale keys, (m, n) Mode Pad &amp; Auto-Sweep</sub>
     </td>
   </tr>
   <tr>
     <td width="50%" align="center">
       <img src="docs/images/music-grid.png" alt="4-Orb Music Grid" />
-      <br /><sub><b>2×2 Music Grid (4 Orbs)</b> · Sub/Kick · Melody · Harmony · Highs</sub>
+      <br /><sub><b>2×2 Orbs Grid (Music &amp; Freqs)</b> · Sub/Fund · Melody/Partial 2 · Harmony · Highs</sub>
     </td>
     <td width="50%" align="center">
       <img src="docs/images/fonti-sources.png" alt="Multi-Source Citations Modal" />
@@ -105,11 +105,11 @@
   <tr>
     <td width="50%" align="center">
       <img src="docs/images/sand-table.png" alt="Kinetic Sand Table Heightfield" />
-      <br /><sub><b>Kinetic Sand Table</b> · Seamless <code>960×960</code> heightfield + ridge lighting</sub>
+      <br /><sub><b>Kinetic Sand Table</b> · Swept segment capsule `960×960` heightfield</sub>
     </td>
     <td width="50%" align="center">
       <img src="docs/images/sand-table-led.png" alt="Sand Table Sound Ripple and Rim LED" />
-      <br /><sub><b>Sand Table Rim LEDs</b> · Sound Ripple waves &amp; 12 Rainbow/Theme rim modes</sub>
+      <br /><sub><b>Sand Table Rim LEDs</b> · Sound Ripple, dual-color picker, MP3 Seek &amp; 12 LED themes</sub>
     </td>
   </tr>
 </table>
@@ -121,24 +121,24 @@
 ## Core Architecture
 
 ### 1. Adaptive Music -> Orbs & Chladni Plates (`audioEngine.ts`)
-`src/audio/audioEngine.ts` combines **time-domain YIN fundamental pitch tracking (`50–950 Hz`)**, **Spectral Flux onset detection**, and **per-band rolling AGC peak normalization** (`Sub`, `Melody`, `Low-Mid`, `High-Mid`, `High`) so both soft ambient/classical tracks and heavy trap mixes drive full `[0..1]` visual amplitude linearly with `Sensitivity`:
+`src/audio/audioEngine.ts` combines **Float32 K-weighted FFT (`8192/16384`)**, **time-domain YIN fundamental pitch tracking (`50–950 Hz`)**, **Spectral Flux onset detection (up to `9.5 kHz`)**, and **per-band rolling AGC peak normalization** (`Sub`, `Melody`, `Low-Mid`, `High-Mid`, `High` + real `dBFS / LUFS` meter) so both soft `-35 LUFS` classical tracks and `-6 LUFS` mixes drive smooth zero-jitter visual response without bass earthquakes:
 - **Dominant Melody Pitch** (YIN pitch lock + parabolic FFT peak refinement)
 - **Secondary Harmonic Peak** (harmony / chords)
 - **Sub-Bass & Kick Onset Detector** (`28–125 Hz`)
 - **High-Frequency Energy** (`1.8–9.5 kHz`)
 
-Switch between **1 Unified Orb**, **4 Split Orbs** (`2x2 Grid` with top-right per-band isolation: `All (4)`, `Sub Only`, `Melody`, `Harmony`, `Highs`), **Circular / Square Chladni Plates** (`Aluminum`, `Fluid`, or `3D Water`), style particles via **9 Color Themes + custom hex Picker**, capture instant **`PNG`** snapshots, record HD **16 Mbps VP9 WebM** clips with synced audio (`Record`), or jump directly into **Mysteries** while your song stays active in the floating **Mini-Player** (with live **A4 = 432 Hz** pitch shift).
+Switch between **1 Unified Orb**, **4 Split Orbs** (`2x2 Grid` with top-right per-band isolation: `All (4)`, `Sub Only`, `Melody`, `Harmony`, `Highs`), **Circular / Square Chladni Plates** (`Aluminum`, `Fluid`, or `3D Water`), style particles via **9 Color Themes + custom hex Picker**, capture instant **`PNG`** snapshots, record HD **16 Mbps VP9 WebM** clips with synced audio (`Record`, including isolated Microphone and `Sand Table`), or jump into **Mysteries** while your song keeps playing cleanly at native `1.0×` speed/pitch in the floating **Mini-Player** (without distracting `▶ Hz` preset play buttons when music is active).
 
 ### 2. Acoustic Instruments, Scales, Keys & Chakras (`musicTheory.ts` + `chakras.ts`)
-- **9 Synthesized Instruments** (`pure` sine by default, `bowl`, `tanpura`, `handpan`, `bansuri`, `piano`, `koto`, `synth`, `pluck`): changing timbre alters both audio partials and the 3D harmonic field.
-- **7 Chakra Presets (`chakras.ts`)**: `396–963 Hz` Solfeggio cards with click-to-play / re-click-to-mute toggle, optional `Om 136 Hz`, `0.1 Hz (4s/6s)` breathing cue, centered lotus overlay, timer (`3m / 5m / 10m`), and 7 ambient generators.
-- **IT / EN Switch**, **A4 = 440 Hz / 432 Hz**, 10 scales (`Hirajoshi`, `Raga Bhairav`, `Raga Yaman`, `Pentatonic`, `Solfeggio`, etc.), continuous `20–1200 Hz` slider, `Auto Sweep` (starting cleanly from `20 Hz`), and playable keyboard keys (`A`–`K`).
+- **9 Synthesized Instruments** (`pure` sine by default, `bowl`, `tanpura`, `handpan`, `bansuri`, `piano`, `koto`, `synth`, `pluck`) with click-free `10–18 ms` voice/convolver transitions and real oscillator shutdown timers; changing timbre drives real instrument partials into both the Top-Left HUD and **4 Orbs Grid** in `Freqs`.
+- **7 Chakra Presets (`chakras.ts`)**: `396–963 Hz` Solfeggio cards with click-to-play / re-click-to-mute toggle, optional `Om 136 Hz`, deterministic `0.1 Hz (4s/6s)` breath ring↔Orb sync, centered lotus overlay, `Reverb` toggle, `Volume` slider, timer (`3m / 5m / 10m`), and 7 ambient generators.
+- **IT / EN Switch**, **A4 = 440 Hz / 432 Hz** (applied to `Freqs`/Synth while MP3s keep native pitch/speed), 10 quantized **`Scales`** (`Hirajoshi`, `Raga Bhairav`, `Raga Yaman`, `Pentatonic`, `Solfeggio`, etc.), continuous `20–2000 Hz` slider, `Auto Sweep` (`20–2000 Hz`, zero hysteresis), global `Volume` slider, and playable keyboard keys (`A`–`K`).
 
 ### 3. Unified Visuals, Shapes, Tools Studio, Learn & Mysteries (`45 Presets`)
-- **Dedicated `Visuals & 3D Physics` Panel (`bottom-right`)**: Unified across all 4 Orbs modes (`Freqs`, `Mysteries`, `Music`, `Chakras`) for adjusting **Grains** (`18k / 48k / 76k / 110k`), **3D Physics Quality** (`Auto / Low / Med 32³ / High 48³`), **Mirror**, **Orbit**, **Inner Orb**, and **Wireframe**.
-- **Bottom-Right `Shapes` & `Tools Studio`**: Base 3D/2D containers (`Sphere`, `Cube`, `Cylinder`, `Pyramid`, `Torus`, `Merkaba`, `Circular / Square Chladni Plate` with **Aluminum / Fluid / 3D Water**), **custom `.glb / .gltf` 3D upload** with automatic SDF/voxelization, plus the dedicated **`Tools Studio →`** catalog housing standalone workspaces (`Kinetic Sand Table`).
-- **`Mysteries` (45 Presets)**: Ancient archaeoacoustic structures (`Cheops`, `Khafre · Malanga SAR`, `Giza Plateau`, `Bent & Red Pyramids`, `Djoser`, `Göbekli Tepe`, `Newgrange`, `Ħal Saflieni Hypogeum`, `Chavín de Huántar`, `Epidaurus`, `Hagia Sophia`, `Pisa Baptistery`, `Gol Gumbaz`, `Kukulcán`, `Pantheon`, `Stonehenge`), **12 Molecules octave-folded from measured IR/Raman spectra ($\text{cm}^{-1}$)**, Earth/Physics references, and Brainwaves.
-- **Context-Aware `Sources` / `Info`, `Learn` & Update Shield**: **`Sources`** (`Fonti` in IT) displays only inside `Mysteries` and `Chakras` with labeled multi-study citations; inside `Tools Studio` it turns into **`Info`** explaining the tool's math and parameters. **`Learn`** (`Impara`) includes 6 bilingual guides (`learnGuides.ts`), and an amber **Shield** alerts users when a newer GitHub release is available.
+- **Dedicated `Visuals & 3D Physics` Panel (`bottom-right`)**: Unified across all 4 Orbs modes (`Freqs`, `Mysteries`, `Music`, `Chakras`) for adjusting **Grains** (`18k / 48k / 76k / 110k`), **3D Physics Quality** (`Auto / Low / Med 32³ / High 48³`), **Speaker Pos** (`Center / Edge / Stereo` where physically active), **3D Sphere Section** (`Whole / Half / 2D Slice` + `Z`), **Mirror**, **Orbit** (auto-locked to `Still` on 2D plates), **Inner Orb**, and **Wireframe**.
+- **Bottom-Right `Shapes`, `1/4 Orbs` & `Tools Studio`**: Base 3D/2D containers (`Sphere`, `Cube`, `Cylinder`, `Pyramid`, `Torus`, `Merkaba`, `Circular / Square Chladni Plate` with **Aluminum / Fluid / 3D Water**), **custom `.glb / .gltf` 3D upload** (`48³` voxelization & Draco compression toast), plus the dedicated **`Tools Studio →`** catalog housing isolated standalone workspaces (`Kinetic Sand Table`).
+- **`Mysteries` (45 Presets)**: Ancient archaeoacoustic structures (`Cheops`, `Khafre · Malanga SAR`, `Giza Plateau`, `Bent & Red Pyramids`, `Djoser`, `Göbekli Tepe`, `Newgrange`, `Ħal Saflieni Hypogeum`, `Chavín de Huántar`, `Epidaurus`, `Hagia Sophia`, `Pisa Baptistery`, `Gol Gumbaz`, `Kukulcán`, `Pantheon`, `Stonehenge`), **12 Molecules octave-folded from measured IR/Raman spectra ($\text{cm}^{-1}$)**, Earth/Physics references, and Brainwaves — plus full portable **`Admin` preset sharing via URL `#hash` (`cm=`)**.
+- **Context-Aware `Sources` / `Info`, `Learn` & Update Shield**: **`Sources`** (`Fonti` in IT) displays only inside `Mysteries` and `Chakras` with labeled multi-study citations; inside `Tools Studio` it turns into **`Info`**. **`Learn`** (`Impara`) includes 6 bilingual guides (`learnGuides.ts`), and an amber **Shield** alerts users when a newer GitHub release is available.
 
 <p align="center"><img src="docs/images/divider-wave.png" width="100%" alt="" /></p>
 

@@ -669,9 +669,9 @@ export const MYSTERY_SOURCES: Record<string, MysterySourceEntry> = {
     findingEn:
       'In 1884 Verdi advocated 432 Hz in Italy primarily to lower vocal strain compared to rising 445+ Hz orchestra pitches; ISO 16 later standardized 440 Hz.',
     appNoteIt:
-      'Puoi confrontare dal vivo tutta l’app a 440 Hz vs 432 Hz dal pulsante in alto a destra.',
+      'Puoi confrontare dal vivo sintetizzatore, scale ed etichette note a 440 Hz vs 432 Hz dal pulsante in alto a destra (i file MP3 restano a intonazione nativa).',
     appNoteEn:
-      'Compare the entire synth & scale tuning live at 440 Hz vs 432 Hz from the top bar.',
+      'Compare the synth, keyboard scales, and note readouts live at 440 Hz vs 432 Hz from the top bar (uploaded MP3s keep native pitch).',
   },
   'mains-hum': {
     citation: 'EN 50160 / Standard Rete Elettrica Europea 50 Hz',

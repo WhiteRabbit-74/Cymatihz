@@ -24,9 +24,14 @@ interface SandTableUIProps {
   musicFeatures?: MusicFeatures;
   musicSource?: MusicSourceType;
   hasActiveMusic?: boolean;
+  isTrackPlaying?: boolean;
+  trackProgress?: number;
+  loadedTrackName?: string;
   onUploadAudio?: (file: File) => void;
   onToggleDemoTrack?: () => void;
   onToggleMic?: () => void;
+  onTogglePlayPauseTrack?: () => void;
+  onSeekTrack?: (fraction: number) => void;
 }
 
 /**
@@ -47,9 +52,14 @@ export const SandTableUI: React.FC<SandTableUIProps> = ({
   musicFeatures,
   musicSource = 'none',
   hasActiveMusic,
+  isTrackPlaying,
+  trackProgress = 0,
+  loadedTrackName,
   onUploadAudio,
   onToggleDemoTrack,
   onToggleMic,
+  onTogglePlayPauseTrack,
+  onSeekTrack,
 }) => {
   const sandAudioInputRef = useRef<HTMLInputElement | null>(null);
   const t = UI_STRINGS[lang];
@@ -425,6 +435,55 @@ export const SandTableUI: React.FC<SandTableUIProps> = ({
                     <Mic size={11} /> {musicSource === 'mic' ? t.offLabel : 'Mic'}
                   </button>
                 </div>
+                {musicSource === 'file' && (
+                  <div
+                    style={{
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: 6,
+                      padding: '6px 8px',
+                      borderRadius: 7,
+                      background: 'rgba(255,255,255,0.04)',
+                      border: '1px solid rgba(255,255,255,0.09)',
+                    }}
+                  >
+                    {loadedTrackName && (
+                      <div
+                        style={{
+                          fontSize: 10.5,
+                          color: 'rgba(255,255,255,0.78)',
+                          whiteSpace: 'nowrap',
+                          overflow: 'hidden',
+                          textOverflow: 'ellipsis',
+                        }}
+                        title={loadedTrackName}
+                      >
+                        {loadedTrackName}
+                      </div>
+                    )}
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
+                      <button
+                        type="button"
+                        className={`option-chip ${isTrackPlaying ? 'active' : ''}`}
+                        onClick={() => onTogglePlayPauseTrack?.()}
+                        style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 10.5, padding: '4px 8px', flexShrink: 0 }}
+                      >
+                        {isTrackPlaying ? <Pause size={11} /> : <Play size={11} />}
+                        <span>{isTrackPlaying ? t.pauseBtn : t.playBtn}</span>
+                      </button>
+                      <input
+                        type="range"
+                        min={0}
+                        max={1}
+                        step={0.002}
+                        value={trackProgress}
+                        onChange={(e) => onSeekTrack?.(Number(e.target.value))}
+                        aria-label="Audio Seek"
+                        style={{ flex: 1, accentColor: '#e2c799', cursor: 'pointer' }}
+                      />
+                    </div>
+                  </div>
+                )}
                 {!hasActiveMusic && (
                   <div style={{ fontSize: 10, color: 'rgba(255,255,255,0.52)', lineHeight: 1.35 }}>
                     {t.sandAudioSyncIdle}
@@ -474,47 +533,93 @@ export const SandTableUI: React.FC<SandTableUIProps> = ({
             {(config.rimMode === 'your_color' ||
               config.rimMode === 'follow_ball' ||
               config.rimMode === 'two_colors') && (
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
-                <span style={{ fontSize: 10.5, color: 'rgba(255,255,255,0.7)' }}>
-                  {t.sandLightColorLabel}
-                </span>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
-                  {SAND_COLOR_SWATCHES.map((hex) => (
-                    <button
-                      key={hex}
-                      type="button"
-                      onClick={() => setConfig((p) => ({ ...p, rimColor: hex }))}
-                      aria-label={hex}
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
+                  <span style={{ fontSize: 10.5, color: 'rgba(255,255,255,0.7)' }}>
+                    {config.rimMode === 'two_colors' ? t.sandLightColor1Label : t.sandLightColorLabel}
+                  </span>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
+                    {SAND_COLOR_SWATCHES.map((hex) => (
+                      <button
+                        key={`c1-${hex}`}
+                        type="button"
+                        onClick={() => setConfig((p) => ({ ...p, rimColor: hex }))}
+                        aria-label={hex}
+                        style={{
+                          width: 16,
+                          height: 16,
+                          borderRadius: '50%',
+                          background: hex,
+                          border:
+                            config.rimColor.toLowerCase() === hex.toLowerCase()
+                              ? '2px solid #ffffff'
+                              : '1px solid rgba(255,255,255,0.28)',
+                          cursor: 'pointer',
+                          padding: 0,
+                        }}
+                      />
+                    ))}
+                    <input
+                      type="color"
+                      value={config.rimColor}
+                      onChange={(e) => setConfig((p) => ({ ...p, rimColor: e.target.value }))}
+                      aria-label={config.rimMode === 'two_colors' ? t.sandLightColor1Label : t.sandLightColorLabel}
                       style={{
-                        width: 16,
-                        height: 16,
-                        borderRadius: '50%',
-                        background: hex,
-                        border:
-                          config.rimColor.toLowerCase() === hex.toLowerCase()
-                            ? '2px solid #ffffff'
-                            : '1px solid rgba(255,255,255,0.28)',
-                        cursor: 'pointer',
+                        width: 20,
+                        height: 20,
                         padding: 0,
+                        border: '1px solid rgba(255,255,255,0.3)',
+                        borderRadius: 4,
+                        background: 'transparent',
+                        cursor: 'pointer',
                       }}
                     />
-                  ))}
-                  <input
-                    type="color"
-                    value={config.rimColor}
-                    onChange={(e) => setConfig((p) => ({ ...p, rimColor: e.target.value }))}
-                    aria-label={t.sandLightColorLabel}
-                    style={{
-                      width: 20,
-                      height: 20,
-                      padding: 0,
-                      border: '1px solid rgba(255,255,255,0.3)',
-                      borderRadius: 4,
-                      background: 'transparent',
-                      cursor: 'pointer',
-                    }}
-                  />
+                  </div>
                 </div>
+                {config.rimMode === 'two_colors' && (
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
+                    <span style={{ fontSize: 10.5, color: 'rgba(255,255,255,0.7)' }}>
+                      {t.sandLightColor2Label}
+                    </span>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
+                      {SAND_COLOR_SWATCHES.map((hex) => (
+                        <button
+                          key={`c2-${hex}`}
+                          type="button"
+                          onClick={() => setConfig((p) => ({ ...p, rimColor2: hex }))}
+                          aria-label={hex}
+                          style={{
+                            width: 16,
+                            height: 16,
+                            borderRadius: '50%',
+                            background: hex,
+                            border:
+                              config.rimColor2.toLowerCase() === hex.toLowerCase()
+                                ? '2px solid #ffffff'
+                                : '1px solid rgba(255,255,255,0.28)',
+                            cursor: 'pointer',
+                            padding: 0,
+                          }}
+                        />
+                      ))}
+                      <input
+                        type="color"
+                        value={config.rimColor2}
+                        onChange={(e) => setConfig((p) => ({ ...p, rimColor2: e.target.value }))}
+                        aria-label={t.sandLightColor2Label}
+                        style={{
+                          width: 20,
+                          height: 20,
+                          padding: 0,
+                          border: '1px solid rgba(255,255,255,0.3)',
+                          borderRadius: 4,
+                          background: 'transparent',
+                          cursor: 'pointer',
+                        }}
+                      />
+                    </div>
+                  </div>
+                )}
               </div>
             )}
 

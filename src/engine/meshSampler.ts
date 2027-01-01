@@ -7,6 +7,7 @@ export interface SampledGeometryData {
   accentWireframePositions: Float32Array;
   accentWeights: Float32Array;
   customVoxelWalls32?: Uint8Array;
+  customVoxelWalls48?: Uint8Array;
   customSdfAtlas32?: Uint8Array;
 }
 
@@ -15,6 +16,7 @@ export interface ParsedGlbMesh {
   triangles: { a: THREE.Vector3; b: THREE.Vector3; c: THREE.Vector3; normal: THREE.Vector3; area: number }[];
   cdf: Float32Array;
   customVoxelWalls32: Uint8Array;
+  customVoxelWalls48: Uint8Array;
   customSdfAtlas32: Uint8Array;
   interiorCoords: Float32Array;
 }
@@ -1735,19 +1737,14 @@ function pointToTriangleDistSq(
   return dx * dx + dy * dy + dz * dz;
 }
 
-/**
- * Voxelize arbitrary .glb triangles on a 32³ domain ([-1.2, 1.2]³) + 6-neighbor exterior flood fill
- * + 3D Chamfer distance transform so FDTD walls and GLSL clamping stay faithfully inside the loaded mesh.
- */
-function buildGlbVoxelField(
-  triangles: { a: THREE.Vector3; b: THREE.Vector3; c: THREE.Vector3; normal: THREE.Vector3; area: number }[]
-): { customVoxelWalls32: Uint8Array; customSdfAtlas32: Uint8Array; interiorCoords: Float32Array } {
-  const N = 32;
+function computeGlbInteriorGrid(
+  triangles: { a: THREE.Vector3; b: THREE.Vector3; c: THREE.Vector3; normal: THREE.Vector3; area: number }[],
+  N: number
+): { inside: Uint8Array; walls: Uint8Array } {
   const total = N * N * N;
   const voxelStep = 2.4 / (N - 1);
   const minDistSq = new Float32Array(total).fill(1e6);
 
-  // Coarse 8x8x8 spatial index over triangles for fast voxelization
   const C = 8;
   const buckets: number[][] = Array.from({ length: C * C * C }, () => []);
   const stride = Math.max(1, Math.floor(triangles.length / 4500));
@@ -1801,7 +1798,6 @@ function buildGlbVoxelField(
     if (minDistSq[i] <= shellThreshSq) shell[i] = 1;
   }
 
-  // BFS exterior flood fill from the 6 cube faces
   const outside = new Uint8Array(total);
   const queue = new Int32Array(total);
   let qHead = 0;
@@ -1840,30 +1836,48 @@ function buildGlbVoxelField(
     if (!outside[i] && !shell[i]) closedInteriorCount++;
   }
 
-  // If mesh is closed/mostly enclosed use its true interior; if open scan, keep a thick 2-voxel acoustic band around triangles
   const inside = new Uint8Array(total);
+  const walls = new Uint8Array(total);
   const openShellThreshSq = (voxelStep * 1.95) * (voxelStep * 1.95);
-  const useClosedInterior = closedInteriorCount >= 320;
+  const minClosed = Math.round(320 * Math.pow(N / 32, 3));
+  const useClosedInterior = closedInteriorCount >= minClosed;
   for (let i = 0; i < total; i++) {
-    inside[i] = useClosedInterior ? (!outside[i] ? 1 : 0) : minDistSq[i] <= openShellThreshSq ? 1 : 0;
+    const isIn = useClosedInterior ? (!outside[i] ? 1 : 0) : minDistSq[i] <= openShellThreshSq ? 1 : 0;
+    inside[i] = isIn;
+    walls[i] = isIn ? 0 : 1;
   }
+  return { inside, walls };
+}
 
-  // FDTD boundary walls: 1 = exterior solid/reflective outside the mesh cavity, 0 = air inside cavity
-  const customVoxelWalls32 = new Uint8Array(total);
+/**
+ * Voxelize arbitrary .glb triangles on 32³ & 48³ domains ([-1.2, 1.2]³) + 6-neighbor exterior flood fill
+ * + 3D Chamfer distance transform so FDTD walls (Med & High) and GLSL clamping stay faithfully inside the loaded mesh.
+ */
+function buildGlbVoxelField(
+  triangles: { a: THREE.Vector3; b: THREE.Vector3; c: THREE.Vector3; normal: THREE.Vector3; area: number }[]
+): {
+  customVoxelWalls32: Uint8Array;
+  customVoxelWalls48: Uint8Array;
+  customSdfAtlas32: Uint8Array;
+  interiorCoords: Float32Array;
+} {
+  const N = 32;
+  const total = N * N * N;
+  const voxelStep = 2.4 / (N - 1);
+  const { inside, walls: customVoxelWalls32 } = computeGlbInteriorGrid(triangles, 32);
+  const { walls: customVoxelWalls48 } = computeGlbInteriorGrid(triangles, 48);
+
   const interiorList: number[] = [];
   for (let iz = 0; iz < N; iz++) {
     for (let iy = 0; iy < N; iy++) {
       for (let ix = 0; ix < N; ix++) {
         const idx = (iz * N + iy) * N + ix;
         if (inside[idx]) {
-          customVoxelWalls32[idx] = 0;
           interiorList.push(
             (ix / (N - 1)) * 2.4 - 1.2,
             (iy / (N - 1)) * 2.4 - 1.2,
             (iz / (N - 1)) * 2.4 - 1.2
           );
-        } else {
-          customVoxelWalls32[idx] = 1;
         }
       }
     }
@@ -1950,6 +1964,7 @@ function buildGlbVoxelField(
 
   return {
     customVoxelWalls32,
+    customVoxelWalls48,
     customSdfAtlas32,
     interiorCoords: new Float32Array(interiorList),
   };
@@ -2068,13 +2083,15 @@ export async function parseAndVoxelizeGLB(file: File): Promise<ParsedGlbMesh> {
       cdf[i] = acc;
     }
 
-    const { customVoxelWalls32, customSdfAtlas32, interiorCoords } = buildGlbVoxelField(triangles);
+    const { customVoxelWalls32, customVoxelWalls48, customSdfAtlas32, interiorCoords } =
+      buildGlbVoxelField(triangles);
 
     return {
       wireframePositions: new Float32Array(wireLines),
       triangles,
       cdf,
       customVoxelWalls32,
+      customVoxelWalls48,
       customSdfAtlas32,
       interiorCoords,
     };
@@ -2135,6 +2152,7 @@ export function sampleParsedGlbPoints(parsed: ParsedGlbMesh, count: number): Sam
     accentWireframePositions: new Float32Array(0),
     accentWeights,
     customVoxelWalls32: parsed.customVoxelWalls32,
+    customVoxelWalls48: parsed.customVoxelWalls48,
     customSdfAtlas32: parsed.customSdfAtlas32,
   };
 }

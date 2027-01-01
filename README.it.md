@@ -28,14 +28,14 @@
 **Cymatihz Orbs** è un playground open-source di cimatica 3D e 2D nel browser, costruito con **React**, **TypeScript**, **Three.js (shader GLSL + solver FDTD / FBO WebGL2)** e **Web Audio API**.
 
 - **Intro Magnetica a Particelle (`IntroParticles.tsx`)**: si apre istantaneamente a 60 FPS su nero puro con polvere spaziale e scritta **`CYMATIHZ ORBS`** disegnata interamente da particelle senza cornici; passando col cursore si disperdono per poi ricomporsi magneticamente prima di avviare il motore 3D.
-- **Onde Stazionarie, Armoniche Sferiche, Solver FDTD & Protezione GPU (`fboGuard.ts`)**: ad audio spento i grani si posano sui nodi reali ($W(p) \approx 0$). La **`Sfera (Orb)`** risolve autofunzioni acustiche sferiche di cavità rigida $j_\ell(x_{n\ell} r) Y_{\ell m}(\theta, \varphi)$ ($j_\ell'(x)=0$, $a=0.7785\text{ m}$). **`Bassa`** usa proiezione analitica veloce (`USE_SIM_FBO = 0`), mentre **`Media 32³`** e **`Alta 48³`** attivano il **simulatore WebGL2 Ping-Pong (`ParticleSimFbo`, 2–3 substep)** con **solver 3D FDTD (`32³` / `48³`)** e **Signed Distance Field (`.glb` SDF)** dentro pareti, pilastri e pozzi. LUT `HalfFloat + LinearFilter`, cache `ShaderMaterial` per forma e pre-compilazione asincrona (`compileAsync`) evitano freeze DX11 al cambio forma; ogni FBO è verificato con `FRAMEBUFFER_COMPLETE` (`fboGuard.ts`).
+- **Onde Stazionarie, Armoniche Sferiche, Solver FDTD & Protezione GPU (`fboGuard.ts`)**: ad audio spento i grani si posano sui nodi reali ($W(p) \approx 0$). La **`Sfera (Orb)`** risolve autofunzioni acustiche sferiche di cavità rigida $j_\ell(x_{n\ell} r) Y_{\ell m}(\theta, \varphi)$ ($j_\ell'(x)=0$, $a=0.7785\text{ m}$), con **`Sezione Sfera 3D`** (`Intera / Metà / Fetta 2D` + taglio `Z`). **`Bassa`** avvia subito il rendering analitico veloce (`USE_SIM_FBO = 0`), mentre **`Media 32³`** e **`Alta 48³`** attivano il **simulatore WebGL2 Ping-Pong (`ParticleSimFbo`, 2–3 substep)** con **solver 3D FDTD (`78%` dominante in solidi/monumenti, guidato da `Altoparlante`: `Centro / Bordo / Stereo`)** e **Signed Distance Field (`48³` voxel / `.glb` SDF con rilevamento Draco)** dentro pareti, pilastri e pozzi. Cache `ShaderMaterial` per forma e calcolo ottimizzato a singolo modo primario eliminano i blocchi DX11 a freddo; ogni FBO è verificato con `FRAMEBUFFER_COMPLETE` (`fboGuard.ts`).
 - **Piastre Cimatiche a 3 Mezzi (`chladniPhysics.ts` + `plateWave2d.ts` + `water3d`)**: selezionabili nel cassetto **`Forme e Piastre`** in basso a destra:
-  - **Alluminio (Kirchhoff)**: automodi circolari esatti a bordo libero $R_{mn}(r)\cos(m\theta)$ (`Q = 20`, soppressione del dipolo asimmetrico $m=1$ e mix compatibile $m = m_0$ per anelli concentrici e stelle sempre centrati con distribuzione radiale uniforme $\sqrt{r}$) e figure di Chladni classiche a piastra quadrata fissata al centro ($\cos(n\pi x)\cos(m\pi y) \pm \cos(m\pi x)\cos(n\pi y)$).
-  - **Fluido (CymaScope)**: relazione di dispersione capillare-gravitazionale reale di Faraday $(gk + \frac{\sigma}{\rho}k^3)\tanh(kh) = (\pi f)^2$ su **Bessel $J_0 / J_m(kr)\cos(m\theta)$** (con estensione asintotica di Hankel oltre `x=30`) accoppiata in `Musica`/`Chakra` al **Wave PDE 2D radiale `256×256`**.
-  - **Acqua 3D (Faraday)**: piatto d'acqua scura speculare racchiuso da un bordo metallico, con normali C2 Catmull-Rom per-pixel, rifrazione di Snell, caustiche continue e riflessi da studio dall'alto.
-- **Modalità 7 Chakra (`chakras.ts` + `ChakraOverlay.tsx`)**: 4ª scheda in basso a sinistra con le 7 frequenze Solfeggio `396–963 Hz` (click per suonare, ri-click sullo stesso Chakra per silenziare), `Om 136 Hz` opzionale, loto yantra centrato su tutte le forme 3D (Sfera, Quadrata, Piramide inclusa), guida respiratoria `0.1 Hz (4s / 6s)`, timer `3m / 5m / 10m` e 7 sottofondi procedurali Web Audio (`Oceano`, `Ruscello`, `Fuoco`, `Prato`, `Campana`, `Spazio`, `Tambura`).
-- **Sand Table Cinetica (`Tools Studio` · `SandTableCanvas.tsx`)**: heightfield continuo `960×960` `Float32Array` con illuminazione direzionale a normale superficiale (zero scie a blocchi), modalità `Curva 2 Toni` (8 rapporti armonici e irrazionali `π`, `φ`, `e`, `√2`, `3:2`, `5:4`, `22:7`, `355:113`), `Onda Sonora` (`20–880 Hz`), `Rosa`, 24 LED perimetrali in 12 temi colore + color picker, velocità (`0.25×`–`16×`), `Spiana sabbia`, `Completa ora` ed export PNG.
-- **Acustica Reale per Monumento & Mini-Player Persistente**: ogni monumento carica la propria risposta all'impulso (`ConvolverNode`) mentre il Mini-Player mantiene viva la musica caricata (**MP3 / WAV / OGG / FLAC**, Demo o Microfono) mentre esplori `Mysteries`.
+  - **Alluminio (Kirchhoff)**: automodi circolari esatti a bordo libero $R_{mn}(r)\cos(m\theta)$ (`Q = 20`), con **Pad diretto modi propri `(m, n)` e `Aggancia a Risonanza`** (modi di dipolo $m=1$ attivi su `Bordo / Stereo`, nascosti al `Centro`) e figure di Chladni classiche su piastra quadrata fissata al centro ($\cos(n\pi x)\cos(m\pi y) \pm \cos(m\pi x)\cos(n\pi y)$).
+  - **Fluido (CymaScope)**: relazione di dispersione capillare-gravitazionale reale di Faraday $(gk + \frac{\sigma}{\rho}k^3)\tanh(kh) = (\pi f)^2$ su **Bessel $J_0 / J_m(kr)\cos(m\theta)$** (con estensione asintotica di Hankel oltre `x=30`, zero lobi forzati `3..7`) accoppiata in `Frequenze`, `Musica` e `Chakra` (`Med/Alta`) al **Wave PDE 2D `256×256`** guidato da `Altoparlante`.
+  - **Acqua 3D (Faraday)**: piatto d'acqua scura speculare racchiuso da un bordo metallico, con normali vertex/fragment C2 Catmull-Rom sincronizzate, anti-aliasing speculare NDF (Tokuyoshi–Kaplanyan), rifrazione di Snell, caustiche continue e increspature `256×256`.
+- **Modalità 7 Chakra (`chakras.ts` + `ChakraOverlay.tsx`)**: 4ª scheda in basso a sinistra con le 7 frequenze Solfeggio `396–963 Hz` (click per suonare, ri-click per silenziare), `Om 136 Hz`, loto yantra centrato, respiro deterministico **`0.1 Hz (4s / 6s)`** sincronizzato anello↔Orb, toggle **`Riverbero`** e slider **`Volume`** nella barra flottante, timer `3m / 5m / 10m` e 7 sottofondi procedurali Web Audio (`Oceano`, `Ruscello`, `Fuoco`, `Prato`, `Campana`, `Spazio`, `Tambura`).
+- **Sand Table Cinetica (`Tools Studio` · `SandTableCanvas.tsx`)**: heightfield continuo `960×960` `Float32Array` con carving a capsula di segmento (solchi intrecciati nitidi anche a `120` giri con micro-grana silicea), modalità `Curva 2 Toni` (`8` rapporti `π`, `φ`, `e`, `√2`, `3:2`, `5:4`, `22:7`, `355:113`), `Onda Sonora` (`110–1760 Hz`), `Rosa`, `24` LED perimetrali in `12` temi, **`Bicolore` con 2 Color Picker indipendenti**, **`Sync Audio Live`** (con `Play/Pausa` + barra `Seek` MP3), velocità (`0.25×`–`16×`), `Spiana sabbia` (fermo in pausa), `Finisci subito`, **`Registra`** ed export `PNG`.
+- **Acustica Reale per Monumento & Mini-Player Persistente**: ogni monumento carica la propria risposta all'impulso (`ConvolverNode`) mentre il Mini-Player mantiene viva la musica caricata (**MP3 / WAV / OGG / FLAC**, Demo o Microfono) mentre esplori `Misteri` (senza interrompere l'audio attivo).
 
 <p align="center"><img src="docs/images/divider-wave.png" width="100%" alt="" /></p>
 
@@ -75,7 +75,7 @@
   <tr>
     <td width="50%" align="center">
       <img src="docs/images/cheops-117hz.png" alt="Piramide di Cheope" />
-      <br /><sub><b>Cheope (117 Hz)</b> · Orb nella Camera del Re + onde lungo il pozzo inferiore</sub>
+      <br /><sub><b>Piramide di Cheope</b> · Onde FDTD 3D in camera &amp; Inner Orb</sub>
     </td>
     <td width="50%" align="center">
       <img src="docs/images/giza-plateau.png" alt="Piana di Giza" />
@@ -85,17 +85,17 @@
   <tr>
     <td width="50%" align="center">
       <img src="docs/images/gobekli-tepe.png" alt="Gobekli Tepe Recinto D" />
-      <br /><sub><b>Göbekli Tepe (Recinto D · 69 Hz)</b> · 12 pilastri a T + Monoliti centrali</sub>
+      <br /><sub><b>Göbekli Tepe (Recinto D)</b> · 12 pilastri a T + eccitazione FDTD in cavità</sub>
     </td>
     <td width="50%" align="center">
       <img src="docs/images/tasti-morph.png" alt="Tasti & Morph Dock" />
-      <br /><sub><b>Tasti & Morph</b> · Tastiera suonabile + Auto-Sweep</sub>
+      <br /><sub><b>Tasti &amp; Morph</b> · Tastiera suonabile, Pad modi (m, n) &amp; Auto-Sweep</sub>
     </td>
   </tr>
   <tr>
     <td width="50%" align="center">
       <img src="docs/images/music-grid.png" alt="Griglia 4 Orbs Musica" />
-      <br /><sub><b>Griglia 2×2 (4 Orbs)</b> · Sub/Kick · Melodia · Armonia · Alti</sub>
+      <br /><sub><b>Griglia 2×2 (Musica &amp; Freqs)</b> · Sub/Fond. · Melodia/Parz. 2 · Armonia · Alti</sub>
     </td>
     <td width="50%" align="center">
       <img src="docs/images/fonti-sources.png" alt="Modal Fonti Multi-Link" />
@@ -105,11 +105,11 @@
   <tr>
     <td width="50%" align="center">
       <img src="docs/images/sand-table.png" alt="Sand Table Cinetica Heightfield" />
-      <br /><sub><b>Sand Table Cinetica</b> · Heightfield continuo <code>960×960</code> con ombre dei solchi</sub>
+      <br /><sub><b>Sand Table Cinetica</b> · Heightfield `960×960` a capsula di segmento</sub>
     </td>
     <td width="50%" align="center">
       <img src="docs/images/sand-table-led.png" alt="Sand Table Onda Sonora con LED perimetrali" />
-      <br /><sub><b>Sand Table Rim LED</b> · Onda Sonora &amp; 12 temi LED perimetrali</sub>
+      <br /><sub><b>Sand Table Rim LED</b> · Onda Sonora, doppio picker colore, Seek MP3 &amp; 12 temi LED</sub>
     </td>
   </tr>
 </table>
@@ -121,24 +121,24 @@
 ## Funzionalità Principali
 
 ### 1. Estrazione Musicale Adattiva con AGC Multi-Banda (`audioEngine.ts`)
-`src/audio/audioEngine.ts` integra **Pitch Tracking YIN nel dominio del tempo (`50–950 Hz`)**, **Spectral Flux onset detector** e **normalizzazione dinamica AGC per banda** (`Sub`, `Melodia`, `Armonia`, `Alti`), così sia brani ambient/classici a basso volume sia mix moderni sfruttano l'intera escursione `[0..1]` in modo coerente con `Sensibilità`:
+`src/audio/audioEngine.ts` integra **FFT K-weighted Float32 (`8192/16384`)**, **Pitch Tracking YIN nel dominio del tempo (`50–950 Hz`)**, **Spectral Flux onset detector (fino a `9.5 kHz`)** e **normalizzazione dinamica AGC per banda** (`Sub`, `Melodia`, `Armonia`, `Alti` + meter reale `dBFS / LUFS`), così sia passaggi acustici quieti (`-35 LUFS`) sia brani moderni saturi (`-6 LUFS`) guidano una risposta visiva fluida senza terremoti ai bassi:
 - **Melodia / Pitch dominante** (aggancio YIN + picco parabolico)
 - **Armonia / Picco secondario**
 - **Sub-Bass & Kick detector** (`28–125 Hz`)
 - **Alti / Brillio** (`1.8–9.5 kHz`)
 
-Passa tra **1 Orb Unito**, **4 Orbs Divisi** (Griglia 2×2 con filtri banda in alto a destra senza collisioni: `Tutti (4)`, `Solo Bassi`, `Melodia`, `Armonia`, `Alti`), **Piastra Cimatica Circolare (`Alluminio`, `Fluido` o `Acqua 3D`) / Quadrata**, **9 Temi Colore + Picker**, scatta istantanee **`PNG`**, registra video **WebM VP9 HD a 16 Mbps** (`Record`), oppure entra in **Mysteries** con il brano sempre attivo nel **Mini-Player** (anche con pitch shift reale **A4 = 432 Hz**).
+Passa tra **1 Orb Unito**, **4 Orbs Divisi** (Griglia 2×2 con filtri banda in alto a destra senza collisioni: `Tutti (4)`, `Solo Bassi`, `Melodia`, `Armonia`, `Alti`), **Piastra Cimatica Circolare (`Alluminio`, `Fluido` o `Acqua 3D`) / Quadrata**, **9 Temi Colore + Picker**, scatta istantanee **`PNG`**, registra video **WebM VP9 HD a 16 Mbps** (`Registra`, incluso Microfono isolato e `Sand Table`), oppure entra in **Misteri** con il brano sempre attivo nel **Mini-Player** a velocità/intonazione `1.0×` native (senza bottoni `▶ Hz` che possano fermare la musica).
 
 ### 2. Strumenti, Scale, Tasti & Chakra (`musicTheory.ts` + `chakras.ts`)
-- **9 Strumenti sintetizzati** (`pure` onda pura di default, `bowl`, `tanpura`, `handpan`, `bansuri`, `piano`, `koto`, `synth`, `pluck`): il timbro invia i rapporti armonici reali allo shader modificando Orb e Piastra.
-- **7 Chakra (`chakras.ts`)**: schede `396–963 Hz` con click-to-play e ri-click per mettere in pausa il suono, `Om 136 Hz`, loto centrato, respiro `0.1 Hz (4s/6s)`, timer (`3m / 5m / 10m`) e 7 ambienti sonori.
-- **Switch IT / EN**, **A4 = 440 Hz / 432 Hz**, 10 scale, slider continuo, `Auto Sweep` (partenza da `20 Hz`) e tasti suonabili (`A`–`K`).
+- **9 Strumenti sintetizzati** (`pure` onda pura di default, `bowl`, `tanpura`, `handpan`, `bansuri`, `piano`, `koto`, `synth`, `pluck`) con rampe anti-click (`10–18 ms`) su cambio nota/convolver e spegnimento reale oscillatori inattivi: i rapporti armonici reali guidano sia l'HUD Top-Left sia **`4 Orbs` in `Frequenze`**.
+- **7 Chakra (`chakras.ts`)**: schede `396–963 Hz` con click-to-play e ri-click per silenziare, `Om 136 Hz`, loto centrato, respiro deterministico `0.1 Hz (4s/6s)`, **`Riverbero`**, **`Volume`**, timer (`3m / 5m / 10m`) e 7 ambienti sonori.
+- **Switch IT / EN**, **A4 = 440 Hz / 432 Hz** (solo su Frequenze/Synth; gli MP3 restano nativi), 10 **`Scale`** quantizzate, slider continuo **`20–2000 Hz`**, `Sweep Auto` (`20–2000 Hz`, zero isteresi), **`Volume`** globale e tasti suonabili (`A`–`K`).
 
 ### 3. Pannello Visuale Unificato, Forme, Tools Studio, Impara & Catalogo `Mysteries` (45 Preset)
-- **Pannello `Visuale & Fisica 3D` unificato (in basso a destra)**: accessibile allo stesso modo in `Frequenze`, `Misteri`, `Musica` e `Chakra` per regolare **Grani** (`18k / 48k / 76k / 110k`), **Qualità Fisica 3D** (`Auto / Bassa / Media 32³ / Alta 48³`), **Specchio**, **Orbita**, **Orb risonante** e **Fil di ferro**.
-- **Menu Forme & `Studio Strumenti`**: forme geometriche base (`Sfera (Orb)`, `Cubo`, `Cilindro`, `Piramide`, `Toroide`, `Merkaba`, `Piastra Cerchio / Quadrata` con **Alluminio / Fluido / Acqua 3D**), caricamento **modello 3D `.glb / .gltf`** con SDF 3D automatico, più il pulsante **`Studio Strumenti →`** con strumenti dedicati isolati (`Tavolo a Sabbia · Cinetica`).
-- **`Mysteries` (45 Preset)**: strutture archeoacustiche (`Cheope`, `Chefren · Studio di Malanga SAR`, `Piana di Giza`, `Romboidale`, `Rossa`, `Djoser`, `Göbekli Tepe`, `Newgrange`, `Ipogeo di Malta`, `Chavín de Huántar`, `Epidauro`, `Santa Sofia`, `Battistero di Pisa`, `Gol Gumbaz`, `Kukulcán`, `Pantheon`, `Stonehenge`), **12 Molecole da picchi reali IR/Raman ($\text{cm}^{-1}$ ÷ ottave)**, Fisica e Onde Cerebrali.
-- **`Fonti` contestuali, `Info`, `Impara` & Scudo Aggiornamenti**: **`Fonti`** compare SOLO in `Mysteries` e `Chakras` con link **`Fonte ↗`** multi-studio; dentro `Tools Studio` lascia il posto al pulsante **`Info`** che spiega funzionamento e parametri dello strumento. **`Impara`** raccoglie 6 guide bilingue (`learnGuides.ts`) e lo **Scudo arancione** segnala nuove release su GitHub.
+- **Pannello `Visuale & Fisica 3D` unificato (in basso a destra)**: accessibile allo stesso modo in `Frequenze`, `Misteri`, `Musica` e `Chakra` per regolare **Grani** (`18k / 48k / 76k / 110k`), **Qualità Fisica 3D** (`Auto / Bassa / Media 32³ / Alta 48³`), **Altoparlante** (`Centro / Bordo / Stereo` dove attivo), **Sezione Sfera 3D** (`Intera / Metà / Fetta 2D` + taglio `Z`), **Specchio**, **Orbita** (ferma sulle piastre 2D), **Orb risonante** e **Fil di ferro**.
+- **Menu Forme, `1/4 Orbs` & `Studio Strumenti`**: forme geometriche base (`Sfera (Orb)`, `Cubo`, `Cilindro`, `Piramide`, `Toroide`, `Merkaba`, `Piastra Cerchio / Quadrata` con **Alluminio / Fluido / Acqua 3D**), caricamento **modello 3D `.glb / .gltf`** (`48³` + avviso compressione Draco), più il pulsante **`Studio Strumenti →`** con strumenti dedicati isolati (`Tavolo a Sabbia · Cinetica`).
+- **`Mysteries` (45 Preset)**: strutture archeoacustiche (`Cheope`, `Chefren · Studio di Malanga SAR`, `Piana di Giza`, `Romboidale`, `Rossa`, `Djoser`, `Göbekli Tepe`, `Newgrange`, `Ipogeo di Malta`, `Chavín de Huántar`, `Epidauro`, `Santa Sofia`, `Battistero di Pisa`, `Gol Gumbaz`, `Kukulcán`, `Pantheon`, `Stonehenge`), **12 Molecole da picchi reali IR/Raman ($\text{cm}^{-1}$ ÷ ottave)**, Fisica e Onde Cerebrali — più **condivisione portabile dei preset `Admin` via URL `#hash` (`cm=`)**.
+- **`Fonti` contestuali, `Info`, `Impara` & Scudo Aggiornamenti**: **`Fonti`** compare SOLO in `Mysteries` e `Chakras` con link **`Fonte ↗`** multi-studio; dentro `Tools Studio` lascia il posto a **`Info`**. **`Impara`** raccoglie 6 guide bilingue (`learnGuides.ts`) e lo **Scudo arancione** segnala nuove release su GitHub.
 
 <p align="center"><img src="docs/images/divider-wave.png" width="100%" alt="" /></p>
 

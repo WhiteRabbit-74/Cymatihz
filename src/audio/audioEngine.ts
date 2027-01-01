@@ -26,6 +26,8 @@ export class CymaticsAudioEngine {
   private musicReverbSend: GainNode | null = null;
   private reverbNode: ConvolverNode | null = null;
   private musicReverbEnabled = true;
+  private synthReverbEnabled = true;
+  private masterVolume = 0.88;
   private monumentIrCache = new Map<ContainerShape, AudioBuffer>();
   private currentMonumentShape: ContainerShape = 'sphere';
   private analyser: AnalyserNode | null = null;
@@ -44,6 +46,9 @@ export class CymaticsAudioEngine {
   private chakraAmbStops: Array<() => void> = [];
   private chakraSpaceOscs: Array<{ osc: OscillatorNode; mul: number }> = [];
   private chakraAmbTimer: number | null = null;
+  private chakraShutdownTimer: number | null = null;
+  private synthShutdownTimer: number | null = null;
+  private monumentSwapTimer: number | null = null;
   private chakraCurrentAmb: ChakraAmbience | null = null;
   private chakraCurrentFreq = 0;
 
@@ -55,6 +60,7 @@ export class CymaticsAudioEngine {
   private objectUrl: string | null = null;
   private micStream: MediaStream | null = null;
   private micSource: MediaStreamAudioSourceNode | null = null;
+  private micRecordGain: GainNode | null = null;
 
   private demoTimer: number | null = null;
   private demoPlaying = false;
@@ -124,7 +130,7 @@ export class CymaticsAudioEngine {
     compressor.ratio.value = 4;
 
     const masterGain = ctx.createGain();
-    masterGain.gain.value = 0.88;
+    masterGain.gain.value = this.masterVolume;
 
     const synthGain = ctx.createGain();
     synthGain.gain.value = 0.0;
@@ -146,7 +152,7 @@ export class CymaticsAudioEngine {
     const reverbNode = ctx.createConvolver();
     reverbNode.buffer = this.buildMonumentImpulse(ctx, this.currentMonumentShape);
     const reverbSend = ctx.createGain();
-    reverbSend.gain.value = 0.42;
+    reverbSend.gain.value = this.synthReverbEnabled ? 0.42 : 0.0;
     const musicReverbSend = ctx.createGain();
     musicReverbSend.gain.value = this.musicReverbEnabled ? 0.34 : 0.0;
 
@@ -197,8 +203,21 @@ export class CymaticsAudioEngine {
 
   public setMusicReverb(enabled: boolean): void {
     this.musicReverbEnabled = enabled;
-    if (!this.ctx || !this.musicReverbSend) return;
-    this.musicReverbSend.gain.setTargetAtTime(enabled ? 0.34 : 0.0, this.ctx.currentTime, 0.08);
+    this.synthReverbEnabled = enabled;
+    if (!this.ctx) return;
+    if (this.musicReverbSend) {
+      this.musicReverbSend.gain.setTargetAtTime(enabled ? 0.34 : 0.0, this.ctx.currentTime, 0.08);
+    }
+    if (this.reverbSend) {
+      this.reverbSend.gain.setTargetAtTime(enabled ? 0.42 : 0.0, this.ctx.currentTime, 0.08);
+    }
+  }
+
+  public setMasterVolume(volume: number): void {
+    const safeVol = Math.max(0.05, Math.min(1.0, volume));
+    this.masterVolume = safeVol;
+    if (!this.ctx || !this.masterGain) return;
+    this.masterGain.gain.setTargetAtTime(safeVol, this.ctx.currentTime, 0.04);
   }
 
   public getDebugInfo(): {
@@ -208,7 +227,12 @@ export class CymaticsAudioEngine {
     playbackRate: number;
     preservesPitch: boolean;
     musicReverbGain: number;
+    synthReverbGain: number;
+    masterGain: number;
     musicReverbEnabled: boolean;
+    activeSynthVoices: number;
+    activeChakraOscs: number;
+    micRoutedToRecord: boolean;
   } {
     const el = this.audioEl as (HTMLAudioElement & { preservesPitch?: boolean }) | null;
     return {
@@ -218,14 +242,46 @@ export class CymaticsAudioEngine {
       playbackRate: el?.playbackRate ?? 1.0,
       preservesPitch: el?.preservesPitch ?? true,
       musicReverbGain: this.musicReverbSend?.gain.value ?? 0,
+      synthReverbGain: this.reverbSend?.gain.value ?? 0,
+      masterGain: this.masterGain?.gain.value ?? this.masterVolume,
       musicReverbEnabled: this.musicReverbEnabled,
+      activeSynthVoices: this.activeVoices.length,
+      activeChakraOscs: this.chakraPadOscs.length + this.chakraOmOscs.length,
+      micRoutedToRecord: Boolean(this.micRecordGain),
     };
   }
 
   public setMonumentAcoustics(shape: ContainerShape): void {
     this.currentMonumentShape = shape;
     if (!this.ctx || !this.reverbNode) return;
-    this.reverbNode.buffer = this.buildMonumentImpulse(this.ctx, shape);
+    const ctx = this.ctx;
+    const now = ctx.currentTime;
+    const nextBuf = this.buildMonumentImpulse(ctx, shape);
+    if (this.reverbNode.buffer === nextBuf) return;
+
+    if (this.monumentSwapTimer !== null) {
+      clearTimeout(this.monumentSwapTimer);
+      this.monumentSwapTimer = null;
+    }
+
+    // Softly dip wet sends across 12ms before swapping the ConvolverNode IR buffer to avoid audio clicks
+    const synthTarget = this.reverbSend?.gain.value ?? 0.42;
+    const musicTarget = this.musicReverbEnabled ? 0.34 : 0.0;
+    this.reverbSend?.gain.cancelScheduledValues(now);
+    this.reverbSend?.gain.setValueAtTime(this.reverbSend.gain.value, now);
+    this.reverbSend?.gain.linearRampToValueAtTime(0.0001, now + 0.012);
+    this.musicReverbSend?.gain.cancelScheduledValues(now);
+    this.musicReverbSend?.gain.setValueAtTime(this.musicReverbSend.gain.value, now);
+    this.musicReverbSend?.gain.linearRampToValueAtTime(0.0001, now + 0.012);
+
+    this.monumentSwapTimer = window.setTimeout(() => {
+      this.monumentSwapTimer = null;
+      if (!this.ctx || !this.reverbNode) return;
+      this.reverbNode.buffer = nextBuf;
+      const tRestore = this.ctx.currentTime;
+      this.reverbSend?.gain.setTargetAtTime(synthTarget > 0.01 ? 0.42 : 0.0, tRestore, 0.025);
+      this.musicReverbSend?.gain.setTargetAtTime(musicTarget, tRestore, 0.025);
+    }, 18);
   }
 
   /**
@@ -536,8 +592,21 @@ export class CymaticsAudioEngine {
         for (const v of this.activeVoices) {
           v.panner?.pan.setTargetAtTime(0, now, 0.05);
         }
+        if (this.synthShutdownTimer === null && this.activeVoices.length > 0) {
+          this.synthShutdownTimer = window.setTimeout(() => {
+            this.synthShutdownTimer = null;
+            this.clearSynthVoices();
+          }, 220);
+        }
+      } else {
+        this.clearSynthVoices();
       }
       return;
+    }
+
+    if (this.synthShutdownTimer !== null) {
+      clearTimeout(this.synthShutdownTimer);
+      this.synthShutdownTimer = null;
     }
 
     const ctx = this.ensureContext();
@@ -571,7 +640,9 @@ export class CymaticsAudioEngine {
         filter.Q.value = fc.q;
 
         const voiceGain = ctx.createGain();
-        voiceGain.gain.value = 0.28 / Math.sqrt(freqs.length);
+        const targetVoiceGain = 0.28 / Math.sqrt(freqs.length);
+        voiceGain.gain.setValueAtTime(0.0001, now);
+        voiceGain.gain.linearRampToValueAtTime(targetVoiceGain, now + 0.010);
         const panner = ctx.createStereoPanner();
 
         const oscs: OscillatorNode[] = [];
@@ -717,23 +788,45 @@ export class CymaticsAudioEngine {
   }
 
   private clearSynthVoices(): void {
-    for (const v of this.activeVoices) {
+    const voices = this.activeVoices;
+    this.activeVoices = [];
+    if (voices.length === 0) return;
+
+    const ctx = this.ctx;
+    const now = ctx?.currentTime ?? 0;
+    const fadeSec = 0.012;
+
+    for (const v of voices) {
       try {
-        for (const o of v.oscs) {
-          o.stop();
-          o.disconnect();
+        if (ctx) {
+          v.gain.gain.cancelScheduledValues(now);
+          v.gain.gain.setValueAtTime(Math.max(0.0001, v.gain.gain.value), now);
+          v.gain.gain.linearRampToValueAtTime(0.0001, now + fadeSec);
+          for (const o of v.oscs) o.stop(now + fadeSec + 0.004);
+          v.lfo?.stop(now + fadeSec + 0.004);
+        } else {
+          for (const o of v.oscs) o.stop();
+          v.lfo?.stop();
         }
-        v.lfo?.stop();
-        v.lfo?.disconnect();
-        v.lfoGain?.disconnect();
-        v.filter.disconnect();
-        v.gain.disconnect();
-        v.panner?.disconnect();
       } catch {
         // ignore
       }
     }
-    this.activeVoices = [];
+
+    window.setTimeout(() => {
+      for (const v of voices) {
+        try {
+          for (const o of v.oscs) o.disconnect();
+          v.lfo?.disconnect();
+          v.lfoGain?.disconnect();
+          v.filter.disconnect();
+          v.gain.disconnect();
+          v.panner?.disconnect();
+        } catch {
+          // ignore
+        }
+      }
+    }, 30);
   }
 
   public getSourceType(): MusicSourceType {
@@ -963,13 +1056,29 @@ export class CymaticsAudioEngine {
       clearInterval(this.demoTimer);
       this.demoTimer = null;
     }
-    if (this.demoMasterGain) {
-      try {
-        this.demoMasterGain.disconnect();
-      } catch {
-        // ignore
+    const fadingGain = this.demoMasterGain;
+    this.demoMasterGain = null;
+    if (fadingGain) {
+      const ctx = this.ctx;
+      if (ctx) {
+        const now = ctx.currentTime;
+        fadingGain.gain.cancelScheduledValues(now);
+        fadingGain.gain.setValueAtTime(Math.max(0.0001, fadingGain.gain.value), now);
+        fadingGain.gain.linearRampToValueAtTime(0.0001, now + 0.012);
+        window.setTimeout(() => {
+          try {
+            fadingGain.disconnect();
+          } catch {
+            // ignore
+          }
+        }, 30);
+      } else {
+        try {
+          fadingGain.disconnect();
+        } catch {
+          // ignore
+        }
       }
-      this.demoMasterGain = null;
     }
     if (this.sourceType === 'demo') {
       this.sourceType = 'none';
@@ -992,12 +1101,27 @@ export class CymaticsAudioEngine {
     const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
     const src = ctx.createMediaStreamSource(stream);
     src.connect(this.analyser!);
+    if (this.recordDest) {
+      const micRecGain = ctx.createGain();
+      micRecGain.gain.value = 1.0;
+      src.connect(micRecGain);
+      micRecGain.connect(this.recordDest);
+      this.micRecordGain = micRecGain;
+    }
     this.micStream = stream;
     this.micSource = src;
     this.sourceType = 'mic';
   }
 
   public stopMic(): void {
+    if (this.micRecordGain) {
+      try {
+        this.micRecordGain.disconnect();
+      } catch {
+        // ignore
+      }
+      this.micRecordGain = null;
+    }
     if (this.micSource) {
       try {
         this.micSource.disconnect();
@@ -1172,10 +1296,10 @@ export class CymaticsAudioEngine {
       return Math.pow(normDb, 1.45);
     };
 
-    // Spectral Flux onset detector (kicks in 28-185 Hz + snappy transients in 1.5-6.5 kHz)
+    // Spectral Flux onset detector (kicks in 28-185 Hz + snappy transients across 1.5-9.5 kHz)
     let spectralFluxLow = 0;
     let spectralFluxHigh = 0;
-    const maxFluxBin = Math.min(this.freqBins.length - 1, Math.ceil(6500 / binHz));
+    const maxFluxBin = Math.min(this.freqBins.length - 1, Math.ceil(9500 / binHz));
     for (let i = 1; i <= maxFluxBin; i++) {
       const hz = i * binHz;
       const v = dbToMag(i, hz);
@@ -1223,10 +1347,11 @@ export class CymaticsAudioEngine {
       const rmsBand = Math.sqrt(sumSq / count);
       // Wide-dynamic-range dual-envelope AGC (handles -35 LUFS classical to -6 LUFS trap without freezing or saturating)
       const rawLevel = Math.min(1, maxVal * 0.54 + Math.min(1, rmsBand * 2.2) * 0.46);
+      const releaseAlpha = rawLevel < prevPeak * 0.42 ? 0.075 : 0.020;
       const nextPeak =
         rawLevel > prevPeak
           ? prevPeak * 0.60 + rawLevel * 0.40
-          : Math.max(floorPeak, prevPeak * 0.985 + rawLevel * 0.015);
+          : Math.max(floorPeak, prevPeak * (1.0 - releaseAlpha) + rawLevel * releaseAlpha);
       const normLevel = Math.min(1.30, rawLevel / Math.max(floorPeak, nextPeak));
       const logBoost = Math.log1p(normLevel * 2.1) / Math.log1p(2.1);
       const kneed = Math.tanh(logBoost * (0.64 + 0.38 * sens));
@@ -1279,8 +1404,8 @@ export class CymaticsAudioEngine {
     }
 
     const subDominates =
-      sub.energy > 0.14 &&
-      (sub.rawLevel >= melBand.rawLevel * 0.68 || this.beatPulse > 0.42);
+      sub.energy > 0.16 &&
+      sub.rawLevel >= melBand.rawLevel * 0.78;
 
     if (yinPitch.confidence >= 0.72 && yinPitch.freqHz >= 32 && yinPitch.freqHz <= 950) {
       const targetDom =
@@ -1330,7 +1455,7 @@ export class CymaticsAudioEngine {
     const diff = Math.max(0, sub.rawLevel - this.avgSub * 1.08) * sens;
     const fluxImpulse = Math.min(1.15, (spectralFluxLow * 0.18 + spectralFluxHigh * 0.028) * sens);
     const onsetEnergy = Math.max(diff * 3.8, fluxImpulse);
-    this.beatPulse = Math.max(this.beatPulse * 0.85, Math.min(1.65, onsetEnergy));
+    this.beatPulse = Math.max(this.beatPulse * 0.87, Math.min(1.0, onsetEnergy));
 
     const overall = Math.min(1, this.smoothSub * 0.42 + this.smoothMid * 0.38 + this.smoothHigh * 0.2);
 
@@ -1367,6 +1492,18 @@ export class CymaticsAudioEngine {
   }
 
   public dispose(): void {
+    if (this.monumentSwapTimer !== null) {
+      clearTimeout(this.monumentSwapTimer);
+      this.monumentSwapTimer = null;
+    }
+    if (this.chakraShutdownTimer !== null) {
+      clearTimeout(this.chakraShutdownTimer);
+      this.chakraShutdownTimer = null;
+    }
+    if (this.synthShutdownTimer !== null) {
+      clearTimeout(this.synthShutdownTimer);
+      this.synthShutdownTimer = null;
+    }
     this.clearSynthVoices();
     this.stopChakraSoundscape();
     this.stopAllMusic();
@@ -1469,13 +1606,26 @@ export class CymaticsAudioEngine {
   }): void {
     if (!params.enabled) {
       if (this.chakraMasterGain && this.ctx) {
-        this.chakraMasterGain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.12);
+        this.chakraMasterGain.gain.setTargetAtTime(0.0001, this.ctx.currentTime, 0.045);
+        if (this.chakraShutdownTimer === null) {
+          this.chakraShutdownTimer = window.setTimeout(() => {
+            this.chakraShutdownTimer = null;
+            this.stopChakraSoundscape();
+          }, 190);
+        }
+      } else {
+        this.stopChakraSoundscape();
       }
       if (this.chakraAmbTimer !== null) {
         clearInterval(this.chakraAmbTimer);
         this.chakraAmbTimer = null;
       }
       return;
+    }
+
+    if (this.chakraShutdownTimer !== null) {
+      clearTimeout(this.chakraShutdownTimer);
+      this.chakraShutdownTimer = null;
     }
 
     const ctx = this.ensureContext();

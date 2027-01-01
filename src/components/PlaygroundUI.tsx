@@ -49,7 +49,10 @@ import {
   SOLFEGGIO_FREQS,
   formatNoteAndFreq,
   getChordFrequencies,
+  getFreqGridSlots,
+  getInstrumentVisualOvertones,
   midiToFreq,
+  quantizeFreqToScale,
 } from '../audio/musicTheory';
 import { MYSTERY_SOURCES } from '../audio/mysterySources';
 import {
@@ -79,6 +82,7 @@ import {
   PlayMode,
   QualityPreset,
   ScaleName,
+  SpeakerPosition,
   SphereSliceMode,
 } from '../types/cymatics';
 import {
@@ -500,6 +504,32 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
       : focusedBandIdx !== null
       ? formatNoteAndFreq(musicFeatures.bandFreqs[focusedBandIdx], state.tuningHz, lang)
       : '';
+  const chordFreqs =
+    state.mode === 'mysteries'
+      ? [state.freqHz]
+      : getChordFrequencies(state.freqHz, state.chord, state.scale, state.tuningHz);
+  const freqGridSlots = getFreqGridSlots(
+    state.freqHz,
+    state.chord,
+    state.scale,
+    state.tuningHz,
+    state.instrument,
+    state.mode
+  );
+  const activeVisualOvertones =
+    state.mode === 'freqs' && state.chord === 'Single'
+      ? getInstrumentVisualOvertones(state.freqHz, state.instrument)
+      : null;
+  const focusedSlot =
+    focusedBandIdx !== null && state.mode === 'freqs' ? freqGridSlots[focusedBandIdx] : null;
+  const formatGridSlotLabel = (slot: { kind: 'chord' | 'partial' | 'harmonic'; index: number }) =>
+    slot.kind === 'chord'
+      ? `${t.gridNoteLabel} ${slot.index + 1}`
+      : slot.index === 0
+      ? t.gridFundLabel
+      : slot.kind === 'partial'
+      ? `${t.gridPartLabel} ${slot.index + 1}`
+      : `${t.harmShort} ${slot.index + 1}`;
   const activeFreqDisplay =
     musicFeatures.active
       ? focusedBandIdx !== null
@@ -507,6 +537,8 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
         : `${formatNoteAndFreq(musicFeatures.dominantFreq, state.tuningHz, lang)} · ${t.harmShort} ${Math.round(
             musicFeatures.harmonicFreq
           )} Hz`
+      : focusedSlot
+      ? `${formatGridSlotLabel(focusedSlot)} · ${formatNoteAndFreq(focusedSlot.freqHz, state.tuningHz, lang)}`
       : formatNoteAndFreq(state.freqHz, state.tuningHz, lang);
   const activeNotePart =
     focusedBandIdx !== null
@@ -522,16 +554,24 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
     musicSource === 'mic' ||
     (musicSource === 'file' && isTrackPlaying);
 
-  const chordFreqs =
-    state.mode === 'mysteries'
-      ? [state.freqHz]
-      : getChordFrequencies(state.freqHz, state.chord, state.scale, state.tuningHz);
+  const plateModalFreqs: [number, number, number, number] = focusedSlot
+    ? [focusedSlot.freqHz, 0, 0, 0]
+    : activeVisualOvertones
+    ? activeVisualOvertones.freqs
+    : [chordFreqs[0] ?? state.freqHz, chordFreqs[1] ?? 0, chordFreqs[2] ?? 0, chordFreqs[3] ?? 0];
+  const plateModalWeights: [number, number, number, number] = focusedSlot
+    ? [1, 0, 0, 0]
+    : activeVisualOvertones
+    ? activeVisualOvertones.weights
+    : [1, chordFreqs.length > 1 ? 0.72 : 0, chordFreqs.length > 2 ? 0.62 : 0, chordFreqs.length > 3 ? 0.52 : 0];
   const plateModalInfo =
     state.shape === 'chladni_circle' || state.shape === 'chladni_square'
       ? computeChladniModalState(
           state.shape,
-          [chordFreqs[0] ?? state.freqHz, chordFreqs[1] ?? 0, chordFreqs[2] ?? 0, chordFreqs[3] ?? 0],
-          [1, chordFreqs.length > 1 ? 0.72 : 0, chordFreqs.length > 2 ? 0.62 : 0, chordFreqs.length > 3 ? 0.52 : 0]
+          plateModalFreqs,
+          plateModalWeights,
+          20.0,
+          state.speakerPosition !== 'center'
         )
       : null;
   const activeMystery = allMysteries.find((m) => m.id === state.mysteryId) ?? allMysteries[0];
@@ -553,7 +593,13 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
     e.preventDefault();
     const parsed = Number(freqInputValue.replace(',', '.'));
     if (!Number.isNaN(parsed) && parsed >= 0.05 && parsed <= 20000) {
-      setState((prev) => ({ ...prev, freqHz: parsed }));
+      setState((prev) => ({
+        ...prev,
+        freqHz:
+          prev.mode === 'freqs' && prev.scale !== 'Any pitch'
+            ? quantizeFreqToScale(parsed, prev.scale, prev.tuningHz)
+            : parsed,
+      }));
     }
     setOpenDrawer('none');
   };
@@ -623,6 +669,7 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
       ...p,
       shape: sh,
       ...(leavingMysteryShape ? { mode: hasActiveMusic ? 'music' : 'freqs' } : {}),
+      ...(sh === 'chladni_square' ? { plateMedium: 'metal' } : {}),
       ...(isPlate
         ? {
             chordLayout: 'layers',
@@ -702,9 +749,7 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
                     : `${Math.round(musicFeatures.highRealHz)} Hz`
                 }`,
               ]
-            : [0, 1, 2, 3].map((i) =>
-                formatNoteAndFreq(chordFreqs[i % chordFreqs.length], state.tuningHz, lang)
-              )
+            : freqGridSlots.map((slot) => `${formatGridSlotLabel(slot)} · ${formatNoteAndFreq(slot.freqHz, state.tuningHz, lang)}`)
           ).map((label, idx) => (
             <div
               key={idx}
@@ -835,11 +880,30 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
                 plateModalInfo.dominantFreqHz
               )} Hz · ${Math.round(plateModalInfo.resonance * 100)}%)`
             ) : (
-              `${shapeLabels[state.shape]} · ${t.instrumentLabels[state.instrument] ?? state.instrument} · A4 = ${state.tuningHz} Hz${
-                state.freqHz < 20
-                  ? ` · ${t.subOctaveTag}: ${Math.round(mapSubAudibleToOctave(state.freqHz).visualHz)} Hz`
-                  : ''
-              }`
+              (() => {
+                const instLabel = t.instrumentLabels[state.instrument] ?? state.instrument;
+                const ovExtras =
+                  activeVisualOvertones
+                    ? activeVisualOvertones.freqs
+                        .slice(1)
+                        .filter((f) => f > 0)
+                        .map((f) => Math.round(f))
+                    : [];
+                const overtoneTag =
+                  ovExtras.length > 0
+                    ? ` · ${t.harmShort} ${ovExtras.join('/')} Hz`
+                    : state.mode === 'freqs' && chordFreqs.length > 1
+                    ? ` · ${t.chordLabels[state.chord] ?? state.chord} (${chordFreqs
+                        .slice(0, 4)
+                        .map((f) => Math.round(f))
+                        .join('/')} Hz)`
+                    : '';
+                const subTag =
+                  state.freqHz < 20
+                    ? ` · ${t.subOctaveTag}: ${Math.round(mapSubAudibleToOctave(state.freqHz).visualHz)} Hz`
+                    : '';
+                return `${shapeLabels[state.shape]} · ${instLabel} · A4 = ${state.tuningHz} Hz${overtoneTag}${subTag}`;
+              })()
             )}
           </span>
         </button>
@@ -1030,9 +1094,8 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
           </button>
         )}
 
-        {(state.mode !== 'tools' || isRecording) && (
-          <button
-            onClick={onToggleRecord}
+        <button
+          onClick={onToggleRecord}
             className="pill-btn"
             style={{
               display: 'flex',
@@ -1053,7 +1116,6 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
             />
             {isRecording ? t.recordStop : t.recordStart}
           </button>
-        )}
 
         <button
           onClick={onExportPng}
@@ -1113,64 +1175,55 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
             <span>{updateInfo.latest}</span>
           </button>
         )}
-      </div>
-
-      {/* TOP-RIGHT CONTEXT STACK: 4-Orb Isolation (Plate Medium lives inside Shapes drawer) */}
-      {state.mode !== 'tools' && state.chordLayout === 'grid' && (
-        <div
-          className={uiVisibleClass}
-          style={{
-            position: 'fixed',
-            top: 58,
-            right: 24,
-            zIndex: 29,
-            display: 'flex',
-            flexDirection: 'column',
-            alignItems: 'flex-end',
-            gap: 6,
-            maxWidth: 'calc(100vw - 48px)',
-          }}
-        >
+        {state.mode !== 'tools' && state.chordLayout === 'grid' && (
           <div
-            className="glass-panel"
             style={{
-              padding: '4px 7px',
+              flexBasis: '100%',
               display: 'flex',
-              alignItems: 'center',
-              gap: 4,
-              flexWrap: 'wrap',
+              justifyContent: 'flex-end',
             }}
           >
-            {(
-              isMusicPlayingNow || musicSource !== 'none'
-                ? [
-                    { id: 'all' as const, label: t.gridAllBands },
-                    { id: 0 as const, label: t.gridSubOnly },
-                    { id: 1 as const, label: t.gridMelOnly },
-                    { id: 2 as const, label: t.gridHarmOnly },
-                    { id: 3 as const, label: t.gridHighOnly },
-                  ]
-                : [
-                    { id: 'all' as const, label: t.gridAllBands },
-                    { id: 0 as const, label: `${t.gridNoteLabel} 1` },
-                    { id: 1 as const, label: `${t.gridNoteLabel} 2` },
-                    { id: 2 as const, label: `${t.gridNoteLabel} 3` },
-                    { id: 3 as const, label: `${t.gridNoteLabel} 4` },
-                  ]
-            ).map((band) => (
-              <button
-                key={String(band.id)}
-                type="button"
-                className={`option-chip ${state.gridFocusBand === band.id ? 'active' : ''}`}
-                onClick={() => setState((p) => ({ ...p, gridFocusBand: band.id }))}
-                style={{ fontSize: 10, padding: '3px 7px' }}
-              >
-                {band.label}
-              </button>
-            ))}
+            <div
+              className="glass-panel"
+              style={{
+                padding: '4px 7px',
+                display: 'flex',
+                alignItems: 'center',
+                gap: 4,
+                flexWrap: 'wrap',
+              }}
+            >
+              {(
+                isMusicPlayingNow || musicSource !== 'none'
+                  ? [
+                      { id: 'all' as const, label: t.gridAllBands },
+                      { id: 0 as const, label: t.gridSubOnly },
+                      { id: 1 as const, label: t.gridMelOnly },
+                      { id: 2 as const, label: t.gridHarmOnly },
+                      { id: 3 as const, label: t.gridHighOnly },
+                    ]
+                  : freqGridSlots.reduce<Array<{ id: 'all' | 0 | 1 | 2 | 3; label: string }>>(
+                      (acc, slot, i) => {
+                        acc.push({ id: i as 0 | 1 | 2 | 3, label: formatGridSlotLabel(slot) });
+                        return acc;
+                      },
+                      [{ id: 'all' as const, label: t.gridAllBands }]
+                    )
+              ).map((band) => (
+                <button
+                  key={String(band.id)}
+                  type="button"
+                  className={`option-chip ${state.gridFocusBand === band.id ? 'active' : ''}`}
+                  onClick={() => setState((p) => ({ ...p, gridFocusBand: band.id }))}
+                  style={{ fontSize: 10, padding: '3px 7px' }}
+                >
+                  {band.label}
+                </button>
+              ))}
+            </div>
           </div>
-        </div>
-      )}
+        )}
+      </div>
 
       {/* SOURCES & STUDIES MODAL (ALL 45 ITEMS) */}
       {openDrawer === 'sources' && (
@@ -1684,7 +1737,7 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
                     : t.qualityHint}
                 </span>
               </div>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+              <div className="admin-quality-grid">
                 {(
                   [
                     { id: 'auto', label: t.qualityAuto },
@@ -1698,6 +1751,7 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
                     type="button"
                     className={`option-chip ${state.quality === qOpt.id ? 'active' : ''}`}
                     onClick={() => setState((p) => ({ ...p, quality: qOpt.id }))}
+                    style={{ width: '100%', textAlign: 'center', fontSize: 11, padding: '5px 4px', whiteSpace: 'nowrap' }}
                   >
                     {qOpt.label}
                   </button>
@@ -2189,7 +2243,8 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
           }}
         >
           {/* MUSIC MODE PANEL */}
-          {state.mode === 'music' && (
+          {state.mode === 'music' && (() => {
+            return (
             <>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <span className="font-serif-display" style={{ fontSize: 16 }}>
@@ -2367,6 +2422,7 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
                           ...p,
                           chordLayout: 'layers',
                           shape: 'chladni_square',
+                          plateMedium: 'metal',
                           angle: 'above',
                           orbit: 'still',
                         }))
@@ -2492,8 +2548,14 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
                   );
                 })()}
               </div>
+              <MasterVolumeRow
+                label={t.masterVolumeLabel}
+                value={state.masterVolume}
+                onChange={(v) => setState((p) => ({ ...p, masterVolume: v }))}
+              />
             </>
-          )}
+          );
+          })()}
 
           {/* MYSTERIES PANEL */}
           {state.mode === 'mysteries' && (
@@ -2517,43 +2579,26 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
                     {t.modeMysteries} ({filteredMysteries.length})
                   </div>
                 </div>
-                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                  <button
-                    className={`option-chip ${!isMusicPlayingNow && state.soundOn ? 'active' : ''}`}
-                    onClick={() => onListenMysteryPreset()}
-                    style={{ fontSize: 11, display: 'flex', alignItems: 'center', gap: 4 }}
-                    title={isMusicPlayingNow ? t.mysteriesUsePresetFreq : t.mysteriesListenPreset}
-                  >
-                    {!isMusicPlayingNow && state.soundOn ? (
-                      <>
-                        <Volume2 size={11} /> {t.mysteriesSilencePreset}
-                      </>
-                    ) : (
-                      <>
-                        <Play size={11} /> {Math.round(state.freqHz)} Hz
-                      </>
-                    )}
-                  </button>
-                  <button
-                    className="option-chip"
-                    onClick={() => {
-                      setShowAllSources(false);
-                      setExpandedSourceId(state.mysteryId);
-                      setSourcesSearch('');
-                      setOpenDrawer('sources');
-                    }}
-                    style={{ fontSize: 11, display: 'flex', alignItems: 'center', gap: 4 }}
-                  >
-                    <BookOpen size={11} /> {t.sourcesViewInline}
-                  </button>
-                  <button
-                    className="option-chip"
-                    onClick={() => setOpenDrawer('admin')}
-                    style={{ fontSize: 11 }}
-                  >
-                    {t.addFromAdmin}
-                  </button>
-                </div>
+                {!cameFromMusic && !isMusicPlayingNow && musicSource === 'none' && (
+                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                    <button
+                      className={`option-chip ${state.soundOn ? 'active' : ''}`}
+                      onClick={() => onListenMysteryPreset()}
+                      style={{ fontSize: 11, display: 'flex', alignItems: 'center', gap: 4 }}
+                      title={t.mysteriesListenPreset}
+                    >
+                      {state.soundOn ? (
+                        <>
+                          <Volume2 size={11} /> {t.mysteriesSilencePreset}
+                        </>
+                      ) : (
+                        <>
+                          <Play size={11} /> {Math.round(state.freqHz)} Hz
+                        </>
+                      )}
+                    </button>
+                  </div>
+                )}
               </div>
 
               <input
@@ -2570,17 +2615,32 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
                       outline: 'none',
                     }}
                   />
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                  <div className="mystery-cats-grid">
                     {mysteryCategories.map((cat) => (
                       <button
                         key={cat.id}
+                        title={cat.label}
                         className={`option-chip ${mysteryCat === cat.id ? 'active' : ''}`}
                         onClick={() => setMysteryCat(cat.id)}
+                        style={{
+                          width: '100%',
+                          textAlign: 'center',
+                          fontSize: 10,
+                          padding: '5px 3px',
+                          whiteSpace: 'nowrap',
+                          overflow: 'hidden',
+                          textOverflow: 'ellipsis',
+                        }}
                       >
                         {cat.label}
                       </button>
                     ))}
                   </div>
+                  <MasterVolumeRow
+                    label={t.masterVolumeLabel}
+                    value={state.masterVolume}
+                    onChange={(v) => setState((p) => ({ ...p, masterVolume: v }))}
+                  />
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
                     {filteredMysteries.length === 0 ? (
                       <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.45)', padding: '8px 0' }}>
@@ -2625,31 +2685,33 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
                             >
                               <span style={{ fontSize: 13, fontWeight: 500 }}>{copy.name}</span>
                               <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
-                                <button
-                                  type="button"
-                                  className={`option-chip ${isThisPlaying ? 'active' : ''}`}
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    if (isThisPlaying) {
-                                      setState((p) => ({ ...p, soundOn: false }));
-                                    } else {
-                                      onListenMysteryPreset(m);
+                                {!cameFromMusic && !isMusicPlayingNow && musicSource === 'none' && (
+                                  <button
+                                    type="button"
+                                    className={`option-chip ${isThisPlaying ? 'active' : ''}`}
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      if (isThisPlaying) {
+                                        setState((p) => ({ ...p, soundOn: false }));
+                                      } else {
+                                        onListenMysteryPreset(m);
+                                      }
+                                    }}
+                                    style={{
+                                      padding: '2px 7px',
+                                      fontSize: 10,
+                                      display: 'flex',
+                                      alignItems: 'center',
+                                      gap: 3,
+                                    }}
+                                    title={
+                                      isThisPlaying ? t.mysteriesSilencePreset : `${t.mysteriesListenPreset} (${m.freqHz} Hz)`
                                     }
-                                  }}
-                                  style={{
-                                    padding: '2px 7px',
-                                    fontSize: 10,
-                                    display: 'flex',
-                                    alignItems: 'center',
-                                    gap: 3,
-                                  }}
-                                  title={
-                                    isThisPlaying ? t.mysteriesSilencePreset : `${t.mysteriesListenPreset} (${m.freqHz} Hz)`
-                                  }
-                                >
-                                  {isThisPlaying ? <Pause size={9} /> : <Play size={9} />}
-                                  <span>{m.freqHz} Hz</span>
-                                </button>
+                                  >
+                                    {isThisPlaying ? <Pause size={9} /> : <Play size={9} />}
+                                    <span>{m.freqHz} Hz</span>
+                                  </button>
+                                )}
                                 <span style={{ fontSize: 11, color: ev.color }}>{ev.label}</span>
                               </div>
                             </div>
@@ -2691,22 +2753,11 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
                     {t.chakrasSubtitle}
                   </div>
                 </div>
-                <button
-                  className="option-chip"
-                  onClick={() => {
-                    setShowAllSources(false);
-                    setExpandedSourceId('chakras-solfeggio');
-                    setOpenDrawer('sources');
-                  }}
-                  style={{ fontSize: 11, display: 'flex', alignItems: 'center', gap: 4 }}
-                >
-                  <BookOpen size={11} /> {t.sourcesViewInline}
-                </button>
               </div>
               <div style={{ fontSize: 12, color: activeChakra.color, fontStyle: 'italic' }}>
                 “{lang === 'en' ? activeChakra.cueEn : activeChakra.cueIt}”
               </div>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, minmax(0, 1fr))', gap: 6 }}>
+              <div className="chakra-cards-grid">
                 {CHAKRA_PRESETS.map((c) => {
                   const sel = state.chakraId === c.id;
                   const activePlaying = sel && state.soundOn;
@@ -2768,9 +2819,16 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
                   max={Math.log2(2000)}
                   step={0.005}
                   value={Math.log2(Math.max(20, Math.min(2000, state.freqHz)))}
-                  onChange={(e) =>
-                    setState((p) => ({ ...p, freqHz: Math.pow(2, Number(e.target.value)) }))
-                  }
+                  onChange={(e) => {
+                    const rawHz = Math.pow(2, Number(e.target.value));
+                    setState((p) => ({
+                      ...p,
+                      freqHz:
+                        p.scale !== 'Any pitch'
+                          ? quantizeFreqToScale(rawHz, p.scale, p.tuningHz)
+                          : rawHz,
+                    }));
+                  }}
                   style={{ flex: 1, accentColor: '#ffffff' }}
                 />
                 <span style={{ fontSize: 12, width: 64, textAlign: 'right' }}>
@@ -2781,9 +2839,15 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
               {(state.shape === 'chladni_square' ||
                 (state.shape === 'chladni_circle' && state.plateMedium !== 'water3d')) && (() => {
                 const plateKind = state.shape === 'chladni_square' ? 'chladni_square' : 'chladni_circle';
-                const nearest = snapFreqToPlateMode(state.freqHz, plateKind);
+                const allowAsymmetricM1 = state.speakerPosition !== 'center';
+                const nearest = snapFreqToPlateMode(state.freqHz, plateKind, allowAsymmetricM1);
                 const isCirclePad = plateKind === 'chladni_circle';
-                const padModes = isCirclePad ? CIRCLE_MODES : SQUARE_MODES;
+                const padModes = isCirclePad
+                  ? allowAsymmetricM1
+                    ? CIRCLE_MODES
+                    : CIRCLE_MODES.filter((m) => m.m !== 1)
+                  : SQUARE_MODES;
+                const padCols = isCirclePad ? (allowAsymmetricM1 ? 4 : 3) : 3;
                 const isSnapped = Math.abs(state.freqHz - nearest.freqHz) < 0.8;
                 return (
                   <div
@@ -2819,7 +2883,7 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
                     <div
                       style={{
                         display: 'grid',
-                        gridTemplateColumns: isCirclePad ? 'repeat(4, minmax(0, 1fr))' : 'repeat(3, minmax(0, 1fr))',
+                        gridTemplateColumns: `repeat(${padCols}, minmax(0, 1fr))`,
                         gap: 4,
                         maxHeight: 132,
                         overflowY: 'auto',
@@ -2864,7 +2928,16 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
                 value={state.scale}
                 columns={2}
                 formatOption={(v) => t.scaleLabels[v] ?? v}
-                onChange={(scale) => setState((p) => ({ ...p, scale }))}
+                onChange={(scale) =>
+                  setState((p) => ({
+                    ...p,
+                    scale,
+                    freqHz:
+                      scale !== 'Any pitch'
+                        ? quantizeFreqToScale(p.freqHz, scale, p.tuningHz)
+                        : p.freqHz,
+                  }))
+                }
               />
               <OptionRow
                 label={t.chord}
@@ -2915,6 +2988,11 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
                   </div>
                 </>
               )}
+              <MasterVolumeRow
+                label={t.masterVolumeLabel}
+                value={state.masterVolume}
+                onChange={(v) => setState((p) => ({ ...p, masterVolume: v }))}
+              />
             </>
           )}
         </div>
@@ -3140,10 +3218,42 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
           <OptionRow
             label={t.orbit}
             options={ALL_ORBITS}
-            value={state.orbit}
+            value={
+              state.shape === 'chladni_circle' || state.shape === 'chladni_square'
+                ? 'still'
+                : state.orbit
+            }
             columns={5}
+            disabledOptions={
+              state.shape === 'chladni_circle' || state.shape === 'chladni_square'
+                ? ALL_ORBITS.filter((o) => o !== 'still')
+                : undefined
+            }
+            disabledTooltip={t.orbitPlateLockedHint}
             formatOption={(v) => t.orbitLabels[v] ?? v}
             onChange={(orbit) => setState((p) => ({ ...p, orbit }))}
+          />
+          <OptionRow
+            label={t.speakerPosLabel}
+            options={['center', 'edge', 'stereo'] as SpeakerPosition[]}
+            value={
+              state.shape === 'chladni_square' ||
+              (state.mode === 'music' && state.chordLayout === 'grid')
+                ? 'center'
+                : state.speakerPosition
+            }
+            columns={3}
+            disabledOptions={
+              state.shape === 'chladni_square' ||
+              (state.mode === 'music' && state.chordLayout === 'grid')
+                ? (['edge', 'stereo'] as SpeakerPosition[])
+                : undefined
+            }
+            disabledTooltip={t.speakerDisabledTooltip}
+            formatOption={(v) =>
+              v === 'center' ? t.speakerCenter : v === 'edge' ? t.speakerEdge : t.speakerStereo
+            }
+            onChange={(speakerPosition) => setState((p) => ({ ...p, speakerPosition }))}
           />
           <div
             style={{
@@ -3360,10 +3470,14 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
               value={Math.log2(Math.max(20, Math.min(2000, state.freqHz)))}
               onChange={(e) => {
                 onStopSweep();
+                const rawHz = Math.pow(2, Number(e.target.value));
                 setState((p) => ({
                   ...p,
                   mode: 'freqs',
-                  freqHz: Math.pow(2, Number(e.target.value)),
+                  freqHz:
+                    p.scale !== 'Any pitch'
+                      ? quantizeFreqToScale(rawHz, p.scale, p.tuningHz)
+                      : rawHz,
                 }));
               }}
               style={{ flex: 1, accentColor: '#ffffff' }}
@@ -3479,14 +3593,27 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
           </button>
         )}
 
-        {state.mode === 'music' && (
+        {(state.mode === 'music' || state.mode === 'freqs') && (
           <button
             className="pill-btn"
             onClick={() =>
-              setState((p) => ({
-                ...p,
-                chordLayout: p.chordLayout === 'layers' ? 'grid' : 'layers',
-              }))
+              setState((p) => {
+                const toGrid = p.chordLayout === 'layers';
+                const wasPlate =
+                  p.shape === 'chladni_circle' || p.shape === 'chladni_square';
+                return {
+                  ...p,
+                  chordLayout: toGrid ? 'grid' : 'layers',
+                  gridFocusBand: 'all',
+                  ...(toGrid && wasPlate
+                    ? {
+                        shape: 'sphere',
+                        angle: 'symmetrical',
+                        orbit: last3dViewRef.current.orbit,
+                      }
+                    : {}),
+                };
+              })
             }
             style={{
               display: 'flex',
@@ -3762,7 +3889,7 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
       {/* FLOATING 7 CHAKRA MEDITATION CARDS BAR (4th Tab, click any Chakra card to immediately play Hz) */}
       {state.mode === 'chakras' && openDrawer === 'none' && !showKeyboardDock && (
         <div
-          className="glass-panel"
+          className="glass-panel chakra-floating-bar"
           style={{
             position: 'fixed',
             bottom: 68,
@@ -3900,6 +4027,14 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
                   </option>
                 ))}
               </select>
+              <button
+                type="button"
+                className={`option-chip ${state.reverb ? 'active' : ''}`}
+                onClick={() => setState((p) => ({ ...p, reverb: !p.reverb }))}
+                style={{ fontSize: 10, padding: '3px 8px' }}
+              >
+                {t.reverbLabel}: {state.reverb ? t.onLabel : t.offLabel}
+              </button>
               <label style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 10, color: 'rgba(255,255,255,0.65)' }}>
                 <span>{t.chakrasVolumeLabel}</span>
                 <input
@@ -3917,7 +4052,7 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
             </div>
           </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, minmax(0, 1fr))', gap: 6 }}>
+          <div className="chakra-cards-grid">
             {CHAKRA_PRESETS.map((c) => {
               const selected = state.chakraId === c.id;
               const activePlaying = selected && state.soundOn;
@@ -4187,9 +4322,20 @@ export const PlaygroundUI: React.FC<PlaygroundUIProps> = ({
             musicFeatures={musicFeatures}
             musicSource={musicSource}
             hasActiveMusic={musicSource !== 'none' || musicFeatures.active}
+            isTrackPlaying={isTrackPlaying}
+            trackProgress={
+              trackProgress.duration > 0
+                ? Math.min(1, Math.max(0, trackProgress.current / trackProgress.duration))
+                : 0
+            }
+            loadedTrackName={loadedTrackName ?? undefined}
             onUploadAudio={onUploadAudio}
             onToggleDemoTrack={onToggleDemoTrack}
             onToggleMic={onToggleMic}
+            onTogglePlayPauseTrack={onTogglePlayPauseTrack}
+            onSeekTrack={(frac) => {
+              if (trackProgress.duration > 0) onSeekTrack(frac * trackProgress.duration);
+            }}
           />
         )}
 
@@ -4323,6 +4469,8 @@ interface OptionRowProps<T extends string> {
   options: T[];
   value: T;
   columns?: number;
+  disabledOptions?: T[];
+  disabledTooltip?: string;
   formatOption?: (val: T) => string;
   onChange: (val: T) => void;
 }
@@ -4332,6 +4480,8 @@ function OptionRow<T extends string>({
   options,
   value,
   columns,
+  disabledOptions,
+  disabledTooltip,
   formatOption,
   onChange,
 }: OptionRowProps<T>) {
@@ -4352,21 +4502,60 @@ function OptionRow<T extends string>({
             : { display: 'flex', flexWrap: 'wrap', gap: 6, flex: 1 }
         }
       >
-        {options.map((opt) => (
-          <button
-            key={opt}
-            className={`option-chip ${value === opt ? 'active' : ''}`}
-            onClick={() => onChange(opt)}
-            style={
-              columns
-                ? { width: '100%', textAlign: 'center', padding: '5px 4px', fontSize: 11 }
-                : undefined
-            }
-          >
-            {formatOption ? formatOption(opt) : opt}
-          </button>
-        ))}
+        {options.map((opt) => {
+          const isDisabled = Boolean(disabledOptions?.includes(opt));
+          return (
+            <button
+              key={opt}
+              type="button"
+              disabled={isDisabled}
+              title={isDisabled ? disabledTooltip : undefined}
+              className={`option-chip ${value === opt ? 'active' : ''}`}
+              onClick={() => {
+                if (!isDisabled) onChange(opt);
+              }}
+              style={{
+                ...(columns
+                  ? { width: '100%', textAlign: 'center', padding: '5px 4px', fontSize: 11 }
+                  : {}),
+                ...(isDisabled ? { opacity: 0.35, cursor: 'not-allowed' } : {}),
+              }}
+            >
+              {formatOption ? formatOption(opt) : opt}
+            </button>
+          );
+        })}
       </div>
+    </div>
+  );
+}
+
+function MasterVolumeRow({
+  label,
+  value,
+  onChange,
+}: {
+  label: string;
+  value: number;
+  onChange: (next: number) => void;
+}) {
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 2 }}>
+      <span style={{ fontSize: 12, color: 'rgba(255,255,255,0.55)', width: 76, flexShrink: 0 }}>
+        {label}
+      </span>
+      <input
+        type="range"
+        min={0.05}
+        max={1}
+        step={0.02}
+        value={value}
+        onChange={(e) => onChange(Number(e.target.value))}
+        style={{ flex: 1, accentColor: '#ffffff' }}
+      />
+      <span style={{ fontSize: 12, width: 42, textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>
+        {Math.round(value * 100)}%
+      </span>
     </div>
   );
 }

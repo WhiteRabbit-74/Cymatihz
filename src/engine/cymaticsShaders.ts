@@ -34,6 +34,8 @@ const CYMATICS_UNIFORMS_GLSL = /* glsl */ `
   uniform float uGrainCount;
   uniform float uSphereSliceMode;
   uniform float uSphereSliceOffset;
+  uniform int uSpeakerMode;
+  uniform vec3 uSpeakerPos;
 `;
 
 const CYMATICS_MATH_GLSL = /* glsl */ `
@@ -135,10 +137,14 @@ const CYMATICS_MATH_GLSL = /* glsl */ `
     return texture2D(uSquareModesTex, uv).r;
   }
 
-  // Single-fetch hardware-bilinear sample of instantaneous 2D Wave PDE height (.r) from 256x256 ping-pong FBO
-  float samplePlateWaveRipple(vec2 xz) {
+  // Single-fetch hardware-bilinear sample of 2D Wave PDE state: .x = height uNext, .y = standing RMS
+  vec2 samplePlateWaveState(vec2 xz) {
     vec2 uv = (vec2(0.5) + clamp(xz * 0.5 + 0.5, 0.0, 1.0) * 255.0) / 256.0;
-    return texture2D(uPlateWaveTex, uv).r;
+    return texture2D(uPlateWaveTex, uv).rb;
+  }
+
+  float samplePlateWaveRipple(vec2 xz) {
+    return samplePlateWaveState(xz).x;
   }
 
   vec2 fetchSliceBilinear(float fx, float fy, float iz) {
@@ -672,25 +678,35 @@ const CYMATICS_MATH_TAIL_GLSL = /* glsl */ `
       float r = length(q.xz);
       float theta = atan(q.z, q.x);
       if (uPlateMedium > 0.5) {
-        float rn = clamp(r / 0.95, 0.0, 1.0);
-        float k0 = max(6.8, faradayWaveNumberR(f, 0.0115));
-        float mCont = clamp(0.28 * k0, 3.0, 7.0);
+        // Real CymaScope Bessel tank with Faraday azimuthal onset (pure concentric J0 below onset, zero locked 3..7 rosette / cos(12))
+        float k0 = max(5.2, faradayWaveNumberR(f, 0.0115));
+        float f1 = uFreqs.y > 20.0 ? uFreqs.y : f * 1.5;
+        float k1 = max(5.6, faradayWaveNumberR(f1, 0.0115));
+        float azMix = smoothstep(7.2, 10.5, k0);
+        float mCont = clamp((k0 - 6.0) * 0.42 + 1.0, 1.0, 8.0);
         float m0 = floor(mCont);
         float m1 = min(8.0, m0 + 1.0);
         float pt = smoothstep(0.15, 0.85, fract(mCont));
 
-        float f1 = uFreqs.y > 20.0 ? uFreqs.y : f * 1.5;
-        float k1 = max(7.2, faradayWaveNumberR(f1, 0.0115));
-
-        float wA = 0.56 * besselJ(0.0, k0 * rn)
-                 + 0.44 * besselJ(m0, k0 * rn) * cos(m0 * theta);
-        float wB = 0.56 * besselJ(0.0, k0 * rn)
-                 + 0.44 * besselJ(m1, k0 * rn) * cos(m1 * theta);
-        float wMain = mix(wA, wB, pt);
-        float wHarm = 0.54 * besselJ(0.0, k1 * rn)
-                    + 0.46 * besselJ(m1, k1 * rn) * cos(m1 * theta);
-        float rimCouple = 0.14 * cos(12.0 * max(0.0, rn - 0.65)) * (0.28 + uSubEnergy * 0.90);
-        res = mix(wMain, wMain * 0.72 + wHarm * 0.28, clamp(uWeights.y, 0.0, 0.65)) + rimCouple;
+        float wMain = 0.0;
+        if (uSpeakerMode == 1) {
+          float rEdge = clamp(length(q.xz - vec2(0.72, 0.0)) / 1.15, 0.0, 1.1);
+          float rRefl = clamp(length(q.xz + vec2(0.68, 0.0)) / 1.25, 0.0, 1.1);
+          wMain = besselJ(0.0, k0 * rEdge) * 0.74 + besselJ(1.0, k0 * rRefl) * 0.34;
+        } else if (uSpeakerMode == 2) {
+          float rL = clamp(length(q.xz - vec2(-0.66, 0.0)) / 1.05, 0.0, 1.1);
+          float rR = clamp(length(q.xz - vec2(0.66, 0.0)) / 1.05, 0.0, 1.1);
+          wMain = besselJ(0.0, k0 * rL) * 0.65 - besselJ(0.0, k0 * rR) * 0.60;
+        } else {
+          float rn = clamp(r / 0.95, 0.0, 1.0);
+          float radOnly = besselJ(0.0, k0 * rn);
+          float wA = 0.62 * radOnly + 0.38 * besselJ(m0, k0 * rn) * cos(m0 * theta);
+          float wB = 0.62 * radOnly + 0.38 * besselJ(m1, k0 * rn) * cos(m1 * theta);
+          wMain = mix(radOnly, mix(wA, wB, pt), azMix);
+        }
+        float rnH = clamp(r / 0.95, 0.0, 1.0);
+        float wHarm = mix(besselJ(0.0, k1 * rnH), 0.58 * besselJ(0.0, k1 * rnH) + 0.42 * besselJ(m1, k1 * rnH) * cos(m1 * theta), azMix);
+        res = mix(wMain, wMain * 0.72 + wHarm * 0.28, clamp(uWeights.y, 0.0, 0.65));
       } else {
         float w = 0.0;
         w += uChladniModeWeight.x * sampleCircleModeRadial(r, uChladniModeIdx.x) * cos(uChladniModeM.x * theta);
@@ -726,137 +742,97 @@ const CYMATICS_MATH_TAIL_GLSL = /* glsl */ `
 
     float r = length(q) + 0.0001;
 
-#if !defined(ACTIVE_SHAPE) || ACTIVE_SHAPE == 0 || ACTIVE_SHAPE == 11
-    if (uShapeType == 0 || uShapeType == 11) {
-      bool isPrimary = abs(f - uFreqs.x) < 0.5 && uSphereModeA.w > 0.01;
-      if (isPrimary) {
-        float wA = sphBesselJ(clamp(uSphereModeA.y, 0.0, 6.0), uSphereModeA.x * r)
-                 * realSphericalHarmonic3D(uSphereModeA.y, uSphereModeA.z, q, r);
-        float hasB = uSphereModeB.w > 0.01 ? 1.0 : 0.0;
-        float wB = hasB > 0.5
-          ? sphBesselJ(clamp(uSphereModeB.y, 0.0, 6.0), uSphereModeB.x * r)
-            * realSphericalHarmonic3D(uSphereModeB.y, uSphereModeB.z, q, r)
-          : 0.0;
-        float harmonicWave = wA * uSphereModeA.w + wB * uSphereModeB.w * hasB;
-        float coreExciter = sphBesselJ(0.0, uSphereModeA.x * 0.62 * r) * 0.075 * exp(-r * r * 11.0);
-        res = harmonicWave + coreExciter;
-      } else {
-        float xf = clamp(f / 70.129, 2.08, 18.0);
-        res = sphBesselJ(2.0, xf * r) * realSphericalHarmonic3D(2.0, 2.0, q, r);
-      }
+#if !defined(ACTIVE_SHAPE) || ACTIVE_SHAPE == 0
+    if (uShapeType == 0) {
+      // Secondary harmonic spherical mode order derived dynamically from frequency (no frozen l=2,m=2)
+      float xf = clamp(f / 68.0, 2.08, 15.2);
+      float lDyn = clamp(floor(mod(log2(max(20.0, f)) * 1.4, 5.0)) + 1.0, 1.0, 5.0);
+      float mDyn = uSpeakerMode == 1 ? 1.0 : min(lDyn, floor(lDyn * 0.65));
+      res = sphBesselJ(lDyn, xf * r) * realSphericalHarmonic3D(lDyn, mDyn, q, r);
       handled = true;
     }
 #endif
 
-#if !defined(ACTIVE_SHAPE) || ACTIVE_SHAPE == 5
-    if (uShapeType == 5) {
-      if (p.y < -0.60) {
-        res = sin(k * 2.85 * (p.y + 0.62) + uTime * 0.45 * uAudioActive) * 0.82 + cos(k * 1.8 * length(q.xz)) * 0.28;
-      } else {
-        float k1 = k * 0.92 * uMetricScale.x;
-        float k2 = k * 1.15 * uMetricScale.y;
-        float k3 = k * 0.92 * uMetricScale.z;
-        float boxModes =
-          cos(k1 * q.x * 2.0) * cos(k2 * (q.y + 0.05) * 1.8) * cos(k3 * q.z * 2.0);
-        float radial = sin(k * 1.8 * r);
-        float dist117 = abs(f - 117.0) / 28.0;
-        float res117 = exp(-dist117 * dist117) * smoothstep(-0.62, -0.45, p.y);
-        float axisBeam = smoothstep(0.08, 0.0, length(p.xz)) * smoothstep(0.55, 0.0, abs(p.y + 0.02));
-        float crossBar = smoothstep(0.06, 0.0, abs(p.y - 0.02)) * smoothstep(0.28, 0.0, length(p.xz));
-        float crucifix = (axisBeam + crossBar * 0.85) * res117;
-        res = mix(boxModes * 0.65 + radial * 0.35, 0.02 - crucifix * 0.9, res117 * 0.58);
-      }
+#if !defined(ACTIVE_SHAPE) || ACTIVE_SHAPE == 1 || ACTIVE_SHAPE == 16 || ACTIVE_SHAPE == 21
+    if (uShapeType == 1 || uShapeType == 16 || uShapeType == 21) {
+      // Real 3D Rigid-Wall Rectangular Helmholtz Cavity Eigenmodes (zero diagonal X ch1-ch2)
+      float pi = 3.14159265;
+      float modeScale = clamp(k * 0.36, 1.0, 7.0);
+      float nx = floor(modeScale * uMetricScale.x) + 1.0;
+      float ny = floor(modeScale * 0.78 * uMetricScale.y) + 1.0;
+      float nz = floor(modeScale * 1.12 * uMetricScale.z) + 1.0;
+      float fracM = fract(modeScale);
+      vec3 u = (q - uSpeakerPos * 0.25) * 0.55;
+      float helmA = cos(nx * pi * u.x) * cos(ny * pi * u.y) * cos(nz * pi * u.z);
+      float helmB = cos((nx + 1.0) * pi * u.x) * cos(ny * pi * u.y) * cos(max(1.0, nz - 1.0) * pi * u.z);
+      res = mix(helmA, helmB, smoothstep(0.25, 0.75, fracM));
       handled = true;
     }
 #endif
 
-#if !defined(ACTIVE_SHAPE) || ACTIVE_SHAPE == 12 || ACTIVE_SHAPE == 18
-    if (uShapeType == 12 || uShapeType == 18) {
-      float ringR = length(q.xz);
-      float ringWave = cos(k * abs(ringR - 0.74) * 2.6) * 0.55;
-      float theta = atan(q.z, q.x);
-      float pillarScatter = cos(12.0 * theta) * cos(k * ringR * 1.8) * 0.35;
-      float baseMode = cos(k * uMetricScale.x * q.x) * cos(k * uMetricScale.y * q.y) * cos(k * uMetricScale.z * q.z);
-      res = baseMode * 0.55 + ringWave + pillarScatter;
+#if !defined(ACTIVE_SHAPE) || ACTIVE_SHAPE == 2 || ACTIVE_SHAPE == 11 || ACTIVE_SHAPE == 12 || ACTIVE_SHAPE == 18 || ACTIVE_SHAPE == 22 || ACTIVE_SHAPE == 23 || ACTIVE_SHAPE == 24 || ACTIVE_SHAPE == 25
+    if (uShapeType == 2 || uShapeType == 11 || uShapeType == 12 || uShapeType == 18 || uShapeType == 22 || uShapeType == 23 || uShapeType == 24 || uShapeType == 25) {
+      // Real Cylindrical / Domed Acoustic Cavity Eigenfunctions J_m(k_r * r) * cos(m * theta) * cos(k_y * y)
+      vec3 pRel = q - vec3(uSpeakerPos.x * 0.35, 0.0, uSpeakerPos.z * 0.35);
+      float rc = clamp(length(pRel.xz) / 0.92, 0.0, 1.1);
+      float th = atan(pRel.z, pRel.x);
+      float mCyl = uSpeakerMode == 0 ? floor(clamp(mod(k, 5.0), 0.0, 4.0)) : (uSpeakerMode == 1 ? 1.0 : 2.0);
+      float kr = k * 1.45 * clamp(length(uMetricScale.xz) * 0.7, 0.7, 1.3);
+      float axial = cos(clamp(k * 0.42 * uMetricScale.y, 0.8, 5.5) * (q.y + 0.25) * 1.8);
+      res = besselJ(mCyl, kr * rc) * (mCyl < 0.5 ? 1.0 : cos(mCyl * th)) * axial;
       handled = true;
     }
 #endif
 
-#if !defined(ACTIVE_SHAPE) || ACTIVE_SHAPE == 16
-    if (uShapeType == 16) {
-      float stairDiff = cos(k * (abs(q.z) + q.y * 1.15) * 2.2) - cos(k * (abs(q.x) + q.y * 1.15) * 2.2);
-      float coreMode = cos(k * uMetricScale.x * q.x) * cos(k * uMetricScale.y * q.y) * cos(k * uMetricScale.z * q.z);
-      res = stairDiff * 0.65 + coreMode * 0.45;
-      handled = true;
-    }
-#endif
-
-#if !defined(ACTIVE_SHAPE) || ACTIVE_SHAPE == 19
-    if (uShapeType == 19) {
-      float shaftWave = sin(k * 2.2 * p.y) * cos(k * 1.4 * length(q.xz));
-      float box = cos(k * uMetricScale.x * q.x) * cos(k * uMetricScale.y * q.y) * cos(k * uMetricScale.z * q.z);
-      res = mix(box * 0.8 + sin(k * 1.6 * r) * 0.3, shaftWave, step(p.y, -0.34) * 0.72);
-      handled = true;
-    }
-#endif
-
-#if !defined(ACTIVE_SHAPE) || ACTIVE_SHAPE == 20
-    if (uShapeType == 20) {
-      float oracleDist = length(p - vec3(-0.28, -0.10, 0.04));
-      float mainDist = length(p - vec3(0.28, -0.10, 0.0));
-      float oracleMode = sin(k * 2.15 * oracleDist) * cos(k * 1.15 * (p.y + 0.36));
-      float mainMode = sin(k * 1.95 * mainDist) * cos(k * 1.15 * (p.y + 0.36));
-      float crossArch = cos(k * 1.3 * uMetricScale.x * (p.x * 0.8)) * cos(k * 1.45 * uMetricScale.z * p.z);
-      res = mix(oracleMode, mainMode, smoothstep(-0.1, 0.15, p.x)) * 0.65 + crossArch * 0.38;
-      handled = true;
-    }
-#endif
-
-#if !defined(ACTIVE_SHAPE) || ACTIVE_SHAPE == 21
-    if (uShapeType == 21) {
-      float arms = cos(k * 2.1 * q.x) * cos(k * 1.45 * q.y) + cos(k * 2.1 * q.z) * cos(k * 1.45 * q.y);
-      res = arms * 0.52 + cos(k * 1.8 * r) * 0.36;
-      handled = true;
-    }
-#endif
-#if !defined(ACTIVE_SHAPE) || ACTIVE_SHAPE == 22
-    if (uShapeType == 22) {
-      float radialR = length(q.xz);
-      float grating = cos(k * 3.1 * radialR) * 0.62;
-      float theta = atan(q.z, q.x);
-      res = grating + cos(k * radialR * 1.4) * cos(6.0 * theta) * 0.35;
-      handled = true;
-    }
-#endif
-#if !defined(ACTIVE_SHAPE) || ACTIVE_SHAPE == 23 || ACTIVE_SHAPE == 24
-    if (uShapeType == 23 || uShapeType == 24) {
-      float radial = sin(k * 2.0 * r);
-      float crossH = cos(k * q.x * uMetricScale.x) * cos(k * q.y * uMetricScale.y) * cos(k * q.z * uMetricScale.z);
-      res = radial * 0.45 + crossH * 0.65;
-      handled = true;
-    }
-#endif
-#if !defined(ACTIVE_SHAPE) || ACTIVE_SHAPE == 25
-    if (uShapeType == 25) {
-      float ringR = length(q.xz);
-      float theta = atan(q.z, q.x);
-      float creep = cos(k * 1.85 * abs(ringR - 0.54)) * cos(8.0 * theta);
-      res = creep * 0.58 + sin(k * 1.9 * r) * 0.42;
+#if !defined(ACTIVE_SHAPE) || ACTIVE_SHAPE == 4
+    if (uShapeType == 4) {
+      // Real Toroidal Ring Acoustic Cavity Modes in toroidal coordinates (u, v, rho)
+      float majorR = 0.66;
+      float rHoriz = length(q.xz);
+      float rhoT = clamp(length(vec2(rHoriz - majorR, q.y)) / 0.34, 0.0, 1.0);
+      float uTor = atan(q.z, q.x);
+      float vTor = atan(q.y, rHoriz - majorR);
+      float mRing = floor(clamp(k * 0.55, 1.0, 8.0));
+      res = besselJ(0.0, max(2.4, k * 1.15) * rhoT) * cos(mRing * uTor) * cos(vTor);
       handled = true;
     }
 #endif
 
     if (!handled) {
-      float a = k * 0.95 * uMetricScale.x;
-      float b = (k * 0.62 + 1.1) * uMetricScale.y;
-      float c = k * 1.28 * uMetricScale.z;
-      float ch1 = cos(a * q.x) * cos(b * q.y) * cos(c * q.z);
-      float ch2 = cos(b * q.x) * cos(c * q.y) * cos(a * q.z);
-      float radial = sin(k * 1.75 * r) * 0.35;
-      res = (ch1 - ch2) * 0.85 + radial;
+      // Real Speaker-Propagating Spherical Cavity Standing Waves (Pyramids, Twin Chambers, Merkaba, Custom GLB — ZERO X fallback)
+      vec3 spkA = uSpeakerPos;
+      vec3 spkB = uSpeakerMode == 2 ? -uSpeakerPos : vec3(-spkA.x * 0.65, spkA.y, -spkA.z * 0.65);
+      float dA = length(q - spkA);
+      float dB = length(q - spkB);
+      float kSpk = max(2.2, k * 1.48);
+      float wPrimary = sphBesselJ(0.0, kSpk * dA);
+      float wRefl = uSpeakerMode == 2
+        ? sphBesselJ(0.0, kSpk * dB) * 0.92
+        : sphBesselJ(1.0, kSpk * dB) * 0.45 * cos(k * 0.9 * (q.y + 0.15));
+      res = wPrimary * 0.78 + wRefl * 0.52;
     }
     return res;
   }
+
+#if !defined(ACTIVE_SHAPE) || ACTIVE_SHAPE == 0
+  // Dedicated Sphere primary eigenmode pair (compiled once per combinedWaveAnalytic, never duplicated x4)
+  float waveFieldSpherePrimary(vec3 p) {
+    vec3 q = uMirror == 1 ? vec3(abs(p.x), p.yz) : (uMirror == 2 ? abs(p) : p);
+    float r = length(q) + 0.0001;
+    vec3 srcOff = q - uSpeakerPos * 0.35;
+    float rSrc = length(srcOff) + 0.0001;
+    float wA = sphBesselJ(clamp(uSphereModeA.y, 0.0, 6.0), uSphereModeA.x * r)
+             * realSphericalHarmonic3D(uSphereModeA.y, uSphereModeA.z, q, r);
+    float hasB = uSphereModeB.w > 0.01 ? 1.0 : 0.0;
+    float wB = hasB > 0.5
+      ? sphBesselJ(clamp(uSphereModeB.y, 0.0, 6.0), uSphereModeB.x * r)
+        * realSphericalHarmonic3D(uSphereModeB.y, uSphereModeB.z, q, r)
+      : 0.0;
+    float harmonicWave = wA * uSphereModeA.w + wB * uSphereModeB.w * hasB;
+    float coreExciter = sphBesselJ(0.0, uSphereModeA.x * 0.62 * rSrc) * 0.08 * exp(-rSrc * rSrc * 10.0);
+    return harmonicWave + coreExciter;
+  }
+#endif
 
   float combinedWaveAnalytic(vec3 p) {
     float res = 0.0;
@@ -864,10 +840,9 @@ const CYMATICS_MATH_TAIL_GLSL = /* glsl */ `
     float analyticPlate = waveField(p, uFreqs.x);
     res = analyticPlate;
     if (uPlateWaveActive > 0.5) {
-      float waveU = samplePlateWaveRipple(p.xz);
-      float edgeR = uShapeType == 7 ? length(p.xz) : max(abs(p.x), abs(p.z));
-      float centerFade = smoothstep(0.02, 0.94, edgeR);
-      res = analyticPlate * 0.86 + waveU * (0.09 + 0.12 * uBeatPulse) * (0.85 + 0.35 * centerFade);
+      vec2 pw = samplePlateWaveState(p.xz);
+      float pwEnv = clamp(pw.y * 1.50 - 0.07, 0.0, 1.45);
+      res = abs(analyticPlate) * 0.42 + pwEnv * 0.58 + pw.x * (0.12 + 0.10 * uBeatPulse);
     }
 #else
     bool plateBranch = false;
@@ -877,24 +852,42 @@ const CYMATICS_MATH_TAIL_GLSL = /* glsl */ `
       float analyticPlate = waveField(p, uFreqs.x);
       res = analyticPlate;
       if (uPlateWaveActive > 0.5) {
-        float waveU = samplePlateWaveRipple(p.xz);
-        float edgeR = uShapeType == 7 ? length(p.xz) : max(abs(p.x), abs(p.z));
-        float centerFade = smoothstep(0.02, 0.94, edgeR);
-        res = analyticPlate * 0.86 + waveU * (0.09 + 0.12 * uBeatPulse) * (0.85 + 0.35 * centerFade);
+        vec2 pw = samplePlateWaveState(p.xz);
+        float pwEnv = clamp(pw.y * 1.50 - 0.07, 0.0, 1.45);
+        res = abs(analyticPlate) * 0.42 + pwEnv * 0.58 + pw.x * (0.12 + 0.10 * uBeatPulse);
       }
     }
 #endif
     if (!plateBranch) {
       float totalW = 0.0;
       float sumWeight = 0.0001;
-      for (int hi = 0; hi < 4; hi++) {
-        float wi = hi == 0 ? uWeights.x : (hi == 1 ? uWeights.y : (hi == 2 ? uWeights.z : uWeights.w));
-        if (wi > 0.001 || hi == 0) {
-          float fi = hi == 0 ? uFreqs.x : (hi == 1 ? uFreqs.y : (hi == 2 ? uFreqs.z : uFreqs.w));
+#if defined(ACTIVE_SHAPE) && ACTIVE_SHAPE == 0
+      float w0 = uSphereModeA.w > 0.01 ? waveFieldSpherePrimary(p) : waveField(p, uFreqs.x);
+      totalW += uWeights.x * w0;
+      sumWeight += uWeights.x;
+      for (int hi = 1; hi < 4; hi++) {
+        float wi = hi == 1 ? uWeights.y : (hi == 2 ? uWeights.z : uWeights.w);
+        if (wi > 0.001) {
+          float fi = hi == 1 ? uFreqs.y : (hi == 2 ? uFreqs.z : uFreqs.w);
           totalW += wi * waveField(p, fi);
           sumWeight += wi;
         }
       }
+#else
+      for (int hi = 0; hi < 4; hi++) {
+        float wi = hi == 0 ? uWeights.x : (hi == 1 ? uWeights.y : (hi == 2 ? uWeights.z : uWeights.w));
+        if (wi > 0.001 || hi == 0) {
+          float fi = hi == 0 ? uFreqs.x : (hi == 1 ? uFreqs.y : (hi == 2 ? uFreqs.z : uFreqs.w));
+#if !defined(ACTIVE_SHAPE)
+          float wVal = (hi == 0 && uShapeType == 0 && uSphereModeA.w > 0.01) ? waveFieldSpherePrimary(p) : waveField(p, fi);
+#else
+          float wVal = waveField(p, fi);
+#endif
+          totalW += wi * wVal;
+          sumWeight += wi;
+        }
+      }
+#endif
       res = totalW / sumWeight;
     }
 #endif
@@ -905,11 +898,23 @@ const CYMATICS_MATH_TAIL_GLSL = /* glsl */ `
     float analyticW = combinedWaveAnalytic(p);
     float res = analyticW;
 #if !defined(ACTIVE_SHAPE) || (ACTIVE_SHAPE != 7 && ACTIVE_SHAPE != 8)
-    if (uShapeType != 7 && uShapeType != 8 && uWaveEnabled > 0.5 && uAudioActive > 0.05) {
+    if (uShapeType != 7 && uShapeType != 8 && uWaveEnabled > 0.5) {
       vec2 fdtd = sampleWaveAtlas(p);
-      float fdtdNodal = (fdtd.y - 0.18) * 1.15;
-      float edgeMask = uShapeType == 0 ? smoothstep(0.95, 0.30, length(p)) : 1.0;
-      res = mix(analyticW, analyticW * 0.88 + fdtdNodal * 0.22, 0.16 * uAudioActive * edgeMask);
+      float fdtdNodal = clamp(fdtd.y * 2.25 - 0.16, 0.0, 1.35);
+#if defined(ACTIVE_SHAPE) && ACTIVE_SHAPE == 0
+      float edgeMask = smoothstep(0.95, 0.30, length(p));
+      res = mix(analyticW, fdtdNodal, 0.32 * edgeMask * max(uAudioActive, 0.35));
+#elif !defined(ACTIVE_SHAPE)
+      if (uShapeType == 0) {
+        float edgeMask = smoothstep(0.95, 0.30, length(p));
+        res = mix(analyticW, fdtdNodal, 0.32 * edgeMask * max(uAudioActive, 0.35));
+      } else {
+        // Real 3D FDTD standing pressure amplitude dominates solid & monument cavities (78%)
+        res = mix(analyticW, fdtdNodal, 0.78);
+      }
+#else
+      res = mix(analyticW, fdtdNodal, 0.78);
+#endif
     }
 #endif
     return res;
@@ -956,6 +961,8 @@ export const CYMATICS_VERTEX_SHADER = /* glsl */ `
   uniform float uGrainCount;
   uniform float uSphereSliceMode;
   uniform float uSphereSliceOffset;
+  uniform int uSpeakerMode;
+  uniform vec3 uSpeakerPos;
 
   ${CYMATICS_CONTAINMENT_GLSL}
 #endif
@@ -973,18 +980,23 @@ export const CYMATICS_VERTEX_SHADER = /* glsl */ `
     if (uAudioActive > 0.01) {
       float phase = dot(position, vec3(37.2, 51.7, 29.3)) + uTime * 21.0;
       float antinode = clamp(1.0 - nodalSharpness, 0.0, 1.0);
-      float liveKick = uBeatPulse * 0.015 + uSubEnergy * 0.008;
-      float liveTreble = uHighEnergy * 0.011 + uMidEnergy * 0.006;
-      float vibAmp = uAudioActive * (liveTreble * antinode + liveKick * (0.04 + antinode * 0.96));
+      float shimmerWeight = pow(antinode, 1.5);
+      float vibAmp = uAudioActive * shimmerWeight * (uHighEnergy * 0.0032 + uMidEnergy * 0.0018);
       if (isFlatPlate) {
-        // Vertical / acoustic plate tremor scaled cleanly by antinode energy (zero fake radial zebra stripes)
-        vec3 jDir = normalize(vec3(sin(phase * 1.13), 0.35, cos(phase * 0.87)));
-        p += jDir * (sin(phase) * vibAmp * (0.15 + 0.85 * antinode));
+        vec3 jDir = normalize(vec3(sin(phase * 1.13), 0.15, cos(phase * 0.87)));
+        p += jDir * (sin(phase) * vibAmp);
       } else {
         vec3 dir = normalize(p + vec3(0.0001));
-        p += dir * (sin(phase) * vibAmp * 0.52);
+        p += dir * (sin(phase) * vibAmp * 0.65);
       }
       p = clampToContainer(p, uShapeType);
+      if (isFlatPlate) {
+        // Physical sand bounce (+y) off oscillating antinodes while nodal grains rest flat at y ~ 0
+        float bounceSeed = fract(sin(dot(position.xz, vec2(12.9898, 78.233))) * 43758.5453);
+        float grainHop = abs(sin(uTime * (26.0 + bounceSeed * 18.0) + bounceSeed * 6.28318));
+        float excite = clamp(uAudioActive * (0.24 + uSubEnergy * 0.65 + min(uBeatPulse, 0.9) * 0.55 + uMidEnergy * 0.45 + uHighEnergy * 0.35) + uSweepRate * 0.50, 0.0, 1.4);
+        p.y += excite * antinode * grainHop * (uPlateMedium < 0.5 ? 0.032 : 0.020);
+      }
     }
 #else
     if (uUseSimFbo > 0.5) {
@@ -1055,15 +1067,21 @@ export const CYMATICS_VERTEX_SHADER = /* glsl */ `
         : 0.0;
       float shimmer = sin(dot(position, vec3(37.2, 51.7, 29.3)) + uTime * 22.0)
         * uAudioActive
-        * (uHighEnergy * 0.014 + uBeatPulse * 0.012 + antinode * 0.0025 + offRes);
+        * (pow(antinode, 1.4) * uHighEnergy * 0.0032 + offRes * 0.45);
       if (isFlatPlate) {
         float rr = length(p.xz) + 0.0001;
         vec2 radDir = p.xz / rr;
-        p.xz += radDir * shimmer * (0.12 + 0.88 * antinode);
+        p.xz += radDir * shimmer;
       } else {
-        p += normalize(p + vec3(0.0001)) * shimmer;
+        p += normalize(p + vec3(0.0001)) * shimmer * 0.65;
       }
       p = clampToContainer(p, uShapeType);
+      if (isFlatPlate && (uAudioActive > 0.01 || uSweepRate > 0.02)) {
+        float bounceSeed = fract(sin(dot(position.xz, vec2(12.9898, 78.233))) * 43758.5453);
+        float grainHop = abs(sin(uTime * (26.0 + bounceSeed * 18.0) + bounceSeed * 6.28318));
+        float excite = clamp(uAudioActive * (0.24 + uSubEnergy * 0.65 + min(uBeatPulse, 0.9) * 0.55 + uMidEnergy * 0.45 + uHighEnergy * 0.35) + uSweepRate * 0.50, 0.0, 1.4);
+        p.y += excite * antinode * grainHop * (uPlateMedium < 0.5 ? 0.032 : 0.020);
+      }
     }
 #endif
 
@@ -1085,19 +1103,24 @@ export const CYMATICS_VERTEX_SHADER = /* glsl */ `
     bool isLiquidPlate = (uShapeType == 7 && uPlateMedium > 0.5);
     float countAdapt = mix(1.12, 0.88, clamp((uGrainCount - 18000.0) / 92000.0, 0.0, 1.0));
 #if defined(USE_SIM_FBO) && USE_SIM_FBO == 1
-    float baseFloor = isLiquidPlate ? 0.17 : (uShapeType == 0 ? 0.11 : (monumentNow ? 0.13 : 0.11));
+    float baseFloor = isLiquidPlate ? 0.19 : (uShapeType == 0 ? 0.16 : (monumentNow ? 0.18 : 0.17));
 #else
     float baseFloor = isLiquidPlate
       ? 0.17
       : (uShapeType == 0 ? mix(0.032, 0.11, clamp(sharpPow, 0.0, 1.0)) : (monumentNow ? 0.12 : 0.10));
 #endif
-    vIntensity = clamp((baseFloor + sharpPow * 1.12 + extraGlow + uBeatPulse * 0.22) * (plateNow ? 1.26 : monumentNow ? 1.24 : 1.16) * countAdapt * sliceBoost, 0.06, 1.65) * sliceMask;
+    vIntensity = clamp((baseFloor + sharpPow * 1.12 + extraGlow + min(uBeatPulse, 1.0) * 0.09) * (plateNow ? 1.26 : monumentNow ? 1.24 : 1.16) * countAdapt * sliceBoost, 0.06, 1.65) * sliceMask;
     vAccent = aAccent;
 
     vec4 mvPosition = modelViewMatrix * vec4(p, 1.0);
     vDepth = clamp((-mvPosition.z - 1.2) / 5.5, 0.0, 1.0);
 
-    float grainBoost = mix(0.86, plateNow ? 2.15 : (uShapeType == 0 ? 1.85 : 1.62), clamp(nodalSharpness, 0.0, 1.0));
+#if defined(USE_SIM_FBO) && USE_SIM_FBO == 1
+    float minGrainBoost = 1.06;
+#else
+    float minGrainBoost = 0.86;
+#endif
+    float grainBoost = mix(minGrainBoost, plateNow ? 2.15 : (uShapeType == 0 ? 1.85 : 1.68), clamp(nodalSharpness, 0.0, 1.0));
     float dprScale = max(1.0, uPointScale / 3.1);
     float maxPt = min(12.5, 6.2 * dprScale);
     if (sliceMask <= 0.002) {
@@ -1200,6 +1223,10 @@ export const INNER_ORB_VERTEX_SHADER = /* glsl */ `
   uniform float uHighEnergy;
   uniform float uPointScale;
   uniform float uAudioActive;
+  uniform sampler2D uCustomSdfTex;
+  uniform float uHasCustomSdf;
+  uniform float uInnerOrbScale;
+  uniform vec3 uInnerOrbOffset;
 
   varying float vIntensity;
   varying float vDepth;
@@ -1211,10 +1238,22 @@ export const INNER_ORB_VERTEX_SHADER = /* glsl */ `
     float k = safeF < 1.0 ? 1.6 + safeF * 1.8 : 2.4 + log2(safeF) * 1.38;
     vec3 q = uMirror == 1 ? vec3(abs(p.x), p.y, p.z) : (uMirror == 2 ? abs(p) : p);
     float r = length(q) + 0.0001;
-    float radial = sin(k * 2.15 * r);
-    float chladni = cos(k * q.x) * cos(k * 0.65 * q.y) * cos(k * 0.85 * q.z)
-                  - cos(k * 0.65 * q.x) * cos(k * 0.85 * q.y) * cos(k * q.z);
-    return radial * 0.55 + chladni * 0.45;
+    // Clean spherical Neumann-type standing cavity harmonic inside monuments (no ch1-ch2 diagonal X)
+    float x = max(2.08, k * 1.45) * r;
+    float j0 = x < 1e-4 ? 1.0 : sin(x) / x;
+    float j2 = x < 0.04 ? (x * x) / 15.0 : ((3.0 / (x * x) - 1.0) * sin(x) - (3.0 / x) * cos(x)) / x;
+    float y2 = (q.x * q.x - q.z * q.z) / max(1e-4, r * r);
+    return j0 * 0.45 + j2 * y2 * 0.85;
+  }
+
+  vec4 sampleInnerCustomSdf(vec3 wp) {
+    vec3 g = clamp((wp + 1.2) / 2.4, 0.0, 1.0) * 31.0;
+    float z0 = floor(g.z);
+    float tileX = mod(z0, 8.0);
+    float tileY = floor(z0 / 8.0);
+    vec2 uv = (vec2(tileX * 32.0, tileY * 32.0) + vec2(0.5) + g.xy) / vec2(256.0, 128.0);
+    vec4 raw = texture2D(uCustomSdfTex, uv);
+    return vec4(raw.xyz * 2.0 - 1.0, (raw.w * 2.0 - 1.0) * 1.2);
   }
 
   void main() {
@@ -1233,8 +1272,22 @@ export const INNER_ORB_VERTEX_SHADER = /* glsl */ `
     float finalW = abs(innerWave(p, uFreqs.x));
     float nodal = exp(-finalW * 4.8);
     if (uAudioActive > 0.01) {
+      float antinodeInner = pow(clamp(1.0 - nodal, 0.0, 1.0), 1.5);
       float phase = dot(position, vec3(37.2, 51.7, 29.3)) + uTime * 21.0;
-      p += normalize(p + vec3(0.0001)) * sin(phase) * uAudioActive * (uBeatPulse * 0.012 + uHighEnergy * 0.008);
+      p += normalize(p + vec3(0.0001)) * sin(phase) * uAudioActive * antinodeInner * (uHighEnergy * 0.0025);
+    }
+    if (uHasCustomSdf > 0.5) {
+      vec3 worldP = p * max(0.05, uInnerOrbScale) + uInnerOrbOffset;
+      vec4 sdf = sampleInnerCustomSdf(worldP);
+      if (sdf.w > -0.025) {
+        float gLen = length(sdf.xyz);
+        if (gLen > 0.01) {
+          worldP -= (sdf.xyz / gLen) * min(sdf.w + 0.032, 0.45);
+        } else {
+          worldP = mix(worldP, uInnerOrbOffset, 0.45);
+        }
+        p = (worldP - uInnerOrbOffset) / max(0.05, uInnerOrbScale);
+      }
     }
     vIntensity = clamp(0.14 + nodal * 0.92 + aAccent * (0.28 + uSubEnergy * 0.55) + uBeatPulse * 0.18, 0.08, 1.35);
     vDepth = 0.0;
@@ -1262,6 +1315,7 @@ export const WATER3D_VERTEX_SHADER = /* glsl */ `
   uniform float uMidEnergy;
   uniform float uBeatPulse;
   uniform float uWaterQuality;
+  uniform int uSpeakerMode;
 
   varying vec3 vWorldPos;
   varying vec3 vLocalPos;
@@ -1305,9 +1359,10 @@ export const WATER3D_VERTEX_SHADER = /* glsl */ `
     float rn = clamp(r / 0.95, 0.0, 1.0);
     float theta = atan(xz.y, xz.x);
 
-    float f0 = max(24.0, uFreqs.x);
+    float f0 = max(20.0, uFreqs.x);
     float k0 = waterFaradayK(f0);
-    float pCont0 = clamp(0.32 * k0 + 2.0, 3.0, 8.0);
+    float azGain = smoothstep(6.8, 10.2, k0);
+    float pCont0 = clamp(0.42 * k0 - 1.5, 0.0, 8.0);
     float pm0 = floor(pCont0);
     float pm1 = min(8.0, pm0 + 1.0);
     float pFrac0 = smoothstep(0.15, 0.85, fract(pCont0));
@@ -1324,20 +1379,32 @@ export const WATER3D_VERTEX_SHADER = /* glsl */ `
       uAudioActive
     );
     float radialGain0 = mix(1.0, 1.75, smoothstep(0.12, 0.88, rn));
-    float w0a = (0.30 * waterBesselV(0.0, k0 * rn) + 0.70 * waterBesselV(pm0, k0 * rn) * cos(pm0 * theta)) * radialGain0;
-    float w0b = (0.30 * waterBesselV(0.0, k0 * rn) + 0.70 * waterBesselV(pm1, k0 * rn) * cos(pm1 * theta)) * radialGain0;
-    float w0 = mix(w0a, w0b, pFrac0);
+    float w0 = 0.0;
+    if (uSpeakerMode == 1) {
+      float rEdge = clamp(length(xz - vec2(0.56, 0.0)) / 1.15, 0.0, 1.1);
+      w0 = waterBesselV(0.0, k0 * rEdge) * radialGain0;
+    } else if (uSpeakerMode == 2) {
+      float rL = clamp(length(xz - vec2(-0.48, 0.0)) / 1.05, 0.0, 1.1);
+      float rR = clamp(length(xz - vec2(0.48, 0.0)) / 1.05, 0.0, 1.1);
+      w0 = (waterBesselV(0.0, k0 * rL) - waterBesselV(0.0, k0 * rR) * 0.88) * 0.72 * radialGain0;
+    } else {
+      float radOnly = waterBesselV(0.0, k0 * rn) * radialGain0;
+      float w0a = (0.38 * waterBesselV(0.0, k0 * rn) + 0.62 * waterBesselV(pm0, k0 * rn) * cos(pm0 * theta)) * radialGain0;
+      float w0b = (0.38 * waterBesselV(0.0, k0 * rn) + 0.62 * waterBesselV(pm1, k0 * rn) * cos(pm1 * theta)) * radialGain0;
+      w0 = mix(radOnly, mix(w0a, w0b, pFrac0), azGain);
+    }
     float standing = w0;
     if (uWaterQuality > 0.5 || uWeights.y > 0.05) {
-      float w1 = (0.30 * waterBesselV(0.0, k1 * rn) + 0.70 * waterBesselV(petals1, k1 * rn) * cos(petals1 * theta)) * radialGain0;
+      float w1Rad = waterBesselV(0.0, k1 * rn) * radialGain0;
+      float w1 = mix(w1Rad, (0.38 * waterBesselV(0.0, k1 * rn) + 0.62 * waterBesselV(petals1, k1 * rn) * cos(petals1 * theta)) * radialGain0, azGain);
       float w2 = 0.22 * sin(k0 * 1.45 * rn - uTime * 1.4 * uAudioActive) * smoothstep(0.15, 0.92, rn);
       standing = mix(w0, w0 * 0.70 + w1 * 0.30, clamp(max(uWeights.y, uWaterQuality > 1.5 ? 0.28 : 0.14), 0.0, 0.65)) + (uWaterQuality > 1.5 ? w2 * 0.18 : 0.0);
     }
     standing *= osc;
 
     if (uPlateWaveActive > 0.5) {
-      float pde = clamp(waterRipple2DV(xz) * 0.22, -0.55, 0.55);
-      standing = standing * 0.72 + pde * (0.28 + 0.10 * uBeatPulse + 0.10 * uSubEnergy);
+      float pde = clamp(waterRipple2DV(xz) * 0.26, -0.65, 0.65);
+      standing = standing * 0.58 + pde * (0.42 + 0.12 * uBeatPulse + 0.12 * uSubEnergy);
     }
     standing = clamp(standing, -1.0, 1.0);
 
@@ -1375,6 +1442,7 @@ export const WATER3D_FRAGMENT_SHADER = /* glsl */ `
   uniform float uMidEnergy;
   uniform float uBeatPulse;
   uniform float uWaterQuality;
+  uniform int uSpeakerMode;
 
   varying vec3 vWorldPos;
   varying vec3 vLocalPos;
@@ -1405,28 +1473,9 @@ export const WATER3D_FRAGMENT_SHADER = /* glsl */ `
     );
   }
 
-  float waterRippleSample(vec2 uv) {
-    vec2 g = clamp(uv, 0.0, 1.0) * 255.0;
-    float x0 = floor(g.x);
-    float y0 = floor(g.y);
-    float x1 = min(255.0, x0 + 1.0);
-    float y1 = min(255.0, y0 + 1.0);
-    vec2 f = g - vec2(x0, y0);
-    vec2 sf = f * f * (3.0 - 2.0 * f);
-    float e00 = texture2D(uPlateWaveTex, (vec2(x0, y0) + 0.5) / 256.0).r;
-    float e10 = texture2D(uPlateWaveTex, (vec2(x1, y0) + 0.5) / 256.0).r;
-    float e01 = texture2D(uPlateWaveTex, (vec2(x0, y1) + 0.5) / 256.0).r;
-    float e11 = texture2D(uPlateWaveTex, (vec2(x1, y1) + 0.5) / 256.0).r;
-    return mix(mix(e00, e10, sf.x), mix(e01, e11, sf.x), sf.y);
-  }
-
   float waterRipple2D(vec2 xz) {
-    vec2 uv = xz * 0.5 + 0.5;
-    float d = 1.6 / 256.0;
-    float c = waterRippleSample(uv) * 0.40;
-    float ax = (waterRippleSample(uv + vec2(d, 0.0)) + waterRippleSample(uv - vec2(d, 0.0))
-              + waterRippleSample(uv + vec2(0.0, d)) + waterRippleSample(uv - vec2(0.0, d))) * 0.15;
-    return c + ax;
+    vec2 uv = (vec2(0.5) + clamp(xz * 0.5 + 0.5, 0.0, 1.0) * 255.0) / 256.0;
+    return texture2D(uPlateWaveTex, uv).r;
   }
 
   float waterFaradayKFrag(float freqHz) {
@@ -1448,43 +1497,38 @@ export const WATER3D_FRAGMENT_SHADER = /* glsl */ `
     return clamp(k * 0.0068, 4.0, 26.0);
   }
 
-  float evalWaterHeight(vec2 xz) {
+  float evalWaterHeight(vec2 xz, float k0, float k1, float azGain, float pm0, float pm1, float pFrac0, float petals1, float osc) {
     float r = length(xz);
     float rn = clamp(r / 0.95, 0.0, 1.0);
     float theta = atan(xz.y, xz.x);
 
-    float f0 = max(24.0, uFreqs.x);
-    float k0 = waterFaradayKFrag(f0);
-    float pCont0 = clamp(0.32 * k0 + 2.0, 3.0, 8.0);
-    float pm0 = floor(pCont0);
-    float pm1 = min(8.0, pm0 + 1.0);
-    float pFrac0 = smoothstep(0.15, 0.85, fract(pCont0));
-
-    float f1 = uFreqs.y > 20.0 ? uFreqs.y : f0 * 1.5;
-    float k1 = waterFaradayKFrag(f1);
-    float petals1 = min(8.0, pm1 + 2.0);
-
-    float omega = clamp(1.35 + log2(f0 / 24.0) * 0.45, 1.35, 3.4);
-    float osc = mix(
-      0.94 + 0.06 * cos(uTime * 1.1),
-      0.86 + 0.14 * cos(uTime * omega),
-      uAudioActive
-    );
     float radialGain0 = mix(1.0, 1.75, smoothstep(0.12, 0.88, rn));
-    float w0a = (0.30 * waterBessel(0.0, k0 * rn) + 0.70 * waterBessel(pm0, k0 * rn) * cos(pm0 * theta)) * radialGain0;
-    float w0b = (0.30 * waterBessel(0.0, k0 * rn) + 0.70 * waterBessel(pm1, k0 * rn) * cos(pm1 * theta)) * radialGain0;
-    float w0 = mix(w0a, w0b, pFrac0);
+    float w0 = 0.0;
+    if (uSpeakerMode == 1) {
+      float rEdge = clamp(length(xz - vec2(0.56, 0.0)) / 1.15, 0.0, 1.1);
+      w0 = waterBessel(0.0, k0 * rEdge) * radialGain0;
+    } else if (uSpeakerMode == 2) {
+      float rL = clamp(length(xz - vec2(-0.48, 0.0)) / 1.05, 0.0, 1.1);
+      float rR = clamp(length(xz - vec2(0.48, 0.0)) / 1.05, 0.0, 1.1);
+      w0 = (waterBessel(0.0, k0 * rL) - waterBessel(0.0, k0 * rR) * 0.88) * 0.72 * radialGain0;
+    } else {
+      float radOnly = waterBessel(0.0, k0 * rn) * radialGain0;
+      float w0a = (0.38 * waterBessel(0.0, k0 * rn) + 0.62 * waterBessel(pm0, k0 * rn) * cos(pm0 * theta)) * radialGain0;
+      float w0b = (0.38 * waterBessel(0.0, k0 * rn) + 0.62 * waterBessel(pm1, k0 * rn) * cos(pm1 * theta)) * radialGain0;
+      w0 = mix(radOnly, mix(w0a, w0b, pFrac0), azGain);
+    }
     float standing = w0;
     if (uWaterQuality > 0.5 || uWeights.y > 0.05) {
-      float w1 = (0.30 * waterBessel(0.0, k1 * rn) + 0.70 * waterBessel(petals1, k1 * rn) * cos(petals1 * theta)) * radialGain0;
+      float w1Rad = waterBessel(0.0, k1 * rn) * radialGain0;
+      float w1 = mix(w1Rad, (0.38 * waterBessel(0.0, k1 * rn) + 0.62 * waterBessel(petals1, k1 * rn) * cos(petals1 * theta)) * radialGain0, azGain);
       float w2 = 0.22 * sin(k0 * 1.45 * rn - uTime * 1.4 * uAudioActive) * smoothstep(0.15, 0.92, rn);
       standing = mix(w0, w0 * 0.70 + w1 * 0.30, clamp(max(uWeights.y, uWaterQuality > 1.5 ? 0.28 : 0.14), 0.0, 0.65)) + (uWaterQuality > 1.5 ? w2 * 0.18 : 0.0);
     }
     standing *= osc;
 
     if (uPlateWaveActive > 0.5) {
-      float pde = clamp(waterRipple2D(xz) * 0.22, -0.55, 0.55);
-      standing = standing * 0.72 + pde * (0.28 + 0.10 * uBeatPulse + 0.10 * uSubEnergy);
+      float pde = clamp(waterRipple2D(xz) * 0.26, -0.65, 0.65);
+      standing = standing * 0.58 + pde * (0.42 + 0.12 * uBeatPulse + 0.12 * uSubEnergy);
     }
     standing = clamp(standing, -1.0, 1.0);
 
@@ -1519,11 +1563,24 @@ export const WATER3D_FRAGMENT_SHADER = /* glsl */ `
   void main() {
     vec2 xz = vLocalPos.xz;
     float eps = 0.015;
-    float hC = evalWaterHeight(xz);
-    float hPx = evalWaterHeight(xz + vec2(eps, 0.0));
-    float hNx = evalWaterHeight(xz - vec2(eps, 0.0));
-    float hPz = evalWaterHeight(xz + vec2(0.0, eps));
-    float hNz = evalWaterHeight(xz - vec2(0.0, eps));
+    float f0 = max(20.0, uFreqs.x);
+    float k0 = waterFaradayKFrag(f0);
+    float azGain = smoothstep(6.8, 10.2, k0);
+    float pCont0 = clamp(0.42 * k0 - 1.5, 0.0, 8.0);
+    float pm0 = floor(pCont0);
+    float pm1 = min(8.0, pm0 + 1.0);
+    float pFrac0 = smoothstep(0.15, 0.85, fract(pCont0));
+    float f1 = uFreqs.y > 20.0 ? uFreqs.y : f0 * 1.5;
+    float k1 = waterFaradayKFrag(f1);
+    float petals1 = min(8.0, pm1 + 2.0);
+    float omega = clamp(1.35 + log2(f0 / 24.0) * 0.45, 1.35, 3.4);
+    float osc = mix(0.94 + 0.06 * cos(uTime * 1.1), 0.86 + 0.14 * cos(uTime * omega), uAudioActive);
+
+    float hC = evalWaterHeight(xz, k0, k1, azGain, pm0, pm1, pFrac0, petals1, osc);
+    float hPx = evalWaterHeight(xz + vec2(eps, 0.0), k0, k1, azGain, pm0, pm1, pFrac0, petals1, osc);
+    float hNx = evalWaterHeight(xz - vec2(eps, 0.0), k0, k1, azGain, pm0, pm1, pFrac0, petals1, osc);
+    float hPz = evalWaterHeight(xz + vec2(0.0, eps), k0, k1, azGain, pm0, pm1, pFrac0, petals1, osc);
+    float hNz = evalWaterHeight(xz - vec2(0.0, eps), k0, k1, azGain, pm0, pm1, pFrac0, petals1, osc);
 
     // Per-pixel C2 smooth normal & analytical curvature (caustic focusing without staircase rings)
     vec3 nLocal = normalize(vec3(((hNx - hPx) / (2.0 * eps)) * 2.4, 1.0, ((hNz - hPz) / (2.0 * eps)) * 2.4));

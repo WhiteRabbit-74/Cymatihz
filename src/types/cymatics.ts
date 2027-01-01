@@ -124,6 +124,8 @@ export type PlateMedium = 'metal' | 'fluid' | 'water3d';
 
 export type SphereSliceMode = 'off' | 'half' | 'slab';
 
+export type SpeakerPosition = 'center' | 'edge' | 'stereo';
+
 export type ColorTheme =
   | 'custom'
   | 'cyan'
@@ -155,6 +157,7 @@ export interface CymaticsState {
   pulse: boolean;
   reverb: boolean;
   soundOn: boolean;
+  masterVolume: number;
   locked: boolean;
   showWireframe: boolean;
   innerOrbInsideShapes: boolean;
@@ -172,6 +175,7 @@ export interface CymaticsState {
   plateMedium: PlateMedium;
   sphereSliceMode: SphereSliceMode;
   sphereSliceOffset: number;
+  speakerPosition: SpeakerPosition;
   activeTool: ToolId;
 }
 
@@ -207,7 +211,7 @@ export const DEFAULT_STATE: CymaticsState = {
   scale: 'Hirajoshi',
   chord: 'Single',
   grains: 'some',
-  quality: 'auto',
+  quality: 'low',
   mirror: 'off',
   orbit: 'still',
   shape: 'sphere',
@@ -219,6 +223,7 @@ export const DEFAULT_STATE: CymaticsState = {
   pulse: false,
   reverb: true,
   soundOn: false,
+  masterVolume: 0.88,
   locked: false,
   showWireframe: false,
   innerOrbInsideShapes: true,
@@ -236,5 +241,6 @@ export const DEFAULT_STATE: CymaticsState = {
   plateMedium: 'metal',
   sphereSliceMode: 'off',
   sphereSliceOffset: 0.0,
+  speakerPosition: 'center',
   activeTool: 'sand_table',
 };

@@ -6,6 +6,7 @@ import {
   SCALES,
   getChordFrequencies,
   loadCustomMysteries,
+  parseCustomMysteryFromHash,
   parseHashState,
   saveCustomMysteries,
   serializeStateToHash,
@@ -63,7 +64,27 @@ const INITIAL_MUSIC_FEATURES: MusicFeatures = {
   bandEnergies: [0, 0, 0, 0],
 };
 
-function mergeParsedHash(base: CymaticsState, parsed: Partial<CymaticsState>, rawHash: string): CymaticsState {
+function mergeCustomMysteryList(list: MysteryPreset[], shared: MysteryPreset | null): MysteryPreset[] {
+  if (!shared) return list;
+  const exists = list.some(
+    (m) =>
+      m.id === shared.id ||
+      (m.name === shared.name &&
+        Math.abs(m.freqHz - shared.freqHz) < 0.01 &&
+        m.recommendedShape === shared.recommendedShape)
+  );
+  if (exists) return list;
+  const next = [shared, ...list];
+  saveCustomMysteries(next);
+  return next;
+}
+
+function mergeParsedHash(
+  base: CymaticsState,
+  parsed: Partial<CymaticsState>,
+  rawHash: string,
+  availableMysteries: MysteryPreset[] = MYSTERY_PRESETS
+): CymaticsState {
   const next: CymaticsState = { ...base, ...parsed };
   const hasExplicitFreq = /[?#&]f=/.test(rawHash);
   const hasExplicitShape = /[?#&]shape=/.test(rawHash);
@@ -73,7 +94,7 @@ function mergeParsedHash(base: CymaticsState, parsed: Partial<CymaticsState>, ra
     if (!/[?#&]color=/.test(rawHash)) next.particleColor = ch.color;
     next.colorTheme = 'custom';
   } else if (next.mode === 'mysteries') {
-    const m = MYSTERY_PRESETS.find((p) => p.id === next.mysteryId);
+    const m = availableMysteries.find((p) => p.id === next.mysteryId);
     if (m) {
       if (!hasExplicitFreq) next.freqHz = m.freqHz;
       if (!hasExplicitShape) next.shape = m.recommendedShape;
@@ -82,11 +103,21 @@ function mergeParsedHash(base: CymaticsState, parsed: Partial<CymaticsState>, ra
   if (next.shape === 'chladni_circle' || next.shape === 'chladni_square') {
     next.chordLayout = 'layers';
     next.gridFocusBand = 'all';
+    next.orbit = 'still';
+    if (next.shape === 'chladni_square') {
+      next.plateMedium = 'metal';
+    }
   }
   return next;
 }
 
 export function App() {
+  const initialCustomMysteries = useMemo(() => {
+    const local = loadCustomMysteries();
+    const shared = parseCustomMysteryFromHash();
+    return mergeCustomMysteryList(local, shared);
+  }, []);
+
   const [state, setState] = useState<CymaticsState>(() => {
     let savedLang: 'it' | 'en' = 'it';
     try {
@@ -105,7 +136,8 @@ export function App() {
     return mergeParsedHash(
       { ...DEFAULT_STATE, language: savedLang },
       parseHashState(),
-      window.location.hash
+      window.location.hash,
+      [...initialCustomMysteries, ...MYSTERY_PRESETS]
     );
   });
 
@@ -118,22 +150,35 @@ export function App() {
     }
   }, [state.language]);
 
+  const handlePauseMusicRef = useRef<() => void>(() => {});
+
+  const [customMysteries, setCustomMysteries] = useState<MysteryPreset[]>(initialCustomMysteries);
+
   useEffect(() => {
     const handleHashChange = () => {
       const parsed = parseHashState();
-      if (Object.keys(parsed).length > 0) {
+      const shared = parseCustomMysteryFromHash(window.location.hash);
+      if (shared) {
+        setCustomMysteries((prev) => mergeCustomMysteryList(prev, shared));
+      }
+      if (Object.keys(parsed).length > 0 || shared) {
+        if (parsed.mode === 'freqs' || parsed.mode === 'mysteries' || parsed.mode === 'chakras' || parsed.mode === 'tools') {
+          handlePauseMusicRef.current();
+        }
+        const avail = [...(shared ? [shared] : []), ...customMysteries, ...MYSTERY_PRESETS];
         setState((prev) =>
-          mergeParsedHash({ ...DEFAULT_STATE, language: prev.language }, parsed, window.location.hash)
+          mergeParsedHash(
+            { ...DEFAULT_STATE, language: prev.language },
+            parsed,
+            window.location.hash,
+            avail
+          )
         );
       }
     };
     window.addEventListener('hashchange', handleHashChange);
     return () => window.removeEventListener('hashchange', handleHashChange);
-  }, []);
-
-  const [customMysteries, setCustomMysteries] = useState<MysteryPreset[]>(() =>
-    loadCustomMysteries()
-  );
+  }, [customMysteries]);
   const allMysteries = useMemo(
     () => [...customMysteries, ...MYSTERY_PRESETS],
     [customMysteries]
@@ -176,7 +221,7 @@ export function App() {
   const sweepFreqRef = useRef(state.freqHz);
   const toastTimerRef = useRef<number>(0);
   const [lastImpulseAt, setLastImpulseAt] = useState(0);
-  const [effectiveQuality, setEffectiveQuality] = useState<Exclude<QualityPreset, 'auto'>>('medium');
+  const [effectiveQuality, setEffectiveQuality] = useState<Exclude<QualityPreset, 'auto'>>('low');
   const [cameraMoved, setCameraMoved] = useState(false);
   const [overlayOpen, setOverlayOpen] = useState(false);
   const resetCameraRef = useRef<(() => void) | null>(null);
@@ -205,11 +250,14 @@ export function App() {
     }
   }, [isSweeping, state.freqHz]);
 
-  // Reset 4-Orb chord layout when leaving Music mode so other modes never stay stuck in 2x2 split
+  // Reset 4-Orb chord layout when leaving Music/Freqs mode so other modes never stay stuck in 2x2 split
   useEffect(() => {
-    if (state.mode !== 'music' && (state.chordLayout !== 'layers' || state.gridFocusBand !== 'all')) {
+    const allowsGrid = state.mode === 'music' || state.mode === 'freqs';
+    if (!allowsGrid && (state.chordLayout !== 'layers' || state.gridFocusBand !== 'all')) {
       setState((prev) =>
-        prev.mode !== 'music' && (prev.chordLayout !== 'layers' || prev.gridFocusBand !== 'all')
+        prev.mode !== 'music' &&
+        prev.mode !== 'freqs' &&
+        (prev.chordLayout !== 'layers' || prev.gridFocusBand !== 'all')
           ? { ...prev, chordLayout: 'layers', gridFocusBand: 'all' }
           : prev
       );
@@ -321,18 +369,19 @@ export function App() {
       state.mode !== 'tools' &&
       !isMusicPlaybackRunning;
     const activeFreqHz = isSweeping ? sweepFreqRef.current : state.freqHz;
+    const isMysteryMode = state.mode === 'mysteries';
     const freqs =
-      state.mode === 'mysteries'
+      isMysteryMode
         ? [activeFreqHz]
         : getChordFrequencies(activeFreqHz, state.chord, state.scale, state.tuningHz);
 
     audioEngine.updateSynth({
       enabled: shouldPlaySynth,
       frequencies: freqs,
-      instrument: state.instrument,
-      detuneHz: state.detuneHz,
+      instrument: isMysteryMode ? 'pure' : state.instrument,
+      detuneHz: isMysteryMode ? 0 : state.detuneHz,
       reverb: state.reverb,
-      pulse: state.pulse,
+      pulse: isMysteryMode ? false : state.pulse,
     });
 
     const activeChakra =
@@ -377,6 +426,10 @@ export function App() {
   }, [audioEngine, state.reverb]);
 
   useEffect(() => {
+    audioEngine.setMasterVolume(state.masterVolume);
+  }, [audioEngine, state.masterVolume]);
+
+  useEffect(() => {
     if (!import.meta.env.DEV) return;
     const w = window as unknown as { __cymatihzAudioDebug?: () => ReturnType<typeof audioEngine.getDebugInfo> };
     w.__cymatihzAudioDebug = () => audioEngine.getDebugInfo();
@@ -391,11 +444,15 @@ export function App() {
 
   useEffect(() => {
     if (isSweeping) return;
-    const hash = serializeStateToHash(state);
+    const activeCustom =
+      state.mode === 'mysteries'
+        ? customMysteries.find((m) => m.id === state.mysteryId) ?? null
+        : null;
+    const hash = serializeStateToHash(state, activeCustom);
     if (window.location.hash !== hash) {
       window.history.replaceState(null, '', hash);
     }
-  }, [state, isSweeping]);
+  }, [state, isSweeping, customMysteries]);
 
   useEffect(() => {
     if (musicSource !== 'file') return;
@@ -636,6 +693,7 @@ export function App() {
       setMusicFeatures(INITIAL_MUSIC_FEATURES);
     }
   }, [audioEngine, musicSource]);
+  handlePauseMusicRef.current = handlePauseMusicForMode;
 
   const handleResetCamera = useCallback(() => {
     resetCameraRef.current?.();
@@ -777,6 +835,10 @@ export function App() {
       const el = audioEngine.getAudioElement();
       if (el) {
         el.currentTime = timeSec;
+        setTrackProgress((prev) => ({
+          current: timeSec,
+          duration: Number.isFinite(el.duration) ? el.duration : prev.duration,
+        }));
       }
     },
     [audioEngine]
@@ -906,6 +968,7 @@ export function App() {
         drift: Number((0.02 + Math.random() * 0.1).toFixed(2)),
         rimMode: pick(rims),
         rimTheme: pick(SAND_RIM_THEMES).id,
+        rimColor2: prev.rimColor2 || '#ff7a3d',
       }));
       setSandIsDrawing(true);
       return;
@@ -1081,7 +1144,10 @@ export function App() {
           smoothSignal={sandSmoothSignal}
           finishSignal={sandFinishSignal}
           musicFeatures={musicFeatures}
-          onProgressChange={setSandProgressPct}
+          onProgressChange={(pct) => {
+            setSandProgressPct(pct);
+            if (pct >= 100) setSandIsDrawing(false);
+          }}
           canvasRefOut={sandCanvasRef}
         />
       )}
@@ -1139,12 +1205,22 @@ export function App() {
         sandTableConfig={sandTableConfig}
         setSandTableConfig={setSandTableConfig}
         sandIsDrawing={sandIsDrawing}
-        onToggleSandDrawing={() => setSandIsDrawing((v) => !v)}
+        onToggleSandDrawing={() => {
+          if (!sandIsDrawing && sandProgressPct >= 100) {
+            setSandSmoothSignal((s) => s + 1);
+            setSandIsDrawing(true);
+          } else {
+            setSandIsDrawing((v) => !v);
+          }
+        }}
         onSmoothSand={() => {
           setSandSmoothSignal((s) => s + 1);
-          setSandIsDrawing(true);
+          setSandIsDrawing(false);
         }}
-        onFinishSand={() => setSandFinishSignal((s) => s + 1)}
+        onFinishSand={() => {
+          setSandFinishSignal((s) => s + 1);
+          setSandIsDrawing(false);
+        }}
         sandProgressPct={sandProgressPct}
       />
       {showIntro && <IntroParticles onDismiss={handleDismissIntro} />}

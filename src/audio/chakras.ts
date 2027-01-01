@@ -132,3 +132,19 @@ export const CHAKRA_PRESETS: ChakraPreset[] = [
     soundLabelEn: '963 Hz · Floating Space',
   },
 ];
+
+/**
+ * Deterministic 4s inhale / 6s exhale (10s period) breathing phase shared between
+ * the 2D ChakraOverlay ring and the 3D CymaticsCanvas particle Orb.
+ */
+export function getChakraBreathState(nowMs: number): {
+  isInhale: boolean;
+  phase: number;
+} {
+  const cycle = ((nowMs % 10000) + 10000) % 10000 / 1000;
+  const isInhale = cycle < 4;
+  const phase = isInhale
+    ? 0.5 - 0.5 * Math.cos((cycle / 4) * Math.PI)
+    : 0.5 + 0.5 * Math.cos(((cycle - 4) / 6) * Math.PI);
+  return { isInhale, phase };
+}

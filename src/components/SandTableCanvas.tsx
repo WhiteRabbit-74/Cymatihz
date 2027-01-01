@@ -106,7 +106,7 @@ export const SandTableCanvas: React.FC<SandTableCanvasProps> = ({
       let seed = 4242;
       for (let i = 0; i < total; i++) {
         seed = (seed * 16807) % 2147483647;
-        noise[i] = ((seed - 1) / 2147483646 - 0.5) * 0.015;
+        noise[i] = ((seed - 1) / 2147483646 - 0.5) * 0.036;
       }
       baseNoiseRef.current = noise;
     }
@@ -199,21 +199,21 @@ export const SandTableCanvas: React.FC<SandTableCanvasProps> = ({
         const edgeAlpha = dist > DISK_TEX_R - 1.8 ? Math.max(0, (DISK_TEX_R - dist) / 1.8) : 1;
         const rimAo = rimFrac > 0.9 ? 1 - ((rimFrac - 0.9) / 0.1) * 0.34 : 1;
 
-        // Multi-tap height derivatives for silky, anti-aliased directional lighting
+        // Multi-tap height derivatives: sharp central weights keep dense high-turn ridges crisp
         const idx = rowOff + x;
-        const gx = (h[idx + 1] - h[idx - 1]) * 0.65 + (h[idx + 2] - h[idx - 2]) * 0.35;
-        const gy = (h[idx + TEX_SIZE] - h[idx - TEX_SIZE]) * 0.65 + (h[idx + row2] - h[idx - row2]) * 0.35;
+        const gx = (h[idx + 1] - h[idx - 1]) * 0.82 + (h[idx + 2] - h[idx - 2]) * 0.18;
+        const gy = (h[idx + TEX_SIZE] - h[idx - TEX_SIZE]) * 0.82 + (h[idx + row2] - h[idx - row2]) * 0.18;
         const heightVal = h[idx];
 
-        // Primary light direction from upper-left with crisp 3D depth contrast
-        const slopeDot = gx * -3.35 + gy * -3.85;
-        const heightShade = 0.72 + (heightVal - 0.52) * 0.78;
-        const lum = Math.max(0.30, Math.min(1.45, (heightShade + slopeDot) * rimAo));
+        // Primary upper-left directional relief + recessed trough ambient occlusion + fine silica grain
+        const slopeDot = gx * -3.65 + gy * -4.15;
+        const heightShade = 0.64 + (heightVal - 0.52) * 1.18;
+        const lum = Math.max(0.24, Math.min(1.48, (heightShade + slopeDot) * rimAo));
 
-        // Natural mineral silica sand base RGB (188, 158, 114)
-        data[pIdx] = Math.min(255, Math.round(188 * lum));
-        data[pIdx + 1] = Math.min(255, Math.round(158 * lum));
-        data[pIdx + 2] = Math.min(255, Math.round(114 * lum));
+        // Natural mineral silica sand base RGB (196, 165, 118)
+        data[pIdx] = Math.min(255, Math.round(196 * lum));
+        data[pIdx + 1] = Math.min(255, Math.round(165 * lum));
+        data[pIdx + 2] = Math.min(255, Math.round(118 * lum));
         data[pIdx + 3] = Math.round(255 * edgeAlpha);
       }
     }
@@ -234,41 +234,41 @@ export const SandTableCanvas: React.FC<SandTableCanvasProps> = ({
   } | null>(null);
 
   const getProfileLut = (cfg: SandTableConfig) => {
-    let rTrough = 2.6;
-    let rOuter = 5.2;
+    let rTrough = 2.65;
+    let rOuter = 5.3;
     if (cfg.patternMode === 'two_tone') {
       if (cfg.turns >= 76) {
-        rTrough = 1.75;
-        rOuter = 3.5;
+        rTrough = 2.05;
+        rOuter = 4.15;
       } else if (cfg.turns >= 36) {
-        rTrough = 2.25;
-        rOuter = 4.5;
+        rTrough = 2.35;
+        rOuter = 4.75;
       } else {
-        rTrough = 2.85;
-        rOuter = 5.75;
+        rTrough = 2.95;
+        rOuter = 5.9;
       }
     } else if (cfg.patternMode === 'sound_ripple') {
       if (cfg.rings >= 28) {
-        rTrough = 1.8;
-        rOuter = 3.6;
+        rTrough = 2.05;
+        rOuter = 4.15;
       } else if (cfg.rings >= 16) {
-        rTrough = 2.25;
-        rOuter = 4.55;
+        rTrough = 2.35;
+        rOuter = 4.75;
       } else {
         rTrough = 2.95;
         rOuter = 5.95;
       }
     } else {
       if (cfg.drift >= 0.08) {
-        rTrough = 1.85;
-        rOuter = 3.75;
+        rTrough = 2.1;
+        rOuter = 4.25;
       } else {
-        rTrough = 2.45;
-        rOuter = 4.95;
+        rTrough = 2.55;
+        rOuter = 5.1;
       }
     }
 
-    const key = `${rTrough}|${rOuter}`;
+    const key = `v2|${rTrough}|${rOuter}`;
     if (lutCacheRef.current?.key === key) return lutCacheRef.current;
 
     const SIZE = 256;
@@ -283,12 +283,14 @@ export const SandTableCanvas: React.FC<SandTableCanvasProps> = ({
       if (d < rTrough) {
         const u = d / rTrough;
         isTroughLut[i] = 1;
-        valLut[i] = 0.20 + 0.32 * (0.5 - 0.5 * Math.cos(Math.PI * u));
+        // Steep crisp U-channel floor that keeps dark trough interiors legible
+        valLut[i] = 0.16 + 0.36 * Math.pow(0.5 - 0.5 * Math.cos(Math.PI * u), 1.15);
       } else {
         const u = (d - rTrough) / (rOuter - rTrough);
         const bell = 0.5 - 0.5 * Math.cos(2 * Math.PI * u);
         isTroughLut[i] = 0;
-        valLut[i] = 0.52 + 0.20 * bell;
+        // Bright lateral berm crest of pushed silica sand
+        valLut[i] = 0.52 + 0.25 * bell;
       }
     }
 
@@ -296,11 +298,13 @@ export const SandTableCanvas: React.FC<SandTableCanvasProps> = ({
     return lutCacheRef.current;
   };
 
-  // Stamps smooth sub-pixel idempotent ball depression + flanking sand ridges between [fromIdx .. toIdx]
+  // Carves swept segment capsules from [fromIdx .. toIdx] so later passes slice cleanly over earlier
+  // grooves (woven ribbon crossings, zero trailing self-erase, preserved silica micro-grain).
   const carveHeightfield = (fromIdx: number, toIdx: number, fullShade = false) => {
     const h = heightBufRef.current;
+    const noise = baseNoiseRef.current;
     const pts = pathRef.current;
-    if (!h || pts.length < 2 || toIdx <= fromIdx) return;
+    if (!h || !noise || pts.length < 2 || toIdx <= fromIdx) return;
 
     const lut = getProfileLut(configRef.current);
     const { rOuter, rOuterSq, isTroughLut, valLut } = lut;
@@ -312,11 +316,18 @@ export const SandTableCanvas: React.FC<SandTableCanvasProps> = ({
     let dirtyMaxX = 0;
     let dirtyMaxY = 0;
 
-    const stampDisk = (cx: number, cy: number) => {
-      const sx0 = Math.max(2, Math.floor(cx - rOuter));
-      const sy0 = Math.max(2, Math.floor(cy - rOuter));
-      const sx1 = Math.min(TEX_SIZE - 3, Math.ceil(cx + rOuter));
-      const sy1 = Math.min(TEX_SIZE - 3, Math.ceil(cy + rOuter));
+    const carveSegment = (ax: number, ay: number, bx: number, by: number) => {
+      const segDx = bx - ax;
+      const segDy = by - ay;
+      const segLen = Math.hypot(segDx, segDy);
+      if (segLen < 1e-4) return;
+      const ux = segDx / segLen;
+      const uy = segDy / segLen;
+
+      const sx0 = Math.max(2, Math.floor(Math.min(ax, bx) - rOuter));
+      const sy0 = Math.max(2, Math.floor(Math.min(ay, by) - rOuter));
+      const sx1 = Math.min(TEX_SIZE - 3, Math.ceil(Math.max(ax, bx) + rOuter));
+      const sy1 = Math.min(TEX_SIZE - 3, Math.ceil(Math.max(ay, by) + rOuter));
 
       if (sx0 < dirtyMinX) dirtyMinX = sx0;
       if (sy0 < dirtyMinY) dirtyMinY = sy0;
@@ -324,20 +335,42 @@ export const SandTableCanvas: React.FC<SandTableCanvasProps> = ({
       if (sy1 > dirtyMaxY) dirtyMaxY = sy1;
 
       for (let y = sy0; y <= sy1; y++) {
-        const dy = y - cy;
-        const dy2 = dy * dy;
+        const vy = y - ay;
         const rowOff = y * TEX_SIZE;
         for (let x = sx0; x <= sx1; x++) {
-          const dx = x - cx;
-          const d2 = dx * dx + dy2;
+          const vx = x - ax;
+          const proj = vx * ux + vy * uy;
+          const tProj = proj < 0 ? 0 : proj > segLen ? segLen : proj;
+          const px = ax + ux * tProj;
+          const py = ay + uy * tProj;
+          const dx = x - px;
+          const dy = y - py;
+          const d2 = dx * dx + dy * dy;
           if (d2 >= rOuterSq) continue;
+
           const lutIdx = (d2 * invOuterSqScale) | 0;
           const idx = rowOff + x;
-          const val = valLut[lutIdx];
-          if (isTroughLut[lutIdx]) {
-            if (val < h[idx]) h[idx] = val;
+          const targetVal = valLut[lutIdx] + noise[idx] * 0.55;
+
+          if (proj < 0) {
+            // Trailing cap: round corners smoothly only inside inner trough without creating rear ridge
+            if (isTroughLut[lutIdx] && targetVal < h[idx]) {
+              h[idx] = targetVal;
+            }
+          } else if (proj <= segLen) {
+            // Strictly orthogonal to ball travel: new pass carves & pushes lateral berms over older tracks
+            if (isTroughLut[lutIdx]) {
+              h[idx] = targetVal;
+            } else {
+              h[idx] = h[idx] * 0.22 + Math.max(h[idx] * 0.85, targetVal) * 0.78;
+            }
           } else {
-            if (h[idx] > 0.43 && val > h[idx]) h[idx] = val;
+            // Front bow cap ahead of ball tip
+            if (isTroughLut[lutIdx]) {
+              if (targetVal < h[idx]) h[idx] = targetVal;
+            } else if (targetVal > h[idx]) {
+              h[idx] = h[idx] * 0.45 + targetVal * 0.55;
+            }
           }
         }
       }
@@ -350,12 +383,7 @@ export const SandTableCanvas: React.FC<SandTableCanvasProps> = ({
       const ay = TEX_HALF + pts[i - 1].y * PATH_TEX_R;
       const bx = TEX_HALF + pts[i].x * PATH_TEX_R;
       const by = TEX_HALF + pts[i].y * PATH_TEX_R;
-      const segLen = Math.hypot(bx - ax, by - ay);
-      const subSteps = Math.max(1, Math.ceil(segLen / 0.7));
-      for (let s = 1; s <= subSteps; s++) {
-        const t = s / subSteps;
-        stampDisk(ax + (bx - ax) * t, ay + (by - ay) * t);
-      }
+      carveSegment(ax, ay, bx, by);
     }
 
     if (fullShade) {
@@ -518,7 +546,8 @@ export const SandTableCanvas: React.FC<SandTableCanvasProps> = ({
       const ballX = centerX + headPt.x * pathVisualR;
       const ballY = centerY + headPt.y * pathVisualR;
 
-      // Seamless LED Rim lighting pass
+      // Crisp LED Rim lighting pass: tint silica grains vividly via 'color' / 'multiply' blend
+      // so dark groove shadows stay deep instead of getting washed out ("sbiadito") by flat screen fog
       const audioRimFactor = audioLive ? 0.68 + mf!.overallEnergy * 0.80 + mf!.beatPulse * 0.45 : 1.0;
       if (cfg.rimMode !== 'plain' || audioLive) {
         ctx.save();
@@ -526,23 +555,44 @@ export const SandTableCanvas: React.FC<SandTableCanvasProps> = ({
         ctx.arc(centerX, centerY, diskVisualR, 0, Math.PI * 2);
         ctx.clip();
 
-        const b = Math.min(1.45, cfg.rimBrightness * audioRimFactor);
+        const b = Math.min(1.35, cfg.rimBrightness * audioRimFactor);
         const emitters = 24;
-        ctx.globalCompositeOperation = 'screen';
+        // 1) Rich hue tint across lit sand surface (preserves trough luminance & groove edges)
+        ctx.globalCompositeOperation = 'color';
         for (let s = 0; s < emitters; s++) {
           const ang = (s / emitters) * Math.PI * 2;
           const gx = centerX + Math.cos(ang) * diskVisualR;
           const gy = centerY + Math.sin(ang) * diskVisualR;
           const css =
             cfg.rimMode === 'plain'
-              ? `rgba(226, 199, 153, ${(0.22 * b).toFixed(3)})`
-              : getRimLedCss(cfg, ang, ballAngle, 0.25 * b);
+              ? `rgba(226, 199, 153, ${(0.35 * b).toFixed(3)})`
+              : getRimLedCss(cfg, ang, ballAngle, Math.min(0.95, 0.42 * b));
           const [r, g, bl, a] = parseCssColorToRgb(css);
-          const ledGrad = ctx.createRadialGradient(gx, gy, 0, gx, gy, diskVisualR * 0.62);
-          ledGrad.addColorStop(0, `rgba(${r},${g},${bl},${a.toFixed(3)})`);
-          ledGrad.addColorStop(0.5, `rgba(${r},${g},${bl},${(a * 0.32).toFixed(3)})`);
+          const ledGrad = ctx.createRadialGradient(gx, gy, 0, gx, gy, diskVisualR * 0.92);
+          ledGrad.addColorStop(0, `rgba(${r},${g},${bl},${Math.min(0.95, a * 1.1).toFixed(3)})`);
+          ledGrad.addColorStop(0.55, `rgba(${r},${g},${bl},${(a * 0.45).toFixed(3)})`);
           ledGrad.addColorStop(1, 'rgba(0,0,0,0)');
           ctx.fillStyle = ledGrad;
+          ctx.beginPath();
+          ctx.arc(centerX, centerY, diskVisualR, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        // 2) Crisp perimeter LED rim scatter (edge glow only, never washing out inner dish)
+        ctx.globalCompositeOperation = 'lighter';
+        for (let s = 0; s < emitters; s++) {
+          const ang = (s / emitters) * Math.PI * 2;
+          const gx = centerX + Math.cos(ang) * diskVisualR;
+          const gy = centerY + Math.sin(ang) * diskVisualR;
+          const css =
+            cfg.rimMode === 'plain'
+              ? `rgba(226, 199, 153, ${(0.12 * b).toFixed(3)})`
+              : getRimLedCss(cfg, ang, ballAngle, 0.14 * b);
+          const [r, g, bl, a] = parseCssColorToRgb(css);
+          const rimGrad = ctx.createRadialGradient(gx, gy, 0, gx, gy, diskVisualR * 0.42);
+          rimGrad.addColorStop(0, `rgba(${r},${g},${bl},${a.toFixed(3)})`);
+          rimGrad.addColorStop(0.45, `rgba(${r},${g},${bl},${(a * 0.28).toFixed(3)})`);
+          rimGrad.addColorStop(1, 'rgba(0,0,0,0)');
+          ctx.fillStyle = rimGrad;
           ctx.beginPath();
           ctx.arc(centerX, centerY, diskVisualR, 0, Math.PI * 2);
           ctx.fill();

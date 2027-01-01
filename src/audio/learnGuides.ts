@@ -85,14 +85,14 @@ export const LEARN_GUIDES: LearnGuide[] = [
     bodyIt: [
       'Nel 1955 l’ISO ha fissato il La4 (A4) a 440 Hz come standard internazionale di accordatura orchestrale.',
       'Abbassare il riferimento ad A4 = 432 Hz sposta tutte le note di circa -1.82% (un terzo di semitono), rendendo leggermente più scuro il registro ed entrando in modi nodali vicini ma leggermente traslati sulle piastre.',
-      'In alto a destra puoi passare istantaneamente tra A4 = 440 Hz e A4 = 432 Hz su synth, tastiera e brani MP3 caricati.',
+      'In alto a destra puoi passare istantaneamente tra A4 = 440 Hz e A4 = 432 Hz su sintetizzatore, tastiera, scale ed etichette note (i brani MP3/WAV caricati mantengono velocità e intonazione originali a 1.0×).',
     ],
     titleEn: '432 Hz vs 440 Hz: The Real Physical Difference',
     summaryEn: 'Understanding the exact -1.82% pitch shift (-31.8 cents) on music and standing waves.',
     bodyEn: [
       'ISO standardized concert A4 = 440 Hz internationally so ensembles match pitch reliably.',
       'Switching to A4 = 432 Hz shifts frequencies down by ~1.82% (-31.8 cents), slightly warming timbre and shifting resonant plate modes accordingly.',
-      'Use the Top-Right A4 = 440 / 432 Hz pill to compare both references live across synth and uploaded audio.',
+      'Use the Top-Right A4 = 440 / 432 Hz pill to compare both references live across the synth, keyboard, scales, and note readouts (uploaded MP3/WAV files keep native 1.0× speed & pitch).',
     ],
   },
   {

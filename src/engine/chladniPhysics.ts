@@ -303,7 +303,8 @@ export function computeChladniModalState(
   shape: 'chladni_circle' | 'chladni_square',
   freqs: [number, number, number, number],
   weights: [number, number, number, number],
-  qFactor = 20.0
+  qFactor = 20.0,
+  allowAsymmetricM1 = false
 ): ChladniModalState {
   const isCircle = shape === 'chladni_circle';
   const count = isCircle ? CIRCLE_MODES.length : SQUARE_MODES.length;
@@ -317,9 +318,9 @@ export function computeChladniModalState(
     totalWeight += w;
 
     for (let k = 0; k < count; k++) {
-      // On a center-driven circular plate, suppress m=1 asymmetric dipole tilt modes
-      // so transitional frequencies (e.g. 220-233 Hz) form centered symmetric stars, not side blobs.
-      if (isCircle && CIRCLE_MODES[k].m === 1) continue;
+      // On a center-driven circular plate, suppress m=1 asymmetric dipole tilt modes;
+      // unlock m=1 whenever the physical transducer is shifted off-center (Edge / Stereo).
+      if (isCircle && !allowAsymmetricM1 && CIRCLE_MODES[k].m === 1) continue;
       const fMode = isCircle ? CIRCLE_MODES[k].freqHz : SQUARE_MODES[k].freqHz;
       const ratio = f / fMode;
       const detune = ratio * ratio - 1.0;
@@ -427,13 +428,15 @@ export interface PlateResonanceMatch {
  */
 export function snapFreqToPlateMode(
   freqHz: number,
-  shape: 'chladni_circle' | 'chladni_square'
+  shape: 'chladni_circle' | 'chladni_square',
+  allowAsymmetricM1 = false
 ): PlateResonanceMatch {
   const safeHz = Math.max(20, Math.min(2000, freqHz));
   if (shape === 'chladni_circle') {
     let best = CIRCLE_MODES[0];
     let bestDist = Infinity;
     for (let i = 0; i < CIRCLE_MODES.length; i++) {
+      if (!allowAsymmetricM1 && CIRCLE_MODES[i].m === 1) continue;
       const dist = Math.abs(Math.log2(CIRCLE_MODES[i].freqHz / safeHz));
       if (dist < bestDist) {
         bestDist = dist;

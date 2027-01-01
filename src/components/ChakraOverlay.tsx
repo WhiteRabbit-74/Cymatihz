@@ -1,5 +1,5 @@
 import React, { useEffect, useRef } from 'react';
-import { ChakraPreset } from '../audio/chakras';
+import { ChakraPreset, getChakraBreathState } from '../audio/chakras';
 
 interface ChakraOverlayProps {
   visible: boolean;
@@ -35,30 +35,31 @@ export const ChakraOverlay: React.FC<ChakraOverlayProps> = ({
     if (!visible) return;
 
     let rafId = 0;
-    const startMs = performance.now();
 
     const draw = () => {
       rafId = requestAnimationFrame(draw);
-      const elapsedSec = (performance.now() - startMs) * 0.001;
-      const cycle = elapsedSec % 10; // 4s inhale, 6s exhale
-      const isInhale = cycle < 4;
-      const phase = isInhale
-        ? 0.5 - 0.5 * Math.cos((cycle / 4) * Math.PI)
-        : 0.5 + 0.5 * Math.cos(((cycle - 4) / 6) * Math.PI);
+      const nowMs = performance.now();
+      const elapsedSec = nowMs * 0.001;
+      const { isInhale, phase } = getChakraBreathState(nowMs);
+
+      const canvas = canvasRef.current;
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      const isCompactMobile = w <= 720;
 
       if (showBreathGuide && ringRef.current) {
         const scale = breathActive ? 0.68 + phase * 0.36 : 0.82 + Math.sin(elapsedSec * 0.9) * 0.04;
-        ringRef.current.style.transform = `scale(${scale.toFixed(3)})`;
+        const sizeCss = isCompactMobile ? 'min(48vw, 32vh)' : 'min(48vw, 44vh)';
+        ringRef.current.style.width = sizeCss;
+        ringRef.current.style.height = sizeCss;
+        ringRef.current.style.transform = `translateY(${isCompactMobile ? '-6vh' : '0px'}) scale(${scale.toFixed(3)})`;
       }
       if (showBreathGuide && textRef.current && breathActive) {
         textRef.current.textContent = isInhale ? breathInLabel : breathOutLabel;
       }
 
-      const canvas = canvasRef.current;
       if (!canvas || !showLotusBg) return;
 
-      const w = window.innerWidth;
-      const h = window.innerHeight;
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       if (canvas.width !== Math.floor(w * dpr) || canvas.height !== Math.floor(h * dpr)) {
         canvas.width = Math.floor(w * dpr);
@@ -74,8 +75,8 @@ export const ChakraOverlay: React.FC<ChakraOverlayProps> = ({
       ctx.clearRect(0, 0, w, h);
 
       const cx = w * 0.5;
-      const cy = h * 0.5;
-      const baseR = Math.min(w, h) * 0.31 * (0.94 + phase * 0.06);
+      const cy = isCompactMobile ? h * 0.44 : h * 0.5;
+      const baseR = Math.min(w, h) * (isCompactMobile ? 0.25 : 0.31) * (0.94 + phase * 0.06);
 
       ctx.save();
       ctx.translate(cx, cy);

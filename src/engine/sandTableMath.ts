@@ -76,6 +76,7 @@ export interface SandTableConfig {
   rimMode: SandRimMode;
   rimTheme: SandThemeId;
   rimColor: string;
+  rimColor2: string;
   rimBrightness: number; // 0.2..1.0
   audioSync: boolean;
 }
@@ -93,6 +94,7 @@ export const DEFAULT_SAND_TABLE_CONFIG: SandTableConfig = {
   rimMode: 'plain',
   rimTheme: 'cyan',
   rimColor: '#3d8bff',
+  rimColor2: '#ff7a3d',
   rimBrightness: 0.85,
   audioSync: false,
 };
@@ -210,10 +212,7 @@ export function getRimLedCss(
   }
   if (cfg.rimMode === 'two_colors') {
     const [r1, g1, b1] = hexToRgb(cfg.rimColor);
-    // Warm complementary opposite color
-    const r2 = Math.min(255, 255 - r1 * 0.4 + 40);
-    const g2 = Math.min(255, Math.round(g1 * 0.55 + 90));
-    const b2 = Math.min(255, 255 - b1 * 0.65);
+    const [r2, g2, b2] = hexToRgb(cfg.rimColor2 || '#ff7a3d');
     const side = 0.5 + 0.5 * Math.cos(angleRad);
     const r = Math.round(r1 * side + r2 * (1 - side));
     const g = Math.round(g1 * side + g2 * (1 - side));
